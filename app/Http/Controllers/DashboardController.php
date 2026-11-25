@@ -18,7 +18,7 @@ use Inertia\Response;
  * student (students have no staff pages). The Specialist's dashboard has
  * the student order cards and a to-do list for today; the School Admin's
  * monitors the eStore orders in Coming / Ongoing / Completed (?tab=), with
- * a search by Order # (?search=), and what sells (?period=).
+ * a search by Order # (?search=). What sells is on the phone app only.
  */
 class DashboardController extends Controller
 {
@@ -39,7 +39,7 @@ class DashboardController extends Controller
             'tasks' => $user?->role === UserRole::Specialist ? $tasks->all() : null,
             'orderCards' => $user?->role === UserRole::Specialist ? SpecialistOrders::dashboardCards() : null,
             'stockCards' => $user?->role === UserRole::Specialist ? $stockCards->all() : null,
-            'overview' => $user?->role === UserRole::SchoolAdmin ? $overview->all($request->tab(), $request->search(), $request->period()) : null,
+            'overview' => $user?->role === UserRole::SchoolAdmin ? $overview->withoutSales($request->tab(), $request->search()) : null,
             // The School Admin unlocks the Specialist's account, locked after 5 wrong passwords.
             'lockedAccounts' => $user?->role === UserRole::SchoolAdmin ? SignInLock::lockedFor($user) : [],
         ]);

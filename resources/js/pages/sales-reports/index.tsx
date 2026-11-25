@@ -149,6 +149,10 @@ export default function SalesReportsIndex({
             query.product = String(merged.product);
         }
 
+        if (merged.tab === 'options' && merged.speed !== 'all') {
+            query.speed = merged.speed;
+        }
+
         router.get(SalesReportController.index().url, query, {
             preserveState: true,
             preserveScroll: true,
@@ -385,7 +389,11 @@ export default function SalesReportsIndex({
                                     key={tab.value}
                                     type="button"
                                     onClick={() =>
-                                        show({ tab: tab.value, only: null })
+                                        show({
+                                            tab: tab.value,
+                                            only: null,
+                                            speed: 'all',
+                                        })
                                     }
                                     className={cn(
                                         'rounded-xl px-4 py-2 text-sm font-black transition',
@@ -468,13 +476,43 @@ export default function SalesReportsIndex({
                     {best && (
                         <BestSellersTable rows={best} details={sold_details} />
                     )}
-                    {options && <OptionTables data={options} />}
+                    {options && (
+                        <OptionTables
+                            data={options}
+                            speed={filters.speed}
+                            onSpeed={(speed) => show({ speed })}
+                            exportUrl={
+                                SalesReportController.exportOptions({
+                                    query: {
+                                        ...exportQuery,
+                                        ...(filters.speed !== 'all'
+                                            ? { speed: filters.speed }
+                                            : {}),
+                                    },
+                                }).url
+                            }
+                        />
+                    )}
                     {trend && (
                         <StockTrendTable
                             trend={trend}
                             products={trend_products ?? []}
                             product={filters.product}
                             onProduct={(product) => show({ product })}
+                            exportUrl={
+                                SalesReportController.exportTrend({
+                                    query: {
+                                        ...exportQuery,
+                                        ...(filters.product
+                                            ? {
+                                                  product: String(
+                                                      filters.product,
+                                                  ),
+                                              }
+                                            : {}),
+                                    },
+                                }).url
+                            }
                         />
                     )}
                     {free && (

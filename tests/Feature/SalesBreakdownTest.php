@@ -102,3 +102,38 @@ test('the Sales Reports page has the two tabs, and refuses a product that does n
     $this->get(route('sales-reports.index', ['tab' => 'trend', 'product' => 999999]))
         ->assertSessionHasErrors(['product' => 'That product was not found. Choose one from the list, or All products.']);
 });
+
+test('Show keeps only the Fast-moving (10 or more pieces) or the Slow-moving (1 to 9) products, and refuses another choice', function () {
+    releasedOptionPieces(Product::factory()->create(['name' => 'STI Bucket Hat']), [['option' => 'Size', 'choice' => 'L/XL']], 12);
+    releasedOptionPieces(Product::factory()->create(['name' => 'STI Mug']), [['option' => 'Color', 'choice' => 'White']], 3);
+    [$from, $to] = [now()->startOfMonth()->toImmutable(), now()->endOfDay()->toImmutable()];
+
+    expect(SalesBreakdown::byOption($from, $to, 'fast'))->toMatchArray(['pieces' => 12, 'products' => 1])
+        ->and(SalesBreakdown::byOption($from, $to, 'fast')['size'][0])->toMatchArray(['label' => 'L/XL', 'share' => 100.0])
+        ->and(SalesBreakdown::byOption($from, $to, 'slow'))->toMatchArray(['pieces' => 3, 'products' => 1])
+        ->and(SalesBreakdown::byOption($from, $to)['pieces'])->toBe(15);
+
+    $this->actingAs($this->specialist)
+        ->get(route('sales-reports.index', ['tab' => 'options', 'speed' => 'slow']))
+        ->assertInertia(fn (Assert $page) => $page->where('filters.speed', 'slow')->where('options.pieces', 3));
+    $this->get(route('sales-reports.index', ['tab' => 'options', 'speed' => 'medium']))
+        ->assertSessionHasErrors(['speed' => 'Choose All products, Fast-moving or Slow-moving.']);
+});
+
+test('By Size, Color, Grade and Stock Trend download as CSV files for Excel', function () {
+    $hat = Product::factory()->create(['name' => 'STI Bucket Hat']);
+    releasedOptionPieces($hat, [['option' => 'Size', 'choice' => 'L/XL']], 12);
+    $this->actingAs($this->specialist);
+
+    $options = $this->get(route('sales-reports.options.export', ['speed' => 'fast']))->assertOk()->streamedContent();
+    expect($options)->toContain('Fast-moving products')
+        ->toContain('Size,"Pieces Sold","Sales (PHP)","Share (%)","Top Products"')
+        ->toContain('L/XL,12,1200.00,100,"STI Bucket Hat 12"')
+        ->toContain('TOTAL,12,1200.00,100,');
+
+    $trend = $this->get(route('sales-reports.trend.export', ['product' => $hat->id]))->assertOk()->streamedContent();
+    expect($trend)->toContain('Product,"STI Bucket Hat"')->toContain('Day,Received,Sold,"Given Free",Corrections,"Stock at the End"');
+
+    $this->actingAs(User::factory()->schoolAdmin()->create())
+        ->get(route('sales-reports.options.export'))->assertForbidden();
+});

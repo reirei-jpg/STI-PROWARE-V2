@@ -19,7 +19,9 @@ use App\Notifications\PurchaseOrderLate;
 use App\Notifications\PurchaseOrderReminder;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Testing\Fluent\AssertableJson;
 use Inertia\Testing\AssertableInertia as Assert;
+use Laravel\Sanctum\Sanctum;
 
 beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-10-08 10:00', 'Asia/Manila'));
@@ -340,34 +342,42 @@ test('the school admin sees the top sellers of this month (the default), the wee
     $sold($polo, 3, '2026-10-06 10:00');
     $sold($cap, 5, '2026-10-02 10:00');
 
-    $this->actingAs($this->schoolAdmin);
-    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
-        ->where('overview.sales.period', 'month')
-        ->where('overview.sales.from', '2026-10-01')
-        ->where('overview.sales.totals.pieces', 8)
-        ->where('overview.sales.totals.price_centavos', 8 * 55000)
-        ->where('overview.sales.totals.best.product_name', 'STI Cap')
-        ->where('overview.sales.totals.not_selling_pieces', 10)
-        ->where('overview.sales.top_sellers.data.0.product_name', 'STI Cap')
-        ->where('overview.sales.top_sellers.data.0.pieces', 5)
-        ->where('overview.sales.top_sellers.data.1.product_name', 'BSIT Polo')
-        // Profit is only for the Specialist's Sales Reports.
-        ->missing('overview.sales.totals.best.profit_centavos')
-        ->missing('overview.sales.top_sellers.data.0.profit_centavos')
-        ->where('overview.sales.slow_days', 18)
-        ->has('overview.sales.not_selling.data', 1)
-        ->where('overview.sales.not_selling.data.0.product_name', 'STI Umbrella')
-        ->where('overview.sales.not_selling.data.0.stock_pieces', 10)
-        ->where('overview.sales.not_selling.data.0.last_sold_at', null)
-        ->where('overview.sales.not_selling.data.0.days_without_sale', 37));
+    // The website's dashboard has no Sales box any more (24 Nov 2026); the phone app keeps it.
+    $this->actingAs($this->schoolAdmin)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->has('overview.deliveries')
+        ->missing('overview.sales'));
 
-    $this->get(route('dashboard', ['period' => 'week']))->assertInertia(fn (Assert $page) => $page
-        ->where('overview.sales.from', '2026-10-05')
-        ->has('overview.sales.top_sellers.data', 1)
-        ->where('overview.sales.top_sellers.data.0.product_name', 'BSIT Polo'));
+    Sanctum::actingAs($this->schoolAdmin);
+    $this->getJson(route('api.v1.admin.overview'))->assertOk()->assertJson(fn (AssertableJson $json) => $json
+        ->where('sales.period', 'month')
+        ->where('sales.from', '2026-10-01')
+        ->where('sales.totals.pieces', 8)
+        ->where('sales.totals.price_centavos', 8 * 55000)
+        ->where('sales.totals.best.product_name', 'STI Cap')
+        ->where('sales.totals.not_selling_pieces', 10)
+        ->where('sales.top_sellers.data.0.product_name', 'STI Cap')
+        ->where('sales.top_sellers.data.0.pieces', 5)
+        ->where('sales.top_sellers.data.1.product_name', 'BSIT Polo')
+        // Profit is only for the Specialist's Sales Reports.
+        ->missing('sales.totals.best.profit_centavos')
+        ->missing('sales.top_sellers.data.0.profit_centavos')
+        ->where('sales.slow_days', 18)
+        ->has('sales.not_selling.data', 1)
+        ->where('sales.not_selling.data.0.product_name', 'STI Umbrella')
+        ->where('sales.not_selling.data.0.stock_pieces', 10)
+        ->where('sales.not_selling.data.0.last_sold_at', null)
+        ->where('sales.not_selling.data.0.days_without_sale', 37)
+        ->etc());
+
+    $this->getJson(route('api.v1.admin.overview', ['period' => 'week']))->assertJson(fn (AssertableJson $json) => $json
+        ->where('sales.from', '2026-10-05')
+        ->has('sales.top_sellers.data', 1)
+        ->where('sales.top_sellers.data.0.product_name', 'BSIT Polo')
+        ->etc());
 
     // A wrong period or tab typed in the address opens the dashboard without
     // it and says what was wrong.
+    $this->actingAs($this->schoolAdmin, 'web');
     $this->get(route('dashboard', ['period' => 'decade']))
         ->assertRedirect(route('dashboard'))
         ->assertInertiaFlash('toast.message', 'Choose Today, This week, This month, This semester, This school year or All time. The list is shown without its filters.');
@@ -384,13 +394,13 @@ test('the top sellers show 5 products a page', function () {
             ->create(['product_variant_id' => $variant->id, 'product_name' => "Item {$number}", 'quantity' => 10 - $number]);
     }
 
-    $this->actingAs($this->schoolAdmin);
-    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
-        ->has('overview.sales.top_sellers.data', 5)
-        ->where('overview.sales.top_sellers.last_page', 2));
-    $this->get(route('dashboard', ['top_page' => 2]))->assertInertia(fn (Assert $page) => $page
-        ->where('overview.sales.top_sellers.data.0.rank', 6)
-        ->where('overview.sales.top_sellers.data.0.product_name', 'Item 6'));
+    Sanctum::actingAs($this->schoolAdmin);
+    $this->getJson(route('api.v1.admin.overview'))
+        ->assertJsonCount(5, 'sales.top_sellers.data')
+        ->assertJsonPath('sales.top_sellers.last_page', 2);
+    $this->getJson(route('api.v1.admin.overview', ['top_page' => 2]))
+        ->assertJsonPath('sales.top_sellers.data.0.rank', 6)
+        ->assertJsonPath('sales.top_sellers.data.0.product_name', 'Item 6');
 });
 
 test('a page the account cannot open shows PROWARE\'s error page with a way back, and the phone app still gets JSON', function () {

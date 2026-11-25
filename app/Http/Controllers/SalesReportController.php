@@ -34,7 +34,7 @@ class SalesReportController extends Controller
             'best' => $tab === 'best' ? SalesReport::bestSellers($from, $to) : null,
             'free' => $tab === 'free' ? SalesReport::free($from, $to) : null,
             // Panel revision D1: sales by size, color and grade level, and the stock trend.
-            'options' => $tab === 'options' ? SalesBreakdown::byOption($from, $to) : null,
+            'options' => $tab === 'options' ? SalesBreakdown::byOption($from, $to, $request->speed()) : null,
             'trend' => $tab === 'trend' ? SalesBreakdown::stockTrend($from, $to, $request->integer('product') ?: null) : null,
             'trend_products' => $tab === 'trend' ? Product::query()->orderBy('name')->get(['id', 'name'])->map(fn (Product $product): array => ['id' => $product->id, 'name' => $product->name])->all() : null,
             // A product's sizes and colors and its eStore orders, for its View Details pop-up.
@@ -49,6 +49,7 @@ class SalesReportController extends Controller
                 'search' => $request->search(),
                 'only' => $request->onlyBelowCost() ? 'below_cost' : null,
                 'product' => $request->integer('product') ?: null,
+                'speed' => $request->speed(),
             ],
         ]);
     }
@@ -138,5 +139,82 @@ class SalesReportController extends Controller
             $row(['Sales minus purchases', $money($summary['price_centavos'] - $summary['spent_centavos'])]);
             fclose($file);
         }, "sales-{$from->toDateString()}-to-{$to->toDateString()}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * By Size, Color, Grade as a CSV file for Excel: the three tables of the
+     * screen, one under the other, for the period and products shown.
+     */
+    public function exportOptions(SalesReportRequest $request): StreamedResponse
+    {
+        [$from, $to] = $request->range();
+        $speed = $request->speed();
+        $data = SalesBreakdown::byOption($from, $to, $speed);
+        $shown = ['all' => 'All products', 'fast' => 'Fast-moving products', 'slow' => 'Slow-moving products'][$speed];
+
+        return $this->csv("sales-by-size-color-grade-{$from->toDateString()}-to-{$to->toDateString()}.csv", function (\Closure $row) use ($data, $from, $to, $shown): void {
+            $row(['STI PROWARE Sales by Size, Color and Grade Level']);
+            $row(['Period', $from->format('M j, Y').' to '.$to->format('M j, Y')]);
+            $row(['Products', $shown]);
+
+            foreach (['size' => 'Size', 'color' => 'Color', 'grade' => 'Grade Level'] as $group => $title) {
+                $row([]);
+                $row([$title, 'Pieces Sold', 'Sales (PHP)', 'Share (%)', 'Top Products']);
+
+                foreach ($data[$group] as $line) {
+                    $row([$line['label'], $line['pieces'], self::peso($line['price_total_centavos']), $line['share'], $line['top']]);
+                }
+
+                $row(['TOTAL', $data['pieces'], self::peso($data['price_total_centavos']), $data['pieces'] === 0 ? 0 : 100, '']);
+            }
+        });
+    }
+
+    /**
+     * Stock Trend as a CSV file for Excel: one row per day or week, for the
+     * product shown or every product.
+     */
+    public function exportTrend(SalesReportRequest $request): StreamedResponse
+    {
+        [$from, $to] = $request->range();
+        $productId = $request->integer('product') ?: null;
+        $trend = SalesBreakdown::stockTrend($from, $to, $productId);
+        $product = $productId === null ? 'All products' : (string) Product::query()->whereKey($productId)->value('name');
+
+        return $this->csv("stock-trend-{$from->toDateString()}-to-{$to->toDateString()}.csv", function (\Closure $row) use ($trend, $from, $to, $product): void {
+            $row(['STI PROWARE Stock Trend']);
+            $row(['Period', $from->format('M j, Y').' to '.$to->format('M j, Y')]);
+            $row(['Product', $product]);
+            $row([]);
+            $row([$trend['by'] === 'day' ? 'Day' : 'Week', 'Received', 'Sold', 'Given Free', 'Corrections', 'Stock at the End']);
+
+            foreach ($trend['rows'] as $line) {
+                $row([$line['label'], $line['received'], $line['sold'], $line['free'], $line['corrections'], $line['stock_at_end']]);
+            }
+        });
+    }
+
+    /**
+     * @param  \Closure(\Closure(list<string|int|float>): void): void  $write
+     */
+    private function csv(string $name, \Closure $write): StreamedResponse
+    {
+        return response()->streamDownload(function () use ($write): void {
+            $file = fopen('php://output', 'w');
+
+            if ($file === false) {
+                return;
+            }
+
+            // Lets Excel read the file as UTF-8 (₱, ñ).
+            fwrite($file, "\xEF\xBB\xBF");
+            $write(fn (array $cells) => fputcsv($file, $cells, escape: ''));
+            fclose($file);
+        }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    private static function peso(int $centavos): string
+    {
+        return number_format($centavos / 100, 2, '.', '');
     }
 }

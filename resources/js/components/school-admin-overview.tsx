@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import {
     CircleAlert,
     Eye,
@@ -14,7 +14,7 @@ import Pagination from '@/components/pagination';
 import Panel from '@/components/panel';
 import PurchaseOrderDetailsDialog from '@/components/purchase-order-details-dialog';
 import RemindSpecialist from '@/components/remind-specialist';
-import { formatDateOrdered, formatDateTime, formatPeso } from '@/lib/format';
+import { formatDateOrdered } from '@/lib/format';
 import { cn, isSameSearch } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import type { DeliveryStatus, LockedAccount, Paginated } from '@/types';
@@ -59,62 +59,7 @@ export type SchoolAdminOverviewData = {
         >;
         orders: Paginated<AdminDeliveryRow>;
     };
-    sales: {
-        period: SalesPeriod;
-        from: string;
-        to: string;
-        /** The numbers at the top of the Sales box. */
-        totals: {
-            pieces: number;
-            price_centavos: number;
-            best: TopSeller | null;
-            not_selling_pieces: number;
-        };
-        /** The Specialist's Best sellers for the period, most pieces first. */
-        top_sellers: Paginated<TopSeller>;
-        /** No sale in this many days counts as not selling (slow-moving). */
-        slow_days: number;
-        not_selling: Paginated<{
-            product_id: number;
-            product_name: string;
-            stock_pieces: number;
-            first_arrived_at: string | null;
-            last_sold_at: string | null;
-            days_without_sale: number;
-        }>;
-    };
 };
-
-export type SalesPeriod =
-    | 'today'
-    | 'week'
-    | 'month'
-    | 'semester'
-    | 'school_year'
-    | 'all';
-
-type TopSeller = {
-    rank: number;
-    product_id: number;
-    product_name: string;
-    pieces: number;
-    price_total_centavos: number;
-    top_variant_label: string | null;
-    top_variant_pieces: number;
-};
-
-const periods: { value: SalesPeriod; label: string; words: string }[] = [
-    { value: 'today', label: 'Today', words: 'today' },
-    { value: 'week', label: 'This week', words: 'this week' },
-    { value: 'month', label: 'This month', words: 'this month' },
-    { value: 'semester', label: 'This semester', words: 'this semester' },
-    {
-        value: 'school_year',
-        label: 'This school year',
-        words: 'this school year',
-    },
-    { value: 'all', label: 'All time', words: 'so far' },
-];
 
 const tabs: {
     value: AdminDeliveryTab;
@@ -203,18 +148,12 @@ export default function SchoolAdminOverview({
         year: 'numeric',
     }).format(new Date());
 
-    const period = overview.sales.period;
-    const showList = (next: {
-        tab: AdminDeliveryTab;
-        search: string | null;
-        period?: SalesPeriod;
-    }) =>
+    const showList = (next: { tab: AdminDeliveryTab; search: string | null }) =>
         router.get(
             dashboard().url,
             {
                 tab: next.tab,
                 ...(next.search ? { search: next.search } : {}),
-                period: next.period ?? period,
             },
             {
                 only: ['overview'],
@@ -267,7 +206,7 @@ export default function SchoolAdminOverview({
             <div className="space-y-7">
                 <PageHeader
                     title={`Welcome, ${firstName}`}
-                    description={`${today} · eStore orders, stock and sales.`}
+                    description={`${today} Â· eStore orders and stock.`}
                 />
 
                 {lockedAccounts.length > 0 && (
@@ -358,7 +297,7 @@ export default function SchoolAdminOverview({
                                         {late > 0 && (
                                             <span className="font-black text-red-700">
                                                 {' '}
-                                                · {late} late (not complete
+                                                Â· {late} late (not complete
                                                 after {lateDays} days)
                                             </span>
                                         )}
@@ -439,11 +378,6 @@ export default function SchoolAdminOverview({
 
                     <Pagination pagination={orders} itemName="orders" />
                 </Panel>
-
-                <SalesLists
-                    sales={overview.sales}
-                    onPeriod={(next) => showList({ tab, search, period: next })}
-                />
             </div>
 
             <PurchaseOrderDetailsDialog
@@ -491,7 +425,7 @@ function OrderRow({
                     />
                 </div>
                 <p className="mt-1.5 text-xs text-slate-500">
-                    {order.percent_received}% ·{' '}
+                    {order.percent_received}% Â·{' '}
                     {order.quantity_received.toLocaleString('en-PH')} of{' '}
                     {order.quantity_ordered.toLocaleString('en-PH')} pcs
                 </p>
@@ -508,7 +442,7 @@ function OrderRow({
                 {order.is_late && (
                     <p className="mt-2 flex items-center gap-1.5 text-xs font-black text-red-700">
                         <CircleAlert size={14} />
-                        Late · not complete after {lateDays} days
+                        Late Â· not complete after {lateDays} days
                     </p>
                 )}
             </td>
@@ -530,303 +464,5 @@ function OrderRow({
                 </div>
             </td>
         </tr>
-    );
-}
-
-/**
- * What sells and what does not, in one Sales box: four numbers at a glance
- * (pieces sold, what they sold for, the top seller, what is not selling),
- * then the Top sellers of the week, month or year or the products not
- * selling (slow-moving) in two tabs, 5 a page each.
- */
-function SalesLists({
-    sales,
-    onPeriod,
-}: {
-    sales: SchoolAdminOverviewData['sales'];
-    onPeriod: (period: SalesPeriod) => void;
-}) {
-    const { url } = usePage();
-    // Paging Not selling reloads the page; it stays on that tab.
-    const [list, setList] = useState<'top' | 'slow'>(
-        url.includes('slow_page=') ? 'slow' : 'top',
-    );
-    const periodWords =
-        periods.find((option) => option.value === sales.period)?.words ?? '';
-    const { totals } = sales;
-    const listTabs = [
-        {
-            value: 'top' as const,
-            label: 'Best Sellers',
-            count: sales.top_sellers.total,
-            countClasses: 'bg-blue-100 text-blue-800',
-        },
-        {
-            value: 'slow' as const,
-            label: 'Not Selling',
-            count: sales.not_selling.total,
-            countClasses: 'bg-amber-100 text-amber-800',
-        },
-    ];
-
-    return (
-        <Panel
-            title="Sales"
-            description={`What students and STI staff bought (counted once their items are released to them), and what is not selling · ${formatDateOrdered(sales.from)} to ${formatDateOrdered(sales.to)}.`}
-            actions={
-                <div
-                    role="group"
-                    aria-label="Period"
-                    className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1"
-                >
-                    {periods.map((option) => (
-                        <button
-                            key={option.value}
-                            type="button"
-                            aria-pressed={option.value === sales.period}
-                            onClick={() => onPeriod(option.value)}
-                            className={cn(
-                                'rounded-lg px-3 py-1.5 text-sm font-black whitespace-nowrap transition',
-                                option.value === sales.period
-                                    ? 'bg-[#0D6EFD] text-white shadow-sm'
-                                    : 'text-slate-600 hover:bg-white',
-                            )}
-                        >
-                            {option.label}
-                        </button>
-                    ))}
-                </div>
-            }
-        >
-            <div className="grid gap-3 px-6 pt-5 pb-5 sm:grid-cols-2 xl:grid-cols-4">
-                <SalesNumber
-                    label="Pieces Sold"
-                    value={totals.pieces.toLocaleString('en-PH')}
-                    note={`Pieces released to buyers ${periodWords}`}
-                />
-                <SalesNumber
-                    label="Total Sales"
-                    value={formatPeso(totals.price_centavos)}
-                    note="What buyers paid at the cashier for those pieces"
-                />
-                <SalesNumber
-                    label="Best Seller"
-                    value={totals.best?.product_name ?? 'None yet'}
-                    note={
-                        totals.best
-                            ? `${totals.best.pieces.toLocaleString('en-PH')} ${totals.best.pieces === 1 ? 'pc' : 'pcs'} sold${totals.best.top_variant_label ? ` · most sold size/color: ${totals.best.top_variant_label}` : ''}`
-                            : `Nothing was released to buyers ${periodWords}`
-                    }
-                    tone="green"
-                    small
-                />
-                <SalesNumber
-                    label="Not Selling"
-                    value={`${sales.not_selling.total} ${sales.not_selling.total === 1 ? 'product' : 'products'}`}
-                    note={`${totals.not_selling_pieces.toLocaleString('en-PH')} pcs in stock with no sale in the last ${sales.slow_days} days`}
-                    tone="amber"
-                />
-            </div>
-
-            <div
-                role="tablist"
-                aria-label="Sales lists"
-                className="flex gap-1 border-b border-slate-200 px-6"
-            >
-                {listTabs.map((option) => (
-                    <button
-                        key={option.value}
-                        type="button"
-                        role="tab"
-                        aria-selected={list === option.value}
-                        onClick={() => setList(option.value)}
-                        className={cn(
-                            '-mb-px inline-flex items-center gap-2 border-b-[3px] px-3.5 py-3 text-sm font-black transition',
-                            list === option.value
-                                ? 'border-[#0D6EFD] text-[#0D6EFD]'
-                                : 'border-transparent text-slate-500 hover:text-slate-800',
-                        )}
-                    >
-                        {option.label}
-                        <span
-                            className={cn(
-                                'rounded-full px-2 py-0.5 text-xs',
-                                option.countClasses,
-                            )}
-                        >
-                            {option.count.toLocaleString('en-PH')}
-                        </span>
-                    </button>
-                ))}
-            </div>
-
-            {list === 'top' &&
-                (sales.top_sellers.data.length === 0 ? (
-                    <p className="px-6 py-12 text-center text-sm text-slate-500">
-                        Nothing was released to buyers {periodWords}.
-                    </p>
-                ) : (
-                    <ol className="divide-y divide-slate-100">
-                        {sales.top_sellers.data.map((row) => (
-                            <li
-                                key={row.product_id}
-                                className="flex items-center gap-4 px-6 py-3.5"
-                            >
-                                <span
-                                    className={cn(
-                                        'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-black',
-                                        row.rank === 1
-                                            ? 'bg-amber-100 text-amber-800'
-                                            : 'bg-slate-100 text-slate-600',
-                                    )}
-                                >
-                                    {row.rank}
-                                </span>
-                                <div className="min-w-0 flex-1">
-                                    <p className="truncate font-black text-slate-900">
-                                        {row.product_name}
-                                    </p>
-                                    <p className="text-xs text-slate-500">
-                                        {formatPeso(row.price_total_centavos)}{' '}
-                                        in sales
-                                        {row.top_variant_label &&
-                                            ` · most sold size/color: ${row.top_variant_label} (${row.top_variant_pieces} ${row.top_variant_pieces === 1 ? 'pc' : 'pcs'})`}
-                                    </p>
-                                </div>
-                                <p className="shrink-0 text-right">
-                                    <span className="text-lg font-black text-emerald-700">
-                                        {row.pieces.toLocaleString('en-PH')}
-                                    </span>{' '}
-                                    <span className="text-xs font-bold text-slate-500">
-                                        {row.pieces === 1 ? 'pc' : 'pcs'} sold
-                                    </span>
-                                </p>
-                            </li>
-                        ))}
-                    </ol>
-                ))}
-            {list === 'top' && (
-                <Pagination
-                    pagination={sales.top_sellers}
-                    itemName="products"
-                />
-            )}
-
-            {list === 'slow' && (
-                <p className="px-6 pt-4 text-xs text-slate-500">
-                    In stock, arrived at least {sales.slow_days} days ago, and
-                    nothing sold in the last {sales.slow_days} days (the
-                    Specialist&apos;s slow-moving items). The longest without a
-                    sale first.
-                </p>
-            )}
-            {list === 'slow' &&
-                (sales.not_selling.data.length === 0 ? (
-                    <p className="px-6 py-12 text-center text-sm font-semibold text-emerald-700">
-                        Every product in stock sold something in the last{' '}
-                        {sales.slow_days} days.
-                    </p>
-                ) : (
-                    <ul className="divide-y divide-slate-100">
-                        {sales.not_selling.data.map((row) => (
-                            <li
-                                key={row.product_id}
-                                className="flex items-center gap-4 px-6 py-3.5"
-                            >
-                                <div className="min-w-0 flex-1">
-                                    <p className="truncate font-black text-slate-900">
-                                        {row.product_name}
-                                    </p>
-                                    <p className="text-xs text-slate-500">
-                                        {row.stock_pieces.toLocaleString(
-                                            'en-PH',
-                                        )}{' '}
-                                        {row.stock_pieces === 1 ? 'pc' : 'pcs'}{' '}
-                                        in stock ·{' '}
-                                        {row.last_sold_at
-                                            ? `last sold ${formatDateTime(row.last_sold_at)}`
-                                            : `arrived ${formatDateTime(row.first_arrived_at)}`}
-                                    </p>
-                                </div>
-                                <span className="shrink-0 rounded-full bg-amber-100 px-3 py-1 text-xs font-black whitespace-nowrap text-amber-800">
-                                    {row.last_sold_at
-                                        ? `No sale for ${row.days_without_sale} days`
-                                        : 'Never sold'}
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
-                ))}
-            {list === 'slow' && (
-                <Pagination
-                    pagination={sales.not_selling}
-                    itemName="products"
-                />
-            )}
-        </Panel>
-    );
-}
-
-/** One of the four numbers at the top of the Sales box. */
-function SalesNumber({
-    label,
-    value,
-    note,
-    tone = 'plain',
-    small = false,
-}: {
-    label: string;
-    value: string;
-    note: string;
-    tone?: 'plain' | 'green' | 'amber';
-    small?: boolean;
-}) {
-    return (
-        <div
-            className={cn(
-                'min-w-0 rounded-2xl border px-4 py-3.5',
-                tone === 'green' && 'border-emerald-200 bg-emerald-50',
-                tone === 'amber' && 'border-amber-200 bg-amber-50',
-                tone === 'plain' && 'border-slate-200 bg-white',
-            )}
-        >
-            <p
-                className={cn(
-                    'text-xs font-black',
-                    tone === 'green'
-                        ? 'text-emerald-700'
-                        : tone === 'amber'
-                          ? 'text-amber-700'
-                          : 'text-slate-500',
-                )}
-            >
-                {label}
-            </p>
-            <p
-                className={cn(
-                    'mt-1 truncate font-black',
-                    small ? 'text-xl' : 'text-2xl',
-                    tone === 'green'
-                        ? 'text-emerald-800'
-                        : tone === 'amber'
-                          ? 'text-amber-900'
-                          : 'text-slate-900',
-                )}
-            >
-                {value}
-            </p>
-            <p
-                className={cn(
-                    'mt-0.5 text-xs leading-5',
-                    tone === 'green'
-                        ? 'text-emerald-700'
-                        : tone === 'amber'
-                          ? 'text-amber-700'
-                          : 'text-slate-500',
-                )}
-            >
-                {note}
-            </p>
-        </div>
     );
 }

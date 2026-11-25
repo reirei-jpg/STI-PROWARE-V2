@@ -26,9 +26,20 @@ use Carbon\CarbonImmutable;
 final class SalesBreakdown
 {
     /**
-     * @return array{size: list<OptionRow>, color: list<OptionRow>, grade: list<OptionRow>, pieces: int, price_total_centavos: int}
+     * A product that sold this many pieces or more in the period is
+     * Fast-moving; 1 up to one less is Slow-moving (user's choice, 25 Nov 2026).
      */
-    public static function byOption(CarbonImmutable $from, CarbonImmutable $to): array
+    public const FAST_MOVING_PIECES = 10;
+
+    public const SPEEDS = ['all', 'fast', 'slow'];
+
+    /**
+     * $speed 'fast' keeps only the Fast-moving products' sales, 'slow' only
+     * the Slow-moving ones', 'all' every sale.
+     *
+     * @return array{size: list<OptionRow>, color: list<OptionRow>, grade: list<OptionRow>, pieces: int, price_total_centavos: int, products: int}
+     */
+    public static function byOption(CarbonImmutable $from, CarbonImmutable $to, string $speed = 'all'): array
     {
         $lines = SalesReport::soldLines($from, $to)
             ->groupBy('order_items.product_variant_id', 'order_items.product_id')
@@ -37,6 +48,21 @@ final class SalesBreakdown
             ->selectRaw('sum((order_items.quantity - order_items.quantity_short) * order_items.pieces_per_unit) as pieces')
             ->selectRaw('sum(order_items.line_total_centavos) as price_total')
             ->get();
+
+        $perProduct = [];
+
+        foreach ($lines as $line) {
+            $productId = (int) $line->getAttribute('product_id');
+            $perProduct[$productId] = ($perProduct[$productId] ?? 0) + (int) $line->getAttribute('pieces');
+        }
+
+        if ($speed !== 'all') {
+            $lines = $lines->filter(function ($line) use ($perProduct, $speed): bool {
+                $pieces = $perProduct[(int) $line->getAttribute('product_id')];
+
+                return $speed === 'fast' ? $pieces >= self::FAST_MOVING_PIECES : $pieces > 0 && $pieces < self::FAST_MOVING_PIECES;
+            })->values();
+        }
 
         $variants = ProductVariant::query()->whereIn('id', $lines->pluck('product_variant_id')->filter())->get()->keyBy('id');
         $categories = Product::query()->whereIn('id', $lines->pluck('product_id')->filter())->pluck('category', 'id');
@@ -69,6 +95,7 @@ final class SalesBreakdown
             'grade' => self::rows($groups['grade'], $pieces),
             'pieces' => $pieces,
             'price_total_centavos' => (int) $lines->sum(fn ($line): int => (int) $line->getAttribute('price_total')),
+            'products' => $lines->pluck('product_id')->unique()->count(),
         ];
     }
 

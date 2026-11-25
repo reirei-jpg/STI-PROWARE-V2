@@ -136,6 +136,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::get('sales-reports', [SalesReportController::class, 'index'])->name('sales-reports.index');
         Route::get('sales-reports/export', [SalesReportController::class, 'export'])->name('sales-reports.export');
+        Route::get('sales-reports/by-size-color-grade/export', [SalesReportController::class, 'exportOptions'])->name('sales-reports.options.export');
+        Route::get('sales-reports/stock-trend/export', [SalesReportController::class, 'exportTrend'])->name('sales-reports.trend.export');
         Route::get('maintenance', [MaintenanceController::class, 'index'])->name('maintenance.index');
         Route::patch('maintenance/follow-up-days', [MaintenanceController::class, 'updateFollowUpDays'])->name('maintenance.follow-up-days');
         Route::patch('maintenance/promo-group-size', [MaintenanceController::class, 'updatePromoGroupSize'])->name('maintenance.promo-group-size');

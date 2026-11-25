@@ -26,6 +26,8 @@ export type SalesByOption = {
     grade: OptionRow[];
     pieces: number;
     price_total_centavos: number;
+    /** Products counted (after the Fast / Slow-moving filter). */
+    products: number;
 };
 
 /** One day or week on Stock Trend. */
@@ -56,7 +58,7 @@ export type SalesSummary = {
     price_centavos: number;
     /** What those items cost on the eStore orders (those with a Cost). */
     cost_centavos: number;
-    /** What students paid for the sales that have a Cost (Profit = this − Cost). */
+    /** What students paid for the sales that have a Cost (Profit = this âˆ’ Cost). */
     costed_price_centavos: number;
     profit_centavos: number;
     orders: number;
@@ -167,7 +169,7 @@ export type FreeRow = {
     names: string[];
     more_names: number;
     students_count: number;
-    /** e.g. "BSIT × 3 · BSTM × 2"; null outside a group. */
+    /** e.g. "BSIT Ã— 3 Â· BSTM Ã— 2"; null outside a group. */
     sets: string | null;
     pieces: number;
     still_to_give: number;
@@ -190,6 +192,8 @@ export type SalesReportFilters = {
     only: 'below_cost' | null;
     /** Stock Trend of one product; null for every product. */
     product: number | null;
+    /** By Size, Color, Grade: every product, Fast-moving (10+ pieces) or Slow-moving (1-9). */
+    speed: 'all' | 'fast' | 'slow';
 };
 
 /** Sales: one product, all its sizes, colors and prices together. */

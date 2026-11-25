@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Services\Reports\SalesBreakdown;
 use App\Services\Reports\SchoolCalendar;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -36,6 +37,8 @@ class SalesReportRequest extends FormRequest
             'only' => ['nullable', Rule::in(['below_cost'])],
             // Stock Trend of one product; every product when empty.
             'product' => ['nullable', 'integer', Rule::exists('products', 'id')],
+            // By Size, Color, Grade: every product, the Fast-moving or the Slow-moving ones.
+            'speed' => ['nullable', Rule::in(SalesBreakdown::SPEEDS)],
         ];
     }
 
@@ -74,6 +77,7 @@ class SalesReportRequest extends FormRequest
             'tab.in' => 'Choose Purchases, Sales, Top Sellers, By Size, Color, Grade, Stock Trend or Free Uniforms. Prices are on Sales.',
             'product.integer' => 'Choose a product from the list, or All products.',
             'product.exists' => 'That product was not found. Choose one from the list, or All products.',
+            'speed.in' => 'Choose All products, Fast-moving or Slow-moving.',
             'only.in' => 'That list does not exist. Sales is shown with all products.',
         ];
     }
@@ -97,6 +101,14 @@ class SalesReportRequest extends FormRequest
                 }
             },
         ];
+    }
+
+    /**
+     * All products, Fast-moving or Slow-moving (By Size, Color, Grade).
+     */
+    public function speed(): string
+    {
+        return $this->string('speed')->toString() ?: 'all';
     }
 
     public function period(): string
