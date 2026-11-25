@@ -338,3 +338,30 @@ export type LinkableProduct = {
     variants: { id: number; label: string; estore_item_code: string | null }[];
     packs: { id: number; name: string; pieces: number }[];
 };
+
+/** Products > Corrections: one stock correction. */
+export type StockCorrectionRow = {
+    id: number;
+    created_at: string | null;
+    product_id: number;
+    product_name: string;
+    variant_label: string | null;
+    item_code: string | null;
+    reason: string | null;
+    reason_label: string | null;
+    /** True when pieces were taken out (the change is negative). */
+    removes_pieces: boolean;
+    /** + added, − taken out, in pieces. Never edited. */
+    quantity: number;
+    balance_before: number;
+    balance_after: number;
+    /** eStore cost of the pieces a recount added. */
+    cost_centavos: number | null;
+    /** The typed reason. */
+    note: string | null;
+    recorded_by: string | null;
+    edited_by: string | null;
+    edited_at: string | null;
+    /** Old free-uniform corrections stay as they were. */
+    can_edit: boolean;
+};

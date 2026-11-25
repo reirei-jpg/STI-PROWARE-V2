@@ -1,3 +1,5 @@
+import type { ReorderView } from './products';
+
 export type SalesPeriod =
     | 'today'
     | 'week'
@@ -303,5 +305,52 @@ export type PriceHistory = {
         cost_per_piece_centavos: number;
         /** Up or down from the order before; null on the first order. */
         change_centavos: number | null;
+    }[];
+};
+
+/** Sales Reports > Reorder Products: a size or color at or below its Reorder Point. */
+export type ReorderProductRow = {
+    variant_id: number;
+    product_id: number;
+    product_name: string;
+    /** "M" or "Blue / L"; null for a product without options. */
+    variant_label: string | null;
+    item_code: string | null;
+    /** "Pack (10 pcs)" when Head Office sends it by a pack. */
+    sent_by: string | null;
+    stock_on_hand: number;
+    /** Pieces set aside for paid orders and arrived preorders. */
+    held_pieces: number;
+    free_to_sell: number;
+    reorder: ReorderView & { back_ordered: number };
+};
+
+export type ReorderStatusFilter = 'out_of_stock' | 'reorder' | 'on_order';
+
+/** Sales Reports > Cancelled: one cancelled order or preorder. */
+export type CancelledRow = {
+    kind: 'order' | 'preorder';
+    id: number;
+    /** "PW-0042" for an order; null for a preorder. */
+    number: string | null;
+    /** "Order", "Preorder" or "Back order". */
+    type_label: string;
+    buyer_name: string;
+    buyer_id: string | null;
+    items_text: string;
+    pieces: number;
+    amount_centavos: number;
+    was_paid: boolean;
+    placed_at: string | null;
+    cancelled_at: string | null;
+    /** "The buyer", a staff member's name, or "Expired (not released in time)". */
+    cancelled_by: string;
+    reason: string | null;
+    items: {
+        name: string;
+        variant_label: string | null;
+        quantity: number;
+        unit_name: string;
+        amount_centavos: number;
     }[];
 };

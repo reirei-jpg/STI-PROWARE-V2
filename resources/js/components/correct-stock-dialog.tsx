@@ -53,6 +53,8 @@ export default function CorrectStockDialog({
     reasons,
     initialVariantId,
     onClose,
+    saveUrl,
+    reasonRequired = false,
 }: {
     open: boolean;
     product: StockProduct;
@@ -60,6 +62,10 @@ export default function CorrectStockDialog({
     reasons: StockCorrectionReasonOption[];
     initialVariantId: number | null;
     onClose: () => void;
+    /** Where it is saved; the product's stock page by default. */
+    saveUrl?: string;
+    /** Products > Corrections: the reason is always typed (at least 5 characters). */
+    reasonRequired?: boolean;
 }) {
     return (
         <Dialog
@@ -74,6 +80,11 @@ export default function CorrectStockDialog({
                         reasons={reasons}
                         initialVariantId={initialVariantId}
                         onClose={onClose}
+                        saveUrl={
+                            saveUrl ??
+                            ProductStockController.store(product.id).url
+                        }
+                        reasonRequired={reasonRequired}
                     />
                 )}
             </DialogContent>
@@ -87,12 +98,16 @@ function CorrectionForm({
     reasons,
     initialVariantId,
     onClose,
+    saveUrl,
+    reasonRequired,
 }: {
     product: StockProduct;
     variants: StockVariant[];
     reasons: StockCorrectionReasonOption[];
     initialVariantId: number | null;
     onClose: () => void;
+    saveUrl: string;
+    reasonRequired: boolean;
 }) {
     const form = useForm<CorrectionForm>({
         product_variant_id: String(
@@ -138,7 +153,10 @@ function CorrectionForm({
         }
     }
 
-    const noteRequired = data.reason === 'other';
+    const noteRequired = reasonRequired || data.reason === 'other';
+    // Typed but too short (the server checks it again).
+    const noteTooShort =
+        noteRequired && data.note.trim() !== '' && data.note.trim().length < 5;
     // Pieces added need what they cost on the eStore, so every piece has one.
     const addsPieces =
         variant !== undefined &&
@@ -153,7 +171,7 @@ function CorrectionForm({
     // Specialist answers first.
     const [confirming, setConfirming] = useState(false);
     const save = () =>
-        form.post(ProductStockController.store(product.id).url, {
+        form.post(saveUrl, {
             preserveScroll: true,
             onSuccess: onClose,
             onFinish: () => setConfirming(false),
@@ -241,7 +259,10 @@ function CorrectionForm({
                 )}
 
                 <section className="space-y-2">
-                    <p className="text-sm font-black text-slate-700">Reason</p>
+                    <p className="text-sm font-black text-slate-700">
+                        {/* On Products > Corrections the typed reason is its own field. */}
+                        {reasonRequired ? 'Kind' : 'Reason'}
+                    </p>
                     <div className="grid gap-2 sm:grid-cols-2">
                         {reasons.map((option) => (
                             <ChoiceCard
@@ -359,7 +380,13 @@ function CorrectionForm({
 
                 <label className="grid gap-1.5">
                     <span className="text-sm font-black text-slate-700">
-                        Note {noteRequired ? '(required)' : '(optional)'}
+                        {reasonRequired ? (
+                            <>
+                                Reason <span className="text-red-600">*</span>
+                            </>
+                        ) : (
+                            `Note ${noteRequired ? '(required)' : '(optional)'}`
+                        )}
                     </span>
                     <input
                         value={data.note}
@@ -369,12 +396,21 @@ function CorrectionForm({
                         maxLength={200}
                         placeholder={
                             noteRequired
-                                ? 'Write what happened'
+                                ? 'Write what happened, e.g. Found 2 torn at the seams'
                                 : 'e.g. Counted the shelf on Oct 3'
                         }
-                        className={inputClasses}
+                        className={cn(
+                            inputClasses,
+                            (noteTooShort || errors.note) && 'border-red-300',
+                        )}
                     />
-                    <InputError message={errors.note} />
+                    <InputError
+                        message={
+                            noteTooShort
+                                ? 'Write at least 5 characters.'
+                                : errors.note
+                        }
+                    />
                 </label>
             </div>
 
@@ -388,7 +424,8 @@ function CorrectionForm({
                         processing ||
                         after === null ||
                         costMissing ||
-                        (noteRequired && data.note.trim() === '')
+                        (noteRequired && data.note.trim() === '') ||
+                        noteTooShort
                     }
                     className="inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-5 py-3 text-sm font-black text-white shadow-lg shadow-blue-500/20 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >

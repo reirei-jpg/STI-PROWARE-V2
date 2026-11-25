@@ -46,6 +46,20 @@ enum StockCorrectionReason: string
     }
 
     /**
+     * The choosable reasons as the pop-ups list them.
+     *
+     * @return list<array{value: string, label: string, removes_pieces: bool}>
+     */
+    public static function options(): array
+    {
+        return array_map(fn (self $reason): array => [
+            'value' => $reason->value,
+            'label' => $reason->label(),
+            'removes_pieces' => $reason->removesPieces(),
+        ], self::choosable());
+    }
+
+    /**
      * True when the Specialist enters how many pieces to take out; false
      * when she enters the actual count on the shelf.
      */

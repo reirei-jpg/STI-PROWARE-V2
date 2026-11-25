@@ -2,6 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import {
     Banknote,
     CalendarClock,
+    ChevronDown,
     ClipboardList,
     Clock,
     FileScan,
@@ -25,7 +26,10 @@ import PreorderController from '@/actions/App/Http/Controllers/PreorderControlle
 import ProductController from '@/actions/App/Http/Controllers/ProductController';
 import PurchaseOrderController from '@/actions/App/Http/Controllers/PurchaseOrderController';
 import PurchaseOrderScanController from '@/actions/App/Http/Controllers/PurchaseOrderScanController';
+import CancelledReportController from '@/actions/App/Http/Controllers/CancelledReportController';
+import ReorderReportController from '@/actions/App/Http/Controllers/ReorderReportController';
 import SalesReportController from '@/actions/App/Http/Controllers/SalesReportController';
+import StockCorrectionController from '@/actions/App/Http/Controllers/StockCorrectionController';
 import SidebarBrand from '@/components/sidebar-brand';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { toUrl } from '@/lib/utils';
@@ -87,6 +91,20 @@ function useStaffMenuItems(): NavItem[] {
         ];
     }
 
+    // Products, with Corrections under it (25 Nov 2026).
+    const productsMenu: NavItem = {
+        title: 'Products',
+        href: ProductController.index(),
+        icon: Package,
+        children: [
+            { title: 'All Products', href: ProductController.index() },
+            {
+                title: 'Corrections',
+                href: StockCorrectionController.index(),
+            },
+        ],
+    };
+
     const items: NavItem[] = [
         { title: 'Dashboard', href: dashboard(), icon: LayoutDashboard },
         {
@@ -110,11 +128,7 @@ function useStaffMenuItems(): NavItem[] {
                 href: DeliveryController.index(),
                 icon: Truck,
             },
-            {
-                title: 'Products',
-                href: ProductController.index(),
-                icon: Package,
-            },
+            productsMenu,
             {
                 title: 'Payment History',
                 href: CashierRecordsController.history(),
@@ -146,11 +160,7 @@ function useStaffMenuItems(): NavItem[] {
                 href: DeliveryController.index(),
                 icon: Truck,
             },
-            {
-                title: 'Products',
-                href: ProductController.index(),
-                icon: Package,
-            },
+            productsMenu,
             {
                 title: 'Preorders',
                 href: PreorderController.index(),
@@ -165,6 +175,18 @@ function useStaffMenuItems(): NavItem[] {
                 title: 'Sales Reports',
                 href: SalesReportController.index(),
                 icon: TrendingUp,
+                // Sub-menu (25 Nov 2026).
+                children: [
+                    { title: 'Reports', href: SalesReportController.index() },
+                    {
+                        title: 'Reorder Products',
+                        href: ReorderReportController.index(),
+                    },
+                    {
+                        title: 'Cancelled',
+                        href: CancelledReportController.index(),
+                    },
+                ],
             },
             {
                 title: 'Maintenance',
@@ -190,7 +212,9 @@ export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
     const matches = (path: string): boolean =>
         currentUrl === path || currentUrl.startsWith(`${path}/`);
 
+    // Sub-menu links count too: /products/corrections is more specific than /products.
     const activePath = items
+        .flatMap((item) => [item, ...(item.children ?? [])])
         .flatMap((item) =>
             [toUrl(item.href), ...(item.alsoActiveOn ?? [])].map((path) => ({
                 path,
@@ -204,22 +228,67 @@ export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
         <nav className="space-y-1.5">
             {items.map((item) => {
                 const Icon = item.icon;
-                const active = toUrl(item.href) === activePath;
+                const children = item.children ?? [];
+                const open =
+                    children.length > 0 &&
+                    [item, ...children].some(
+                        (link) => toUrl(link.href) === activePath,
+                    );
+                const active =
+                    children.length === 0 && toUrl(item.href) === activePath;
 
                 return (
-                    <Link
-                        key={item.title}
-                        href={item.href}
-                        onClick={onNavigate}
-                        className={`flex items-center gap-4 rounded-xl px-4 py-3 text-sm font-semibold transition ${
-                            active
-                                ? 'bg-white text-[#0D6EFD] shadow-sm'
-                                : 'text-blue-50 hover:bg-white/15 hover:text-white'
-                        }`}
-                    >
-                        {Icon && <Icon size={19} />}
-                        <span>{item.title}</span>
-                    </Link>
+                    <div key={item.title}>
+                        <Link
+                            href={item.href}
+                            onClick={onNavigate}
+                            aria-expanded={
+                                children.length > 0 ? open : undefined
+                            }
+                            className={`flex items-center gap-4 rounded-xl px-4 py-3 text-sm font-semibold transition ${
+                                active
+                                    ? 'bg-white text-[#0D6EFD] shadow-sm'
+                                    : open
+                                      ? 'bg-white/15 text-white'
+                                      : 'text-blue-50 hover:bg-white/15 hover:text-white'
+                            }`}
+                        >
+                            {Icon && <Icon size={19} />}
+                            <span className="flex-1">{item.title}</span>
+                            {children.length > 0 && (
+                                <ChevronDown
+                                    size={16}
+                                    className={`transition ${open ? '' : '-rotate-90 opacity-70'}`}
+                                />
+                            )}
+                        </Link>
+                        {open && (
+                            <div className="mt-1 ml-6 space-y-1 border-l border-white/25 pl-3">
+                                {children.map((child) => {
+                                    const childActive =
+                                        toUrl(child.href) === activePath;
+
+                                    return (
+                                        <Link
+                                            key={child.title}
+                                            href={child.href}
+                                            onClick={onNavigate}
+                                            aria-current={
+                                                childActive ? 'page' : undefined
+                                            }
+                                            className={`block rounded-lg px-3 py-2 text-sm font-semibold transition ${
+                                                childActive
+                                                    ? 'bg-white text-[#0D6EFD] shadow-sm'
+                                                    : 'text-blue-50 hover:bg-white/15 hover:text-white'
+                                            }`}
+                                        >
+                                            {child.title}
+                                        </Link>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
                 );
             })}
         </nav>

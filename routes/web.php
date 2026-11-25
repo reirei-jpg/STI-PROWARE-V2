@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CancelledReportController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\CashierController;
 use App\Http\Controllers\CashierRecordsController;
@@ -22,7 +23,9 @@ use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\PurchaseOrderDeliveryController;
 use App\Http\Controllers\PurchaseOrderReminderController;
 use App\Http\Controllers\PurchaseOrderScanController;
+use App\Http\Controllers\ReorderReportController;
 use App\Http\Controllers\SalesReportController;
+use App\Http\Controllers\StockCorrectionController;
 use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\StudentOrderController;
 use App\Http\Controllers\StudentPreorderController;
@@ -125,6 +128,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('products/{product}/sale', [ProductSaleController::class, 'destroy'])->name('products.sale.destroy');
         Route::get('products/{product}/stock', [ProductStockController::class, 'index'])->name('products.stock');
         Route::post('products/{product}/stock-corrections', [ProductStockController::class, 'store'])->name('products.stock.correct');
+        // Products > Corrections: every stock correction, Add / Edit (kind and reason only) / View (25 Nov 2026).
+        Route::get('products/corrections', [StockCorrectionController::class, 'index'])->name('products.corrections.index');
+        Route::post('products/corrections', [StockCorrectionController::class, 'store'])->name('products.corrections.store');
+        Route::patch('products/corrections/{correction}', [StockCorrectionController::class, 'update'])->whereNumber('correction')->name('products.corrections.update');
         Route::resource('products', ProductController::class)->only(['index', 'create', 'store', 'edit', 'update']);
     });
 
@@ -139,6 +146,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('sales-reports/by-option/export', [SalesReportController::class, 'exportOptions'])->name('sales-reports.options.export');
         Route::get('sales-reports/fast-and-slow-moving/export', [SalesReportController::class, 'exportMovement'])->name('sales-reports.movement.export');
         Route::get('sales-reports/stock-trend/export', [SalesReportController::class, 'exportTrend'])->name('sales-reports.trend.export');
+        // Sales Reports' sub-menu (25 Nov 2026).
+        Route::get('sales-reports/reorder-products', [ReorderReportController::class, 'index'])->name('sales-reports.reorder');
+        Route::get('sales-reports/cancelled', [CancelledReportController::class, 'index'])->name('sales-reports.cancelled');
         Route::get('maintenance', [MaintenanceController::class, 'index'])->name('maintenance.index');
         Route::patch('maintenance/follow-up-days', [MaintenanceController::class, 'updateFollowUpDays'])->name('maintenance.follow-up-days');
         Route::patch('maintenance/promo-group-size', [MaintenanceController::class, 'updatePromoGroupSize'])->name('maintenance.promo-group-size');
