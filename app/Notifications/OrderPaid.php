@@ -31,7 +31,7 @@ class OrderPaid extends Notification implements PushesToPhones
     }
 
     /**
-     * @return array{kind: string, order_id: int, order_number: string|null, items: string, total_centavos: int, short: string|null, payment_id: int|null, receipt_number: string|null}
+     * @return array{kind: string, order_id: int, order_number: string|null, items: string, total_centavos: int, short: string|null, payment_id: int|null, receipt_number: string|null, or_number: string|null}
      */
     public function toArray(object $notifiable): array
     {
@@ -44,6 +44,7 @@ class OrderPaid extends Notification implements PushesToPhones
             'short' => $this->short === [] ? null : implode(', ', $this->short),
             'payment_id' => $this->payment?->id,
             'receipt_number' => $this->payment?->receipt_number,
+            'or_number' => $this->payment?->or_number,
         ];
     }
 
@@ -56,18 +57,18 @@ class OrderPaid extends Notification implements PushesToPhones
     {
         return [
             'title' => "Payment received: {$this->order->itemsText(handedOver: true)}",
-            'body' => self::body($this->order->total_centavos, $this->short === [] ? null : implode(', ', $this->short), $this->payment?->receipt_number),
+            'body' => self::body($this->order->total_centavos, $this->short === [] ? null : implode(', ', $this->short), $this->payment?->receipt_number, $this->payment?->or_number),
             'data' => ['kind' => 'order_paid', 'order_id' => $this->order->id, 'payment_id' => $this->payment?->id],
         ];
     }
 
     /**
-     * "₱560.00 has been received (Payment Receipt RCT-2026-000001). Present your issuance slip at the PROWARE office to claim your items."
+     * "₱560.00 has been received (OR# 0012345, Payment Receipt RCT-2026-000001). Present your issuance slip at the PROWARE office to claim your items."
      */
-    public static function body(int $totalCentavos, ?string $short, ?string $receiptNumber = null): string
+    public static function body(int $totalCentavos, ?string $short, ?string $receiptNumber = null, ?string $orNumber = null): string
     {
         return '₱'.number_format($totalCentavos / 100, 2).' has been received'
-            .($receiptNumber === null ? '' : " (Payment Receipt {$receiptNumber})")
+            .($receiptNumber === null ? '' : ' ('.($orNumber === null ? '' : "OR# {$orNumber}, ")."Payment Receipt {$receiptNumber})")
             .'. Present your issuance slip at the PROWARE office to claim your items.'
             .($short === null ? '' : " Not charged (sold out before your payment): {$short}.");
     }

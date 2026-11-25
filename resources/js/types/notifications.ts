@@ -68,6 +68,8 @@ export type OrderPaidData = {
     /** The Payment Receipt (missing on older notices). */
     payment_id?: number | null;
     receipt_number?: string | null;
+    /** The official receipt's OR# (none before 25 Nov 2026). */
+    or_number?: string | null;
 };
 
 /** The order was released to the student at the PROWARE office. */
@@ -148,6 +150,8 @@ export type PreorderPaidData = {
     /** The Payment Receipt (missing on older notices). */
     payment_id?: number | null;
     receipt_number?: string | null;
+    /** The official receipt's OR# (none before 25 Nov 2026). */
+    or_number?: string | null;
 };
 
 /** The Specialist told the top buyers that a product is in the store now. */
@@ -340,6 +344,8 @@ export type PaymentUndoneData = {
     reason: string;
     /** The Payment Receipt made void (missing on older notices). */
     receipt_number?: string | null;
+    /** The official receipt's OR# (none before 25 Nov 2026). */
+    or_number?: string | null;
 };
 
 /** A paid order or preorder slip is awaiting payment again (to the Specialist; no cashier details). */

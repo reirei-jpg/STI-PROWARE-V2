@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -125,6 +126,16 @@ class Order extends Model
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class);
+    }
+
+    /**
+     * The payment that stands (not voided), with the OR# the cashier typed.
+     *
+     * @return HasOne<Payment, $this>
+     */
+    public function standingPayment(): HasOne
+    {
+        return $this->hasOne(Payment::class)->ofMany(['id' => 'max'], fn (Builder $payments) => $payments->whereNull('voided_at'));
     }
 
     /**

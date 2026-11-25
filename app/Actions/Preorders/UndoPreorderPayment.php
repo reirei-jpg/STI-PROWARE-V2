@@ -43,7 +43,7 @@ class UndoPreorderPayment
         }
 
         if (PaymentRecorder::standing($slip) === null) {
-            return "Preorder slip {$slip->number} has no Payment Receipt to void, so its payment cannot be undone here.";
+            return "Preorder slip {$slip->number} has no payment on record to void, so its payment cannot be undone here.";
         }
 
         return Payment::notToday("preorder slip {$slip->number}", $slip->paid_at);
@@ -74,9 +74,9 @@ class UndoPreorderPayment
         $slip->loadMissing(['student', 'product']);
         // Its early-bird pieces are no longer kept as paid.
         EarlyBird::reallocate($slip->product);
-        $slip->student->notify(new PaymentUndone($slip, $voided->amount_centavos, $reason, $voided->receipt_number));
+        $slip->student->notify(new PaymentUndone($slip, $voided->amount_centavos, $reason, $voided->receipt_number, $voided->or_number));
         Notification::send(User::query()->where('role', UserRole::Specialist)->get(), new PaymentUndoneForStaff($slip));
 
-        return "The payment for preorder slip {$slip->number} (₱".number_format($voided->amount_centavos / 100, 2)." from {$slip->student->name}) has been undone. Payment Receipt {$voided->receipt_number} has been voided, and the slip is waiting for payment again.";
+        return "The payment for preorder slip {$slip->number} (₱".number_format($voided->amount_centavos / 100, 2)." from {$slip->student->name}) has been undone. ".ucfirst($voided->reference()).' has been voided, and the slip is waiting for payment again.';
     }
 }

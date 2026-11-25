@@ -96,12 +96,12 @@ test('the cashier scans the slip and marks it paid; the buyer is told and the sl
         ->where('result.to_collect_centavos', 205000)
         ->where('result.can_mark_paid', true));
 
-    $this->post(route('cashier.preorder-slips.paid', $slip), paidInCash())
-        ->assertInertiaFlash('toast.message', "Preorder slip {$slip->number}: payment of ₱2,050.00 from Juan Dela Cruz has been recorded.");
+    $this->post(route('cashier.preorder-slips.paid', $slip), [...paidInCash(), 'or_number' => '0012345'])
+        ->assertInertiaFlash('toast.message', "Preorder slip {$slip->number}: payment of ₱2,050.00 from Juan Dela Cruz has been recorded. OR# 0012345.");
 
     expect($slip->refresh())->paid_centavos->toBe(205000)->paid_by->toBe($cashier->id);
     Notification::assertSentTo($this->buyer, PreorderPaid::class, fn (PreorderPaid $notice): bool => $notice->toPush($this->buyer)['body']
-        === '₱2,050.00 paid (Payment Receipt '.Payment::sole()->receipt_number.'). Keep your preorder slip and receipt as proof of payment.');
+        === '₱2,050.00 paid (OR# 0012345, Payment Receipt '.Payment::sole()->receipt_number.'). Keep your preorder slip and receipt as proof of payment.');
 
     // Not twice; the number typed in finds it too; it is in today's payments.
     $this->post(route('cashier.preorder-slips.paid', $slip), paidInCash())
@@ -149,7 +149,8 @@ test('on the phone the buyer sees the slip and the cashier marks it paid', funct
 
     Sanctum::actingAs(User::factory()->cashier()->create());
     $this->getJson(route('api.v1.cashier.slip', ['code' => $slip->code]))->assertOk()->assertJsonPath('kind', 'preorder')->assertJsonPath('can_mark_paid', true)->assertJsonPath('to_collect_centavos', 205000);
-    $this->postJson(route('api.v1.cashier.preorder-slips.paid', $slip), paidInCash())->assertOk()->assertJsonPath('message', "Preorder slip {$slip->number}: payment of ₱2,050.00 from Juan Dela Cruz has been recorded.");
+    $this->postJson(route('api.v1.cashier.preorder-slips.paid', $slip), [...paidInCash(), 'or_number' => '0012345'])->assertOk()
+        ->assertJsonPath('message', "Preorder slip {$slip->number}: payment of ₱2,050.00 from Juan Dela Cruz has been recorded. OR# 0012345.");
     $this->postJson(route('api.v1.cashier.preorder-slips.paid', $slip), paidInCash())->assertUnprocessable();
 
     // Only the cashier marks slips paid: not the buyer, not the Specialist.
@@ -169,15 +170,15 @@ test('the Specialist is told of a preorder payment, and the cashier can undo it 
     Notification::assertSentTo($this->specialist, PaymentRecorded::class, fn (PaymentRecorded $notice): bool => $notice->toPush($this->specialist)['title'] === "Paid: {$slip->number} · Juan Dela Cruz"
         && $notice->toPush($this->specialist)['body'] === '₱2,050.00 paid. The items are released once they arrive.');
 
-    $receipt = Payment::sole()->receipt_number;
+    $orNumber = Payment::sole()->or_number;
     $this->get(route('cashier.record', ['code' => $slip->number]))->assertInertia(fn (Assert $page) => $page->where('result.can_undo', true));
     $this->post(route('cashier.preorder-slips.undo-payment', $slip), ['reason' => 'Recorded on the wrong slip.'])
-        ->assertInertiaFlash('toast.message', "The payment for preorder slip {$slip->number} (₱2,050.00 from Juan Dela Cruz) has been undone. Payment Receipt {$receipt} has been voided, and the slip is waiting for payment again.");
+        ->assertInertiaFlash('toast.message', "The payment for preorder slip {$slip->number} (₱2,050.00 from Juan Dela Cruz) has been undone. OR# {$orNumber} has been voided, and the slip is waiting for payment again.");
 
     expect($slip->refresh())->paid_at->toBeNull()->paid_by->toBeNull()->paid_centavos->toBeNull()
         ->and(Payment::sole())->preorder_slip_id->toBe($slip->id)->amount_centavos->toBe(205000)->isVoid()->toBeTrue();
     Notification::assertSentTo($this->buyer, PaymentUndone::class, fn (PaymentUndone $notice): bool => $notice->toPush($this->buyer)['body']
-        === 'The cashier undid your ₱2,050.00 payment (Payment Receipt '.$receipt.' is void): Recorded on the wrong slip. Pay at the cashier again with your preorder slip.');
+        === 'The cashier undid your ₱2,050.00 payment (OR# '.$orNumber.' is void): Recorded on the wrong slip. Pay at the cashier again with your preorder slip.');
     Notification::assertSentTo($this->specialist, PaymentUndoneForStaff::class);
 
     // Paid again, then its items arrive: the payment can no longer be undone.

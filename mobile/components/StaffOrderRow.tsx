@@ -9,7 +9,8 @@ import type { SpecialistOrder } from '@/lib/types';
 
 /**
  * One student's order on the Specialist's lists (Orders, and the To-do's
- * order cards): number, status, student, items and total, and its date.
+ * order cards): number, status, student, items and total, and its date;
+ * a paid one also its OR#, to check before release.
  * Tapping it opens the order.
  */
 export default function StaffOrderRow({
@@ -51,6 +52,9 @@ export default function StaffOrderRow({
                     <Text className="font-sans-bold text-slate-900">{formatPeso(order.total_centavos)}</Text>
                 </Text>
                 <Text className={`text-xs ${note.className}`}>{note.text}</Text>
+                {order.status === 'paid' && order.or_number ? (
+                    <Text className="font-sans-bold text-xs text-slate-600">OR# {order.or_number}</Text>
+                ) : null}
             </View>
             <ChevronRight size={18} color="#94a3b8" />
         </Pressable>

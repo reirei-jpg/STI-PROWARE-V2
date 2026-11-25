@@ -22,7 +22,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
  * payment is listed but never counted. Cashier data: the Specialist never
  * reads it; the School Admin only views it.
  *
- * @phpstan-type PaymentRow array{id: int, receipt_number: string|null, kind: string, number: string|null, buyer_name: string, buyer_id: string|null, is_staff: bool, amount_centavos: int, method: string, method_label: string, amount_received_centavos: int|null, change_centavos: int|null, gcash_reference: string|null, paid_at: string, cashier: string|null, void: bool, voided_at: string|null, voided_by: string|null, void_reason: string|null, released: bool}
+ * @phpstan-type PaymentRow array{id: int, receipt_number: string|null, or_number: string|null, kind: string, number: string|null, buyer_name: string, buyer_id: string|null, is_staff: bool, amount_centavos: int, method: string, method_label: string, amount_received_centavos: int|null, change_centavos: int|null, gcash_reference: string|null, paid_at: string, cashier: string|null, void: bool, voided_at: string|null, voided_by: string|null, void_reason: string|null, released: bool}
  * @phpstan-type AwaitingRow array{kind: string, id: int, number: string|null, buyer_name: string, buyer_id: string|null, is_staff: bool, for: string, amount_centavos: int, since: string|null, pay_until: string|null}
  * @phpstan-type Totals array{count: int, total_centavos: int, cash_count: int, cash_centavos: int, gcash_count: int, gcash_centavos: int, void_count: int, void_centavos: int}
  * @phpstan-type Filters array{period: string, date_from: string, date_to: string, method: string, type: string, status: string, search: string, group: string}
@@ -60,7 +60,7 @@ final class CashierRecords
      * The buyer's link to the Payment Receipt of an order or preorder slip:
      * the standing one, or the latest void one; null when none was issued.
      *
-     * @return array{id: int, receipt_number: string|null, void: bool}|null
+     * @return array{id: int, receipt_number: string|null, or_number: string|null, void: bool}|null
      */
     public static function receiptLinkFor(Order|PreorderSlip $paid): ?array
     {
@@ -70,7 +70,7 @@ final class CashierRecords
             ->latest('id')
             ->first();
 
-        return $payment === null ? null : ['id' => $payment->id, 'receipt_number' => $payment->receipt_number, 'void' => $payment->isVoid()];
+        return $payment === null ? null : ['id' => $payment->id, 'receipt_number' => $payment->receipt_number, 'or_number' => $payment->or_number, 'void' => $payment->isVoid()];
     }
 
     /**
@@ -83,6 +83,8 @@ final class CashierRecords
         return [
             'id' => $payment->id,
             'receipt_number' => $payment->receipt_number,
+            // The official receipt's OR#, typed by the cashier (none before 25 Nov 2026).
+            'or_number' => $payment->or_number,
             'kind' => $payment->order_id !== null ? 'order' : 'preorder',
             'number' => $snapshot['number'] ?? null,
             'buyer_name' => $snapshot['buyer_name'],
@@ -106,7 +108,7 @@ final class CashierRecords
 
     /**
      * Payments matching the filters: the period, the method, Order or
-     * Preorder, Paid or Void, and the search (receipt, slip number, buyer
+     * Preorder, Paid or Void, and the search (OR#, receipt, slip number, buyer
      * name or ID, GCash reference).
      *
      * @param  Filters  $filters
@@ -129,6 +131,7 @@ final class CashierRecords
                 $like = '%'.mb_strtolower($search).'%';
                 $digits = (string) preg_replace('/\D+/', '', $search);
                 $query->whereRaw('lower(receipt_number) like ?', [$like])
+                    ->orWhereRaw("lower(coalesce(or_number, '')) like ?", [$like])
                     ->orWhereHas('order', fn (Builder $order) => $order->whereRaw('lower(number) like ?', [$like]))
                     ->orWhereHas('preorderSlip', fn (Builder $slip) => $slip->whereRaw('lower(number) like ?', [$like]))
                     ->orWhereHas('buyer', fn (Builder $buyer) => self::buyerMatches($buyer, $like))

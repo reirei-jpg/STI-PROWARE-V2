@@ -94,10 +94,10 @@ final class CashierDesk
     }
 
     /**
-     * @return array{id: int, receipt_number: string|null}|null
+     * @return array{id: int, receipt_number: string|null, or_number: string|null}|null
      */
     private static function receiptLink(?Payment $payment): ?array
     {
-        return $payment === null ? null : ['id' => $payment->id, 'receipt_number' => $payment->receipt_number];
+        return $payment === null ? null : ['id' => $payment->id, 'receipt_number' => $payment->receipt_number, 'or_number' => $payment->or_number];
     }
 }

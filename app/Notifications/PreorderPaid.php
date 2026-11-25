@@ -26,7 +26,7 @@ class PreorderPaid extends Notification implements PushesToPhones
     }
 
     /**
-     * @return array{kind: string, slip_id: int, number: string|null, product_id: int, product_name: string, paid_centavos: int|null, payment_id: int|null, receipt_number: string|null}
+     * @return array{kind: string, slip_id: int, number: string|null, product_id: int, product_name: string, paid_centavos: int|null, payment_id: int|null, receipt_number: string|null, or_number: string|null}
      */
     public function toArray(object $notifiable): array
     {
@@ -39,6 +39,7 @@ class PreorderPaid extends Notification implements PushesToPhones
             'paid_centavos' => $this->slip->paid_centavos,
             'payment_id' => $this->payment?->id,
             'receipt_number' => $this->payment?->receipt_number,
+            'or_number' => $this->payment?->or_number,
         ];
     }
 
@@ -49,19 +50,19 @@ class PreorderPaid extends Notification implements PushesToPhones
     {
         return [
             'title' => "Preorder paid: {$this->slip->product->name}",
-            'body' => self::body($this->slip->paid_centavos, $this->payment?->receipt_number),
+            'body' => self::body($this->slip->paid_centavos, $this->payment?->receipt_number, $this->payment?->or_number),
             'data' => ['kind' => 'preorder_paid', 'slip_id' => $this->slip->id, 'payment_id' => $this->payment?->id],
         ];
     }
 
     /**
-     * "₱960.00 paid (Payment Receipt RCT-2026-000001). Keep your preorder slip and receipt as proof of payment."
+     * "₱960.00 paid (OR# 0012345, Payment Receipt RCT-2026-000001). Keep your preorder slip and receipt as proof of payment."
      */
-    public static function body(?int $paidCentavos, ?string $receiptNumber = null): string
+    public static function body(?int $paidCentavos, ?string $receiptNumber = null, ?string $orNumber = null): string
     {
         return '₱'.number_format((int) $paidCentavos / 100, 2).' paid'
             .($receiptNumber === null
                 ? '. Keep your preorder slip as proof of payment.'
-                : " (Payment Receipt {$receiptNumber}). Keep your preorder slip and receipt as proof of payment.");
+                : ' ('.($orNumber === null ? '' : "OR# {$orNumber}, ")."Payment Receipt {$receiptNumber}). Keep your preorder slip and receipt as proof of payment.");
     }
 }

@@ -266,15 +266,27 @@ function payAtCashier(Order $order, ?User $cashier = null): string
     // Exact cash for what is left (first to pay, first served).
     $due = max(1, MarkOrderPaid::preview($order->refresh())['total_centavos']);
 
-    return app(MarkOrderPaid::class)->handle($order, $cashier ?? User::factory()->cashier()->create(['name' => 'Cashier 1']), PaymentTender::cash($due));
+    return app(MarkOrderPaid::class)->handle($order, $cashier ?? User::factory()->cashier()->create(['name' => 'Cashier 1']), PaymentTender::cash($due, nextOrNumber()));
 }
 
 /**
- * The Mark as Paid form filled in for cash, with enough received for any test order.
+ * The next OR# of the official receipt booklet ("0000001", "0000002", …):
+ * each one is used on one payment only.
+ */
+function nextOrNumber(): string
+{
+    static $last = 0;
+
+    return sprintf('%07d', ++$last);
+}
+
+/**
+ * The Mark as Paid form filled in for cash, with enough received for any
+ * test order and the next OR#.
  *
- * @return array{method: string, amount_received: string}
+ * @return array{method: string, amount_received: string, or_number: string}
  */
 function paidInCash(string $received = '100000'): array
 {
-    return ['method' => 'cash', 'amount_received' => $received];
+    return ['method' => 'cash', 'amount_received' => $received, 'or_number' => nextOrNumber()];
 }

@@ -4,6 +4,7 @@ namespace App\Services\Shop;
 
 use App\Enums\OrderStatus;
 use App\Models\Order;
+use App\Models\Payment;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -12,7 +13,7 @@ use Illuminate\Validation\Rule;
 /**
  * The Specialist's list of students' orders (website Orders page and phone
  * app): by status, Paid (to release) by default, with a search by order
- * number or buyer name. Paid orders come the earliest paid first, orders
+ * number, buyer name or the OR# the cashier typed (25 Nov 2026). Paid orders come the earliest paid first, orders
  * waiting for payment oldest first; others newest first.
  */
 final class SpecialistOrders
@@ -43,11 +44,12 @@ final class SpecialistOrders
     public static function page(string $show, ?string $search): LengthAwarePaginator
     {
         return Order::query()
-            ->with(['items', 'student', 'handler'])
+            ->with(['items', 'student', 'handler', 'standingPayment'])
             ->when($show !== 'all', fn (Builder $query) => $query->where('status', $show))
             ->when($search !== null, fn (Builder $query) => $query->where(fn (Builder $matches) => $matches
                 ->whereLike('number', "%{$search}%")
-                ->orWhereHas('student', fn (Builder $students) => $students->whereLike('name', "%{$search}%"))))
+                ->orWhereHas('student', fn (Builder $students) => $students->whereLike('name', "%{$search}%"))
+                ->orWhereIn('id', Payment::query()->valid()->whereNotNull('order_id')->whereRaw('lower(or_number) like ?', ['%'.mb_strtolower($search).'%'])->select('order_id'))))
             ->when($show === 'placed', fn (Builder $query) => $query->orderBy('id'))
             // Paid the earliest, first: they have waited the longest.
             ->when($show === 'paid', fn (Builder $query) => $query->orderBy('paid_at')->orderBy('id'))
@@ -65,7 +67,7 @@ final class SpecialistOrders
      */
     public static function one(int $orderId): ?array
     {
-        $order = Order::query()->with(['items', 'student', 'handler'])->find($orderId);
+        $order = Order::query()->with(['items', 'student', 'handler', 'standingPayment'])->find($orderId);
 
         return $order === null ? null : self::row($order);
     }
@@ -82,7 +84,9 @@ final class SpecialistOrders
             ...OrderRow::of($order),
             'status_label' => $order->status->staffLabel(),
             'handled_by' => $order->handler?->name,
-            // Only that it is paid (paid_at); who took the payment and how is the cashier's record.
+            // The OR# the cashier typed, to find and check the order before release.
+            // Who took the payment and how is the cashier's record.
+            'or_number' => $order->standingPayment?->or_number,
         ];
     }
 
@@ -128,7 +132,7 @@ final class SpecialistOrders
         }
 
         return Order::query()
-            ->with(['items', 'student', 'handler'])
+            ->with(['items', 'student', 'handler', 'standingPayment'])
             ->where('slip_code', $code)
             ->orWhere('number', strtoupper($code))
             ->first();
@@ -156,7 +160,7 @@ final class SpecialistOrders
         return array_map(fn (callable $orders): array => [
             'count' => $orders()->count(),
             'orders' => array_values($orders()
-                ->with(['items', 'student', 'handler'])
+                ->with(['items', 'student', 'handler', 'standingPayment'])
                 ->limit(self::SHOWN_ON_DASHBOARD)
                 ->get()
                 ->map(self::row(...))

@@ -32,9 +32,6 @@ import { toUrl } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import type { Auth, NavItem, UserRole } from '@/types';
 
-/** Payment Receipts (/cashier/receipts/{id}) open under Payment History. */
-const RECEIPTS_PATH = CashierController.receipt.url(0).replace(/\/0$/, '');
-
 const workspaceNames: Record<UserRole, string> = {
     specialist: 'Specialist Workspace',
     school_admin: 'School Admin Workspace',
@@ -77,7 +74,6 @@ function useStaffMenuItems(): NavItem[] {
                 title: 'Payment History',
                 href: CashierRecordsController.history(),
                 icon: ReceiptText,
-                alsoActiveOn: [RECEIPTS_PATH],
             },
             {
                 title: 'Collections',
@@ -119,7 +115,6 @@ function useStaffMenuItems(): NavItem[] {
                 title: 'Payment History',
                 href: CashierRecordsController.history(),
                 icon: ReceiptText,
-                alsoActiveOn: [RECEIPTS_PATH],
             },
             {
                 title: 'Collections',

@@ -296,9 +296,11 @@ function NotificationText({ data }: { data: StaffNotification['data'] }) {
                 <span className="mt-0.5 block text-xs leading-5 text-slate-600">
                     The cashier undid your {formatPeso(data.amount_centavos)}{' '}
                     payment
-                    {data.receipt_number
-                        ? ` (Payment Receipt ${data.receipt_number} is void)`
-                        : ''}
+                    {data.or_number
+                        ? ` (OR# ${data.or_number} is void)`
+                        : data.receipt_number
+                          ? ` (Payment Receipt ${data.receipt_number} is void)`
+                          : ''}
                     : {data.reason}{' '}
                     {data.order_id !== null
                         ? 'Pay at the cashier again to claim your items.'
@@ -335,7 +337,7 @@ function NotificationText({ data }: { data: StaffNotification['data'] }) {
                 <span className="mt-0.5 block text-xs leading-5 text-slate-600">
                     {formatPeso(data.total_centavos)} has been received
                     {data.receipt_number
-                        ? ` (Payment Receipt ${data.receipt_number})`
+                        ? ` (${data.or_number ? `OR# ${data.or_number}, ` : ''}Payment Receipt ${data.receipt_number})`
                         : ''}
                     . Present your issuance slip at the PROWARE office to claim
                     your items.
@@ -460,7 +462,7 @@ function NotificationText({ data }: { data: StaffNotification['data'] }) {
                 <span className="mt-0.5 block text-xs leading-5 text-slate-600">
                     {formatPeso(data.paid_centavos ?? 0)} paid
                     {data.receipt_number
-                        ? ` (Payment Receipt ${data.receipt_number}). Keep your preorder slip and receipt as proof of payment.`
+                        ? ` (${data.or_number ? `OR# ${data.or_number}, ` : ''}Payment Receipt ${data.receipt_number}). Keep your preorder slip and receipt as proof of payment.`
                         : '. Keep your preorder slip as proof of payment.'}
                 </span>
             </>

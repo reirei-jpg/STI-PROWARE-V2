@@ -70,6 +70,7 @@ export default function PaymentReceipt({
             <Divider />
 
             <section>
+                {row.or_number && <Row label="OR#" value={row.or_number} />}
                 <Row label="RECEIPT NO." value={row.receipt_number ?? '—'} />
                 <Row
                     label={row.kind === 'order' ? 'ORDER' : 'PREORDER SLIP'}

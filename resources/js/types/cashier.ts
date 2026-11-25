@@ -1,8 +1,10 @@
 /** One payment as the cashier's lists show it (a Payment Receipt). */
 export type PaymentRow = {
     id: number;
-    /** "RCT-2026-000001" */
+    /** "RCT-2026-000001": the old receipt number, for payments before OR#s. */
     receipt_number: string | null;
+    /** The official receipt's OR#, typed by the cashier (none before 25 Nov 2026). */
+    or_number: string | null;
     kind: 'order' | 'preorder';
     /** The slip it paid: "PW-0042" or "PR-0003". */
     number: string | null;
@@ -92,5 +94,6 @@ export type AwaitingRow = {
 export type ReceiptLink = {
     id: number;
     receipt_number: string | null;
+    or_number: string | null;
     void?: boolean;
 };

@@ -72,23 +72,29 @@ test('signing in takes the cashier to the Dashboard; the Specialist and buyers c
     expect($order->refresh()->status)->toBe(OrderStatus::Placed)->and(Payment::count())->toBe(0);
 });
 
-test('a cash payment issues a Payment Receipt with the change; the buyer is told, the Specialist only that it is paid', function () {
+test('a cash payment is recorded with the OR# of the official receipt and the change; the buyer is told, the Specialist only that it is paid', function () {
     Notification::fake();
     $order = lanyardOrder($this->juan, 2);
     $this->actingAs($this->cashier);
+    $recordPage = route('cashier.record', ['code' => $order->slip_code]);
 
-    $this->get(route('cashier.record', ['code' => $order->slip_code]))->assertInertia(fn (Assert $page) => $page
+    $this->get($recordPage)->assertInertia(fn (Assert $page) => $page
         ->component('cashier/record')
         ->where('result.can_mark_paid', true)
         ->where('result.to_collect_centavos', 16000)
         ->where('result.receipt', null));
 
-    $response = $this->post(route('cashier.orders.paid', $order), ['method' => 'cash', 'amount_received' => '200']);
+    // Back on Record Payment, which now shows the OR# it was recorded with.
+    $this->from($recordPage)->post(route('cashier.orders.paid', $order), ['method' => 'cash', 'amount_received' => '200', 'or_number' => '0012345'])
+        ->assertRedirect($recordPage)
+        ->assertInertiaFlash('toast.message', "Order {$order->number}: payment of ₱160.00 from Juan Dela Cruz has been recorded. The items are reserved for pickup at the PROWARE office. OR# 0012345.");
     $payment = Payment::sole();
-    $response->assertRedirect(route('cashier.receipts.show', $payment))
-        ->assertInertiaFlash('toast.message', "Order {$order->number}: payment of ₱160.00 from Juan Dela Cruz has been recorded. The items are reserved for pickup at the PROWARE office.");
+    $this->get($recordPage)->assertInertia(fn (Assert $page) => $page
+        ->where('result.can_mark_paid', false)
+        ->where('result.receipt.or_number', '0012345'));
 
     expect($payment)
+        ->or_number->toBe('0012345')
         ->receipt_number->toBe('RCT-2026-'.str_pad((string) $payment->id, 6, '0', STR_PAD_LEFT))
         ->method->toBe(PaymentMethod::Cash)
         ->amount_centavos->toBe(16000)
@@ -99,18 +105,8 @@ test('a cash payment issues a Payment Receipt with the change; the buyer is told
         ->and($order->refresh())->status->toBe(OrderStatus::Paid)
         ->and($this->lanyard->refresh())->held_pieces->toBe(2);
 
-    $this->get(route('cashier.receipts.show', $payment))->assertInertia(fn (Assert $page) => $page
-        ->component('cashier/receipt')
-        ->where('canPrint', true)
-        ->where('receipt.row.receipt_number', $payment->receipt_number)
-        ->where('receipt.row.buyer_name', 'Juan Dela Cruz')
-        ->where('receipt.row.buyer_id', '02000123456')
-        ->where('receipt.row.cashier', 'Cashier 1')
-        ->where('receipt.for_label', "Order {$order->number}")
-        ->where('receipt.note', 'This is not an official receipt or sales invoice. Keep it as proof of your payment to PROWARE.'));
-
     Notification::assertSentTo($this->juan, OrderPaid::class, fn (OrderPaid $notice): bool => $notice->toPush($this->juan)['body']
-        === "₱160.00 has been received (Payment Receipt {$payment->receipt_number}). Present your issuance slip at the PROWARE office to claim your items.");
+        === "₱160.00 has been received (OR# 0012345, Payment Receipt {$payment->receipt_number}). Present your issuance slip at the PROWARE office to claim your items.");
     Notification::assertSentTo($this->specialist, PaymentRecorded::class, function (PaymentRecorded $notice) use ($order): bool {
         expect($notice->toPush($this->specialist))->title->toBe("Paid: {$order->number} · Juan Dela Cruz")->body->toBe('₱160.00 paid. Ready for release.')
             ->and($notice->toArray($this->specialist))->not->toHaveKeys(['cashier', 'method', 'receipt_number']);
@@ -119,20 +115,51 @@ test('a cash payment issues a Payment Receipt with the change; the buyer is told
     });
 });
 
-test('printing a receipt counts each print, so every copy after the first says REPRINT', function () {
+test('the cashier has no receipt pages any more; the buyer still sees and prints their own Payment Receipt, with the OR#', function () {
     $order = lanyardOrder($this->juan, 1);
-    $this->actingAs($this->cashier)->post(route('cashier.orders.paid', $order), paidInCash('80'));
+    $this->actingAs($this->cashier)->post(route('cashier.orders.paid', $order), [...paidInCash('80'), 'or_number' => '0012345']);
     $payment = Payment::sole();
 
-    $this->get(route('cashier.receipts.print', $payment))->assertInertia(fn (Assert $page) => $page->component('print/payment-receipt')->where('receipt.prints', 1));
-    $this->get(route('cashier.receipts.print', $payment))->assertInertia(fn (Assert $page) => $page->where('receipt.prints', 2));
+    $this->get("/cashier/receipts/{$payment->id}")->assertNotFound();
+    $this->get("/cashier/receipts/{$payment->id}/print")->assertNotFound();
 
-    // The buyer sees and prints their own copy (not counted); another buyer cannot.
-    $this->actingAs($this->juan)->get(route('my-receipts.show', $payment))->assertInertia(fn (Assert $page) => $page->component('storefront/payment-receipt'));
+    // The buyer sees and prints their own copy; another buyer cannot.
+    $this->actingAs($this->juan)->get(route('my-receipts.show', $payment))->assertInertia(fn (Assert $page) => $page
+        ->component('storefront/payment-receipt')
+        ->where('receipt.row.or_number', '0012345')
+        ->where('receipt.row.cashier', 'Cashier 1'));
     $this->get(route('my-receipts.print', $payment))->assertInertia(fn (Assert $page) => $page->where('buyerCopy', true));
     $this->get(route('my-orders.slip', $order))->assertInertia(fn (Assert $page) => $page->where('receipt.receipt_number', $payment->receipt_number));
     $this->actingAs(User::factory()->student()->create())->get(route('my-receipts.show', $payment))->assertNotFound();
-    expect($payment->refresh()->prints)->toBe(2);
+});
+
+test('the OR# is required, letters, numbers and dashes only (up to 20), kept in capitals, and used on one payment only', function () {
+    $order = lanyardOrder($this->juan, 1);
+    $other = lanyardOrder(User::factory()->student()->create(), 1);
+    $this->actingAs($this->cashier);
+    $cash = ['method' => 'cash', 'amount_received' => '80'];
+
+    $this->post(route('cashier.orders.paid', $order), $cash)->assertSessionHasErrors(['or_number' => 'Enter the OR# of the official receipt.']);
+    $this->post(route('cashier.orders.paid', $order), [...$cash, 'or_number' => '   '])->assertSessionHasErrors(['or_number' => 'Enter the OR# of the official receipt.']);
+    $this->post(route('cashier.orders.paid', $order), [...$cash, 'or_number' => '0012 345'])
+        ->assertSessionHasErrors(['or_number' => 'The OR# can have only letters, numbers and dashes, e.g. 0012345 or A-0012345.']);
+    $this->post(route('cashier.orders.paid', $order), [...$cash, 'or_number' => 'A--1'])
+        ->assertSessionHasErrors(['or_number' => 'The OR# can have only letters, numbers and dashes, e.g. 0012345 or A-0012345.']);
+    $this->post(route('cashier.orders.paid', $order), [...$cash, 'or_number' => str_repeat('1', 21)])
+        ->assertSessionHasErrors(['or_number' => 'The OR# can have at most 20 characters.']);
+    expect(Payment::count())->toBe(0)->and($order->refresh()->status)->toBe(OrderStatus::Placed);
+
+    // Typed in small letters with spaces around: kept trimmed, in capitals.
+    $this->post(route('cashier.orders.paid', $order), [...$cash, 'or_number' => ' a-0012345 '])->assertSessionHasNoErrors();
+    expect(Payment::sole()->or_number)->toBe('A-0012345');
+
+    // Another payment with the same OR# (in any letters) is refused, on the website and the phone.
+    $this->post(route('cashier.orders.paid', $other), [...$cash, 'or_number' => 'a-0012345'])
+        ->assertSessionHasErrors(['or_number' => 'OR# A-0012345 was already recorded. Enter the OR# of this official receipt.']);
+    Sanctum::actingAs($this->cashier);
+    $this->postJson(route('api.v1.cashier.orders.paid', $other), [...$cash, 'or_number' => 'A-0012345'])->assertUnprocessable()
+        ->assertJsonValidationErrors(['or_number' => 'OR# A-0012345 was already recorded. Enter the OR# of this official receipt.']);
+    expect($other->refresh()->status)->toBe(OrderStatus::Placed)->and(Payment::count())->toBe(1);
 });
 
 test('a GCash payment needs its 13-digit reference, used on one payment only', function () {
@@ -148,12 +175,12 @@ test('a GCash payment needs its 13-digit reference, used on one payment only', f
         ->assertSessionHasErrors(['gcash_reference' => 'The GCash reference number must be exactly 13 digits.']);
 
     // Typed with spaces: read as its digits.
-    $this->post(route('cashier.orders.paid', $order), ['method' => 'gcash', 'gcash_reference' => '1234 567 890123'])->assertSessionHasNoErrors();
+    $this->post(route('cashier.orders.paid', $order), ['method' => 'gcash', 'gcash_reference' => '1234 567 890123', 'or_number' => '0012345'])->assertSessionHasNoErrors();
     $payment = Payment::sole();
     expect($payment)->method->toBe(PaymentMethod::GCash)->gcash_reference->toBe('1234567890123')->amount_received_centavos->toBeNull()->change_centavos->toBeNull();
 
-    $this->post(route('cashier.orders.paid', $other), ['method' => 'gcash', 'gcash_reference' => '1234567890123'])
-        ->assertSessionHasErrors(['gcash_reference' => "GCash reference 1234567890123 was already recorded on receipt {$payment->receipt_number}."]);
+    $this->post(route('cashier.orders.paid', $other), ['method' => 'gcash', 'gcash_reference' => '1234567890123', 'or_number' => '0012346'])
+        ->assertSessionHasErrors(['gcash_reference' => 'GCash reference 1234567890123 was already recorded on OR# 0012345.']);
     expect($other->refresh()->status)->toBe(OrderStatus::Placed)->and(Payment::count())->toBe(1);
 });
 
@@ -205,11 +232,18 @@ test('a paid order can no longer be cancelled by the buyer, and the Specialist r
     $this->actingAs($this->juan)->post(route('my-orders.cancel', $order), ['reason' => 'ordered_by_mistake'])
         ->assertInertiaFlash('toast.message', "Order {$order->number} has already been paid, so it can no longer be cancelled. Claim your items at the PROWARE office.");
 
+    // The OR# is shown to check before release, and finds the order; how it was paid stays the cashier's.
+    $orNumber = Payment::sole()->or_number;
     $this->actingAs($this->specialist)->get(route('orders.index'))->assertInertia(fn (Assert $page) => $page
         ->where('filters.show', 'paid')
         ->where('orders.data.0.number', $order->number)
         ->where('orders.data.0.status_label', 'Paid · Ready for pickup')
-        ->missing('orders.data.0.paid_to'));
+        ->where('orders.data.0.or_number', $orNumber)
+        ->missing('orders.data.0.paid_to')
+        ->missing('orders.data.0.method'));
+    $this->get(route('orders.index', ['show' => 'all', 'search' => $orNumber]))->assertInertia(fn (Assert $page) => $page
+        ->where('orders.total', 1)
+        ->where('orders.data.0.number', $order->number));
     $this->get(route('orders.slip', ['code' => $order->number]))->assertInertia(fn (Assert $page) => $page
         ->missing('result.order.paid_to')
         ->missing('result.receipt'));
@@ -237,24 +271,24 @@ test('a cancelled order or a made-up code cannot be paid', function () {
     expect(Payment::count())->toBe(0);
 });
 
-test('the cashier pays on the phone too, and gets the receipt back', function () {
+test('the cashier pays on the phone too, with the OR#', function () {
     $order = lanyardOrder($this->juan, 1);
     Sanctum::actingAs($this->cashier);
 
-    $this->postJson(route('api.v1.cashier.orders.paid', $order), ['method' => 'cash'])->assertUnprocessable()
+    $this->postJson(route('api.v1.cashier.orders.paid', $order), ['method' => 'cash', 'or_number' => '0012345'])->assertUnprocessable()
         ->assertJsonValidationErrors(['amount_received' => 'Enter the amount received.']);
-    $this->postJson(route('api.v1.cashier.orders.paid', $order), ['method' => 'cash', 'amount_received' => '50'])->assertUnprocessable()
+    $this->postJson(route('api.v1.cashier.orders.paid', $order), ['method' => 'cash', 'amount_received' => '50', 'or_number' => '0012345'])->assertUnprocessable()
         ->assertJsonValidationErrors(['amount_received' => 'The amount received (₱50.00) is less than the amount due (₱80.00).']);
-    $this->postJson(route('api.v1.cashier.orders.paid', $order), ['method' => 'cash', 'amount_received' => '100'])->assertOk()
-        ->assertJsonPath('message', "Order {$order->number}: payment of ₱80.00 from Juan Dela Cruz has been recorded. The items are reserved for pickup at the PROWARE office.")
-        ->assertJsonPath('receipt.row.change_centavos', 2000)
+    $this->postJson(route('api.v1.cashier.orders.paid', $order), ['method' => 'cash', 'amount_received' => '100', 'or_number' => '0012345'])->assertOk()
+        ->assertJsonPath('message', "Order {$order->number}: payment of ₱80.00 from Juan Dela Cruz has been recorded. The items are reserved for pickup at the PROWARE office. OR# 0012345.")
+        ->assertJsonMissingPath('receipt')
         ->assertJsonPath('result.can_mark_paid', false)
-        ->assertJsonPath('result.receipt.receipt_number', Payment::sole()->receipt_number);
+        ->assertJsonPath('result.receipt.or_number', '0012345');
     $this->postJson(route('api.v1.cashier.orders.paid', $order), paidInCash())->assertUnprocessable()
         ->assertJsonValidationErrors(['order' => "Order {$order->number} has already been paid."]);
-    $this->getJson(route('api.v1.cashier.paid-today'))->assertOk()->assertJsonPath('total_centavos', 8000)->assertJsonPath('rows.0.method_label', 'Cash');
+    $this->getJson(route('api.v1.cashier.paid-today'))->assertOk()->assertJsonPath('total_centavos', 8000)->assertJsonPath('rows.0.or_number', '0012345');
     $this->getJson(route('api.v1.cashier.dashboard'))->assertOk()->assertJsonPath('today.cash_centavos', 8000);
-    $this->getJson(route('api.v1.cashier.receipts.show', Payment::sole()))->assertOk()->assertJsonPath('row.amount_received_centavos', 10000);
+    $this->getJson('/api/v1/cashier/receipts/'.Payment::sole()->id)->assertNotFound();
 
     // The buyer reads their receipt on the phone; another buyer cannot.
     Sanctum::actingAs($this->juan);
@@ -289,7 +323,7 @@ test('the cashier undoes a payment recorded by mistake: the receipt becomes VOID
 
     $this->get(route('cashier.record', ['code' => $order->number]))->assertInertia(fn (Assert $page) => $page->where('result.can_undo', true));
     $this->post(route('cashier.orders.undo-payment', $order), ['reason' => 'Scanned the wrong slip'])
-        ->assertInertiaFlash('toast.message', "The payment for order {$order->number} (₱80.00 from Juan Dela Cruz) has been undone. Payment Receipt {$payment->receipt_number} has been voided, and the order is waiting for payment again.");
+        ->assertInertiaFlash('toast.message', "The payment for order {$order->number} (₱80.00 from Juan Dela Cruz) has been undone. OR# {$payment->or_number} has been voided, and the order is waiting for payment again.");
 
     expect($order->refresh())->status->toBe(OrderStatus::Placed)->total_centavos->toBe(16000)->paid_at->toBeNull()->paid_to->toBeNull()
         ->and($order->items->sole())->quantity_short->toBe(0)->line_total_centavos->toBe(16000)
@@ -299,7 +333,7 @@ test('the cashier undoes a payment recorded by mistake: the receipt becomes VOID
         ->and($payment->snapshot['lines'][0]['quantity'])->toBe(1);
 
     Notification::assertSentTo($this->juan, PaymentUndone::class, fn (PaymentUndone $notice): bool => $notice->toPush($this->juan)['body']
-        === "The cashier undid your ₱80.00 payment (Payment Receipt {$payment->receipt_number} is void): Scanned the wrong slip. Pay at the cashier again to claim your items.");
+        === "The cashier undid your ₱80.00 payment (OR# {$payment->or_number} is void): Scanned the wrong slip. Pay at the cashier again to claim your items.");
     Notification::assertSentTo($this->specialist, PaymentUndoneForStaff::class, function (PaymentUndoneForStaff $notice) use ($order): bool {
         expect($notice->toPush($this->specialist))->title->toBe("Awaiting payment again: {$order->number} · Juan Dela Cruz")
             ->body->toBe('Its payment was undone at the cashier. Release it only once it is paid.')
@@ -370,8 +404,8 @@ test('Awaiting Payment lists who still has to pay, the oldest first, and finds t
 test('Payment History filters by period, method, Order or Preorder, Paid or Void and a search, with the totals of what matches', function () {
     $cash = lanyardOrder($this->juan, 1);
     $gcash = lanyardOrder(User::factory()->student()->create(['name' => 'Bea Villareal']), 1);
-    $this->actingAs($this->cashier)->post(route('cashier.orders.paid', $cash), paidInCash('100'));
-    $this->post(route('cashier.orders.paid', $gcash), ['method' => 'gcash', 'gcash_reference' => '9876543210123']);
+    $this->actingAs($this->cashier)->post(route('cashier.orders.paid', $cash), [...paidInCash('100'), 'or_number' => 'A-0055501']);
+    $this->post(route('cashier.orders.paid', $gcash), ['method' => 'gcash', 'gcash_reference' => '9876543210123', 'or_number' => nextOrNumber()]);
     $this->travelTo(CarbonImmutable::parse('2026-11-21 09:00', 'Asia/Manila'));
     $voided = lanyardOrder($this->juan, 1);
     $this->actingAs($this->cashier)->post(route('cashier.orders.paid', $voided), paidInCash('80'));
@@ -401,6 +435,9 @@ test('Payment History filters by period, method, Order or Preorder, Paid or Void
     $this->get(route('cashier.payments.index', [...$week, 'status' => 'paid', 'search' => 'bea']))->assertInertia(fn (Assert $page) => $page->where('payments.total', 1)->where('payments.data.0.buyer_name', 'Bea Villareal'));
     $this->get(route('cashier.payments.index', [...$week, 'search' => '6543210']))->assertInertia(fn (Assert $page) => $page->where('payments.total', 1));
     $this->get(route('cashier.payments.index', [...$week, 'search' => strtolower((string) $cash->number)]))->assertInertia(fn (Assert $page) => $page->where('payments.total', 1));
+    $this->get(route('cashier.payments.index', [...$week, 'search' => 'a-00555']))->assertInertia(fn (Assert $page) => $page
+        ->where('payments.total', 1)
+        ->where('payments.data.0.or_number', 'A-0055501'));
     $this->get(route('cashier.payments.index', [...$week, 'type' => 'preorder']))->assertInertia(fn (Assert $page) => $page->where('payments.total', 0));
 
     // Wrong filters are refused with a reason, never dropped quietly.
@@ -425,7 +462,7 @@ test('a summary card pop-up loads the receipts behind the card, and the slips aw
     $gcash = lanyardOrder(User::factory()->student()->create(['name' => 'Bea Villareal']), 1);
     $waiting = lanyardOrder($this->juan, 1);
     $this->actingAs($this->cashier)->post(route('cashier.orders.paid', $cash), paidInCash('100'));
-    $this->post(route('cashier.orders.paid', $gcash), ['method' => 'gcash', 'gcash_reference' => '9876543210123']);
+    $this->post(route('cashier.orders.paid', $gcash), ['method' => 'gcash', 'gcash_reference' => '9876543210123', 'or_number' => nextOrNumber()]);
 
     // The Cash Payments card: today's cash receipts only, with their total.
     $this->getJson(route('cashier.payments.preview', ['method' => 'cash', 'status' => 'paid']))->assertOk()
@@ -463,7 +500,7 @@ test('Collections add up the money by day or by month (void payments apart), and
     payAtCashier(lanyardOrder($this->juan, 1), $this->cashier);
     $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00', 'Asia/Manila'));
     $november = lanyardOrder($this->juan, 1);
-    $this->actingAs($this->cashier)->post(route('cashier.orders.paid', $november), ['method' => 'gcash', 'gcash_reference' => '1111222233334'])->assertSessionHasNoErrors();
+    $this->actingAs($this->cashier)->post(route('cashier.orders.paid', $november), ['method' => 'gcash', 'gcash_reference' => '1111222233334', 'or_number' => '0012399'])->assertSessionHasNoErrors();
 
     $range = ['period' => 'custom', 'date_from' => '2026-10-01', 'date_to' => '2026-11-30'];
     $this->travelTo(CarbonImmutable::parse('2026-11-30 18:00', 'Asia/Manila'));
@@ -479,7 +516,8 @@ test('Collections add up the money by day or by month (void payments apart), and
     $this->get(route('cashier.collections.index'))->assertInertia(fn (Assert $page) => $page->where('filters.period', 'month')->where('totals.count', 1));
 
     $csv = $this->get(route('cashier.payments.export', $range))->assertOk()->assertHeader('content-type', 'text/csv; charset=UTF-8')->streamedContent();
-    expect($csv)->toStartWith("\xEF\xBB\xBF".'"Receipt No.","Date and time",For,"Slip No.",Buyer,ID,Method,Amount')
+    expect($csv)->toStartWith("\xEF\xBB\xBF".'OR#,"Date and time",For,"Slip No.",Buyer,ID,Method,Amount')
+        ->toContain("\n0012399,")
         ->toContain('GCash,80.00,,,"=""1111222233334"""')
         ->toContain('"Cashier 1",Paid');
     $csv = $this->get(route('cashier.collections.export', [...$range, 'group' => 'month']))->assertOk()->streamedContent();
@@ -506,22 +544,20 @@ test('the daily collection report lists the day\'s receipts and totals by method
     expect(session('errors')->get('date'))->toBe(['Choose a valid date.']);
 });
 
-test('the School Admin views Payment History, Collections and receipts read-only; recording, printing and downloads are the cashier\'s', function () {
+test('the School Admin views Payment History and Collections read-only, with the OR#s; recording and downloads are the cashier\'s', function () {
     $order = lanyardOrder($this->juan, 1);
     payAtCashier($order, $this->cashier);
     $payment = Payment::sole();
 
-    $this->actingAs($this->schoolAdmin)->get(route('cashier.payments.index'))->assertInertia(fn (Assert $page) => $page->where('readOnly', true)->where('payments.total', 1));
+    $this->actingAs($this->schoolAdmin)->get(route('cashier.payments.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('readOnly', true)
+        ->where('payments.total', 1)
+        ->where('payments.data.0.or_number', $payment->or_number));
     $this->get(route('cashier.collections.index'))->assertInertia(fn (Assert $page) => $page->where('readOnly', true));
-    $this->get(route('cashier.receipts.show', $payment))->assertInertia(fn (Assert $page) => $page->where('canPrint', false));
 
     $this->get(route('cashier.index'))->assertForbidden();
-    $this->get(route('cashier.receipts.print', $payment))->assertForbidden();
     $this->get(route('cashier.payments.export'))->assertForbidden();
     $this->get(route('cashier.collections.daily'))->assertForbidden();
     $this->post(route('cashier.orders.undo-payment', $order), ['reason' => 'Recorded by mistake.'])->assertForbidden();
-
-    // The Specialist cannot open any of it.
-    $this->actingAs($this->specialist)->get(route('cashier.receipts.show', $payment))->assertForbidden();
-    expect($payment->refresh()->prints)->toBe(0);
+    expect($payment->refresh()->isVoid())->toBeFalse();
 });

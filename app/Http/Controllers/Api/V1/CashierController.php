@@ -21,7 +21,7 @@ use Illuminate\Http\Request;
 /**
  * The cashier on the phone app, with the website's rules (CashierDesk,
  * CashierRecords, MarkOrderPaid, PreorderPayment): the dashboard, a slip
- * scanned or typed, Mark as Paid by cash or GCash with its Payment Receipt,
+ * scanned or typed, Mark as Paid by cash or GCash with the OR# of the official receipt,
  * undoing a payment recorded by mistake, Awaiting Payment, Payment History
  * and Collections. A refusal answers 422 with its reason.
  */
@@ -55,9 +55,8 @@ class CashierController extends Controller
         $message = $markPaid->handle($order, $request->user(), $request->tender());
 
         return response()->json([
-            'message' => $message,
+            'message' => self::withOrNumber($message, $markPaid->payment),
             'result' => CashierDesk::lookup((string) $order->number),
-            'receipt' => $markPaid->payment === null ? null : CashierRecords::receipt($markPaid->payment),
         ]);
     }
 
@@ -66,9 +65,8 @@ class CashierController extends Controller
         $payment = PreorderPayment::markPaid($preorderSlip, $request->user(), $request->tender());
 
         return response()->json([
-            'message' => PreorderPayment::paidMessage($preorderSlip),
+            'message' => self::withOrNumber(PreorderPayment::paidMessage($preorderSlip), $payment),
             'result' => CashierDesk::lookup((string) $preorderSlip->number),
-            'receipt' => CashierRecords::receipt($payment),
         ]);
     }
 
@@ -88,9 +86,12 @@ class CashierController extends Controller
         ]);
     }
 
-    public function receipt(Payment $payment): JsonResponse
+    /**
+     * "… has been recorded. OR# 0012345.", as on the website.
+     */
+    private static function withOrNumber(string $message, ?Payment $payment): string
     {
-        return response()->json(CashierRecords::receipt($payment));
+        return $payment?->or_number === null ? $message : "{$message} OR# {$payment->or_number}.";
     }
 
     public function awaiting(Request $request): JsonResponse

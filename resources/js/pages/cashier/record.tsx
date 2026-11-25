@@ -1,4 +1,4 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, useForm } from '@inertiajs/react';
 import {
     Banknote,
     CheckCircle2,
@@ -26,7 +26,7 @@ import {
 } from '@/components/ui/dialog';
 import { useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 import { confirmLeave } from '@/lib/back-guard';
-import { formatDateTime, formatPeso } from '@/lib/format';
+import { formatDateTime, formatPeso, paymentReference } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type {
     IssuanceSlipData,
@@ -76,8 +76,8 @@ const MAX_RECEIVED_CENTAVOS = 10_000_000;
  * Record Payment (panel revision, 20 Nov 2026): scan the QR on the buyer's
  * issuance slip or preorder slip (or type its number), see the amount due,
  * choose Cash (amount received, the change is shown) or GCash (its 13-digit
- * reference number), and Mark as Paid: the Payment Receipt opens, ready to
- * print. For an order, only what is still left is charged (first to pay,
+ * reference number), the OR# of the official receipt, and Mark as Paid (no
+ * system receipt for the cashier since 25 Nov 2026). For an order, only what is still left is charged (first to pay,
  * first served). A payment recorded by mistake can be undone the same day,
  * before release, with a reason. Below: today's payments.
  */
@@ -97,7 +97,7 @@ export default function RecordPayment({
             <div className="space-y-6">
                 <PageHeader
                     title="Record Payment"
-                    description="Scan the buyer's slip or enter its number, collect the amount due, and record the payment. A Payment Receipt is issued, and the PROWARE office releases the items afterward."
+                    description="Scan the buyer's slip or enter its number, collect the amount due, and record the payment with the OR# of the official receipt you give the buyer. The PROWARE office releases the items afterward."
                 />
 
                 <SlipScanBox
@@ -137,7 +137,8 @@ function Payment({ result }: { result: CashierResult }) {
         method: '' | 'cash' | 'gcash';
         amount_received: string;
         gcash_reference: string;
-    }>({ method: '', amount_received: '', gcash_reference: '' });
+        or_number: string;
+    }>({ method: '', amount_received: '', gcash_reference: '', or_number: '' });
     const number =
         result.kind === 'order' ? result.order.number : result.slip.number;
     const buyer =
@@ -175,11 +176,19 @@ function Payment({ result }: { result: CashierResult }) {
             : /^\d{13}$/.test(reference)
               ? null
               : 'The GCash reference number must be exactly 13 digits.';
-    const ready =
+    // The official receipt's OR#: letters, numbers and dashes (the server checks it was not used before).
+    const orNumber = form.data.or_number.trim();
+    const orProblem =
+        orNumber === '' || /^[A-Z0-9]+(-[A-Z0-9]+)*$/.test(orNumber)
+            ? null
+            : 'The OR# can have only letters, numbers and dashes, e.g. 0012345 or A-0012345.';
+    const orReady = orNumber !== '' && orProblem === null;
+    const paymentReady =
         (form.data.method === 'cash' &&
             received !== null &&
             cashProblem === null) ||
         (form.data.method === 'gcash' && /^\d{13}$/.test(reference));
+    const ready = paymentReady && orReady;
     const change = received === null ? null : received - amount;
     // Typed and not recorded yet: leaving asks first.
     const unsaved = useUnsavedChanges(
@@ -189,8 +198,16 @@ function Payment({ result }: { result: CashierResult }) {
     const markPaid = () => {
         form.transform((data) =>
             data.method === 'cash'
-                ? { method: 'cash', amount_received: data.amount_received }
-                : { method: 'gcash', gcash_reference: reference },
+                ? {
+                      method: 'cash',
+                      amount_received: data.amount_received,
+                      or_number: orNumber,
+                  }
+                : {
+                      method: 'gcash',
+                      gcash_reference: reference,
+                      or_number: orNumber,
+                  },
         );
         form.post(
             result.kind === 'order'
@@ -454,6 +471,45 @@ function Payment({ result }: { result: CashierResult }) {
                                 </div>
                             )}
 
+                            {form.data.method !== '' && (
+                                <div className="space-y-1.5">
+                                    <label
+                                        htmlFor="or-number"
+                                        className="text-sm font-black text-slate-700"
+                                    >
+                                        OR#{' '}
+                                        <span className="text-red-600">*</span>
+                                    </label>
+                                    <input
+                                        id="or-number"
+                                        data-test="or-number"
+                                        value={form.data.or_number}
+                                        onChange={(event) => {
+                                            form.setData(
+                                                'or_number',
+                                                event.target.value.toUpperCase(),
+                                            );
+                                            // A refusal is about what was typed before.
+                                            form.clearErrors('or_number');
+                                        }}
+                                        maxLength={20}
+                                        autoComplete="off"
+                                        placeholder="e.g. 0012345"
+                                        className="h-11 w-full rounded-xl border border-slate-200 px-3 font-mono text-base font-bold tracking-wider text-slate-900 shadow-sm outline-none placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                                    />
+                                    <p className="text-xs text-slate-500">
+                                        The number printed on the official
+                                        receipt you give the buyer.
+                                    </p>
+                                    <InputError
+                                        message={
+                                            orProblem ?? form.errors.or_number
+                                        }
+                                        className="font-semibold"
+                                    />
+                                </div>
+                            )}
+
                             <button
                                 type="submit"
                                 disabled={!ready || form.processing}
@@ -473,7 +529,9 @@ function Payment({ result }: { result: CashierResult }) {
                             <p className="text-center text-xs font-semibold text-slate-500">
                                 {form.data.method === ''
                                     ? 'Choose the payment method first.'
-                                    : `${result.kind === 'order' ? 'The items will be reserved for the buyer.' : 'The preorder can no longer be changed or cancelled.'} A Payment Receipt is issued.`}
+                                    : !orReady
+                                      ? 'Enter the OR# of the official receipt first.'
+                                      : `${result.kind === 'order' ? 'The items will be reserved for the buyer.' : 'The preorder can no longer be changed or cancelled.'}`}
                             </p>
                         </form>
                     )}
@@ -492,13 +550,13 @@ function Payment({ result }: { result: CashierResult }) {
                     )}
 
                     {result.receipt && (
-                        <Link
-                            href={CashierController.receipt(result.receipt.id)}
-                            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-blue-300 bg-blue-50 px-4 py-3 text-sm font-black text-blue-700 shadow-sm transition hover:bg-blue-100"
+                        <p
+                            data-test="recorded-or-number"
+                            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-black text-emerald-800"
                         >
                             <ReceiptText size={17} />
-                            View Payment Receipt {result.receipt.receipt_number}
-                        </Link>
+                            Recorded with {paymentReference(result.receipt)}
+                        </p>
                     )}
 
                     {result.can_undo && (
@@ -527,7 +585,7 @@ function Payment({ result }: { result: CashierResult }) {
                     result.kind === 'order'
                         ? 'The items will be reserved for pickup at the PROWARE office.'
                         : 'The slip will be marked PAID, and the preorder can no longer be changed or cancelled.'
-                } A Payment Receipt is issued. If it is recorded by mistake, it can be undone today with a reason.`}
+                } OR# ${orNumber}. If it is recorded by mistake, it can be undone today with a reason.`}
                 cancelLabel="Cancel"
                 confirmLabel="Mark as Paid"
                 busy={form.processing}
@@ -611,8 +669,8 @@ function UndoPayment({
                                     </DialogTitle>
                                     <DialogDescription className="text-sm text-slate-500">
                                         {isOrder
-                                            ? `The Payment Receipt will be voided, the order goes back to waiting for payment, and its reserved items are for sale again. ${buyer} and the Specialist are notified.`
-                                            : `The Payment Receipt will be voided and the slip goes back to waiting for payment. ${buyer} and the Specialist are notified.`}
+                                            ? `The payment will be marked voided, the order goes back to waiting for payment, and its reserved items are for sale again. ${buyer} and the Specialist are notified.`
+                                            : `The payment will be marked voided and the slip goes back to waiting for payment. ${buyer} and the Specialist are notified.`}
                                     </DialogDescription>
                                 </div>
                             </div>
@@ -722,7 +780,7 @@ function PaidTodayTable({ paidToday }: { paidToday: PaidToday }) {
                     <table className="w-full text-sm">
                         <thead className="bg-slate-50 text-left text-xs font-black tracking-wide text-slate-500 uppercase">
                             <tr>
-                                <th className="px-5 py-3">Receipt No.</th>
+                                <th className="px-5 py-3">OR#</th>
                                 <th className="px-5 py-3">Time</th>
                                 <th className="px-5 py-3">Slip</th>
                                 <th className="px-5 py-3">Buyer</th>
@@ -737,14 +795,7 @@ function PaidTodayTable({ paidToday }: { paidToday: PaidToday }) {
                                     className={cn(row.void && 'bg-red-50/50')}
                                 >
                                     <td className="px-5 py-3 font-bold whitespace-nowrap">
-                                        <Link
-                                            href={CashierController.receipt(
-                                                row.id,
-                                            )}
-                                            className="text-blue-700 hover:underline"
-                                        >
-                                            {row.receipt_number}
-                                        </Link>
+                                        {paymentReference(row)}
                                         {row.void && (
                                             <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-black text-red-700">
                                                 Voided

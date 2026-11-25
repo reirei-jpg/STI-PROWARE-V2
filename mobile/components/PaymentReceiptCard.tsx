@@ -49,6 +49,7 @@ export default function PaymentReceiptCard({ receipt }: { receipt: PaymentReceip
 
             <Divider />
 
+            {row.or_number ? <Row label="OR#" value={row.or_number} /> : null}
             <Row label="RECEIPT NO." value={row.receipt_number ?? '—'} />
             <Row label={row.kind === 'order' ? 'ORDER' : 'PREORDER SLIP'} value={row.number ?? '—'} />
             <Row label="DATE PAID" value={formatDateTime(row.paid_at)} />

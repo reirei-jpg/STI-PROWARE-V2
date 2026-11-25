@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property string|null $receipt_number
+ * @property string|null $or_number the official receipt's OR#, typed by the cashier (none before 25 Nov 2026)
  * @property int|null $order_id
  * @property int|null $preorder_slip_id
  * @property int $user_id the buyer
@@ -44,7 +45,7 @@ use Illuminate\Support\Carbon;
  * @property-read User|null $cashier
  * @property-read User|null $voider
  */
-#[Fillable(['order_id', 'preorder_slip_id', 'user_id', 'amount_centavos', 'method', 'amount_received_centavos', 'change_centavos', 'gcash_reference', 'received_by', 'paid_at', 'snapshot'])]
+#[Fillable(['order_id', 'preorder_slip_id', 'user_id', 'amount_centavos', 'method', 'amount_received_centavos', 'change_centavos', 'gcash_reference', 'or_number', 'received_by', 'paid_at', 'snapshot'])]
 class Payment extends Model
 {
     /** @use HasFactory<PaymentFactory> */
@@ -112,6 +113,15 @@ class Payment extends Model
     public function void(User $by, string $reason): void
     {
         $this->forceFill(['voided_at' => now(), 'voided_by' => $by->id, 'void_reason' => $reason])->save();
+    }
+
+    /**
+     * What the cashier calls this payment: its OR# ("OR# 0012345"), or the
+     * old receipt number for a payment from before OR#s were typed.
+     */
+    public function reference(): string
+    {
+        return $this->or_number !== null ? "OR# {$this->or_number}" : "receipt {$this->receipt_number}";
     }
 
     public function isVoid(): bool

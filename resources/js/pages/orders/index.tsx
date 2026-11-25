@@ -153,7 +153,7 @@ export default function OrdersIndex({
                                     onChange={(event) =>
                                         setSearch(event.target.value)
                                     }
-                                    placeholder="Search by order no. (PW-0042) or name"
+                                    placeholder="Search by order no. (PW-0042), OR# or name"
                                     className="w-full min-w-0 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
                                     aria-label="Search by order number or buyer name"
                                 />
@@ -390,9 +390,14 @@ function OrderDate({ order }: { order: SpecialistOrder }) {
     }
     if (order.status === 'paid') {
         return (
-            <p className="text-sm whitespace-nowrap text-blue-700">
-                {formatDateOrdered(order.paid_at)}
-            </p>
+            <div className="text-sm whitespace-nowrap text-blue-700">
+                <p>{formatDateOrdered(order.paid_at)}</p>
+                {order.or_number && (
+                    <p className="text-xs font-bold text-slate-600">
+                        OR# {order.or_number}
+                    </p>
+                )}
+            </div>
         );
     }
     if (order.status === 'picked_up') {
