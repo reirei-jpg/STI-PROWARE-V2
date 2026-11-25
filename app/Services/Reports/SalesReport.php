@@ -278,7 +278,7 @@ final class SalesReport
      * oldest first (an 8:15 AM release comes before a 2:30 PM one): for the
      * CSV. Only the pieces handed over count (not those short at release).
      *
-     * @return list<array{sold_at: CarbonImmutable, order_number: string|null, buyer: string, product_name: string, variant_label: string|null, set_name: string|null, unit_name: string, quantity: int, pieces: int, price_each_centavos: int, lower_price_label: string|null, price_total_centavos: int, cost_total_centavos: int|null, profit_centavos: int|null}>
+     * @return list<array{sold_at: CarbonImmutable, order_number: string|null, buyer: string, variant_id: int|null, product_id: int|null, product_name: string, variant_label: string|null, set_name: string|null, unit_name: string, quantity: int, pieces: int, price_each_centavos: int, lower_price_label: string|null, price_total_centavos: int, cost_total_centavos: int|null, profit_centavos: int|null}>
      */
     public static function salesLog(CarbonImmutable $from, CarbonImmutable $to): array
     {
@@ -298,6 +298,8 @@ final class SalesReport
                     'sold_at' => CarbonImmutable::parse(is_string($soldAt) || $soldAt instanceof \DateTimeInterface ? $soldAt : 'now'),
                     'order_number' => is_string($item->getAttribute('order_number')) ? $item->getAttribute('order_number') : null,
                     'buyer' => (string) $item->getAttribute('buyer'),
+                    'variant_id' => $item->product_variant_id,
+                    'product_id' => $item->product_id,
                     'product_name' => $item->product_name,
                     'variant_label' => $item->variant_label,
                     'set_name' => $item->set_name,

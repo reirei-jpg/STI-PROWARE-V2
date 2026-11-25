@@ -1,3 +1,5 @@
+import type { ReorderView } from './products';
+
 export type SalesPeriod =
     | 'today'
     | 'week'
@@ -7,27 +9,78 @@ export type SalesPeriod =
     | 'all'
     | 'custom';
 
-export type SalesTab = 'spent' | 'sold' | 'best' | 'options' | 'trend' | 'free';
+export type SalesTab =
+    | 'spent'
+    | 'sold'
+    | 'best'
+    | 'size'
+    | 'color'
+    | 'grade'
+    | 'movement'
+    | 'trend'
+    | 'free';
 
-/** One size, color or grade level on By Size, Color, Grade. */
+export type OptionGroup = 'size' | 'color' | 'grade';
+
+/** One size, color or grade level on By Size, By Color or By Grade. */
 export type OptionRow = {
     label: string;
-    pieces: number;
-    price_total_centavos: number;
-    /** % of all pieces sold in the period. */
-    share: number;
+    /** How many products sold in it. */
+    products: number;
     /** The products that sold most in it, e.g. `BSIT Polo 20, Classic Tee 12`. */
     top: string;
+    pieces: number;
+    price_total_centavos: number;
+    /** Null while none of its sales has a Cost. */
+    cost_total_centavos: number | null;
+    profit_centavos: number | null;
+    /** % of all pieces sold in the period. */
+    share: number;
 };
 
 export type SalesByOption = {
-    size: OptionRow[];
-    color: OptionRow[];
-    grade: OptionRow[];
+    group: OptionGroup;
+    rows: OptionRow[];
     pieces: number;
     price_total_centavos: number;
+    cost_total_centavos: number | null;
+    profit_centavos: number | null;
 };
 
+/** A row's View Details on By Size / Color / Grade: every sale in it. */
+export type OptionSales = {
+    group: OptionGroup;
+    label: string;
+    sales: {
+        sold_at: string;
+        order_number: string | null;
+        buyer: string;
+        product_name: string;
+        variant_label: string | null;
+        quantity: number;
+        unit_name: string;
+        pieces: number;
+        price_each_centavos: number;
+        price_total_centavos: number;
+        cost_total_centavos: number | null;
+        profit_centavos: number | null;
+    }[];
+};
+
+/** One product on Fast & Slow Moving. */
+export type MovementRow = {
+    product_id: number;
+    product_name: string;
+    item_code: string | null;
+    variants_count: number;
+    price_from_centavos: number;
+    price_to_centavos: number;
+    pieces: number;
+    stock: number;
+    price_total_centavos: number;
+    profit_centavos: number | null;
+    speed: 'fast' | 'slow';
+};
 /** One day or week on Stock Trend. */
 export type TrendRow = {
     label: string;
@@ -56,7 +109,7 @@ export type SalesSummary = {
     price_centavos: number;
     /** What those items cost on the eStore orders (those with a Cost). */
     cost_centavos: number;
-    /** What students paid for the sales that have a Cost (Profit = this − Cost). */
+    /** What students paid for the sales that have a Cost (Profit = this âˆ’ Cost). */
     costed_price_centavos: number;
     profit_centavos: number;
     orders: number;
@@ -167,7 +220,7 @@ export type FreeRow = {
     names: string[];
     more_names: number;
     students_count: number;
-    /** e.g. "BSIT × 3 · BSTM × 2"; null outside a group. */
+    /** e.g. "BSIT Ã— 3 Â· BSTM Ã— 2"; null outside a group. */
     sets: string | null;
     pieces: number;
     still_to_give: number;
@@ -190,6 +243,8 @@ export type SalesReportFilters = {
     only: 'below_cost' | null;
     /** Stock Trend of one product; null for every product. */
     product: number | null;
+    /** Fast & Slow Moving: every product, only the Fast-moving or only the Slow-moving. */
+    speed: 'all' | 'fast' | 'slow';
 };
 
 /** Sales: one product, all its sizes, colors and prices together. */
@@ -250,5 +305,52 @@ export type PriceHistory = {
         cost_per_piece_centavos: number;
         /** Up or down from the order before; null on the first order. */
         change_centavos: number | null;
+    }[];
+};
+
+/** Sales Reports > Reorder Products: a size or color at or below its Reorder Point. */
+export type ReorderProductRow = {
+    variant_id: number;
+    product_id: number;
+    product_name: string;
+    /** "M" or "Blue / L"; null for a product without options. */
+    variant_label: string | null;
+    item_code: string | null;
+    /** "Pack (10 pcs)" when Head Office sends it by a pack. */
+    sent_by: string | null;
+    stock_on_hand: number;
+    /** Pieces set aside for paid orders and arrived preorders. */
+    held_pieces: number;
+    free_to_sell: number;
+    reorder: ReorderView & { back_ordered: number };
+};
+
+export type ReorderStatusFilter = 'out_of_stock' | 'reorder' | 'on_order';
+
+/** Sales Reports > Cancelled: one cancelled order or preorder. */
+export type CancelledRow = {
+    kind: 'order' | 'preorder';
+    id: number;
+    /** "PW-0042" for an order; null for a preorder. */
+    number: string | null;
+    /** "Order", "Preorder" or "Back order". */
+    type_label: string;
+    buyer_name: string;
+    buyer_id: string | null;
+    items_text: string;
+    pieces: number;
+    amount_centavos: number;
+    was_paid: boolean;
+    placed_at: string | null;
+    cancelled_at: string | null;
+    /** "The buyer", a staff member's name, or "Expired (not released in time)". */
+    cancelled_by: string;
+    reason: string | null;
+    items: {
+        name: string;
+        variant_label: string | null;
+        quantity: number;
+        unit_name: string;
+        amount_centavos: number;
     }[];
 };

@@ -44,28 +44,55 @@ final class SchoolAdminOverview
      */
     public function all(AdminDeliveryTab $tab, ?string $search = null, string $period = SchoolCalendar::DEFAULT_PERIOD): array
     {
+        return [
+            'deliveries' => $this->deliveries($tab, $search),
+            'sales' => $this->sales($period),
+        ];
+    }
+
+    /**
+     * The website's School Admin dashboard: the eStore orders only. Its Sales
+     * box was removed (24 Nov 2026); the phone app keeps it (all()).
+     *
+     * @return array{deliveries: array{tab: string, search: string|null, late_days: int, counts: array{coming: int, ongoing: int, completed: int, coming_late: int, ongoing_late: int}, orders: LengthAwarePaginator<int, array<string, mixed>>}}
+     */
+    public function withoutSales(AdminDeliveryTab $tab, ?string $search = null): array
+    {
+        return ['deliveries' => $this->deliveries($tab, $search)];
+    }
+
+    /**
+     * @return array{tab: string, search: string|null, late_days: int, counts: array{coming: int, ongoing: int, completed: int, coming_late: int, ongoing_late: int}, orders: LengthAwarePaginator<int, array<string, mixed>>}
+     */
+    private function deliveries(AdminDeliveryTab $tab, ?string $search): array
+    {
+        return [
+            'tab' => $tab->value,
+            'search' => $search,
+            'late_days' => FollowUp::days(),
+            'counts' => $this->counts($search),
+            'orders' => $this->orders($tab, $search),
+        ];
+    }
+
+    /**
+     * @return array{period: string, from: string, to: string, totals: array{pieces: int, price_centavos: int, best: TopSellerRow|null, not_selling_pieces: int}, top_sellers: Paginator<int, TopSellerRow>, slow_days: int, not_selling: Paginator<int, NotSellingRow>}
+     */
+    private function sales(string $period): array
+    {
         $from = SchoolCalendar::startOf($period);
         $to = CarbonImmutable::now()->endOfDay();
 
         return [
-            'deliveries' => [
-                'tab' => $tab->value,
-                'search' => $search,
-                'late_days' => FollowUp::days(),
-                'counts' => $this->counts($search),
-                'orders' => $this->orders($tab, $search),
-            ],
-            'sales' => [
-                'period' => $period,
-                'from' => $from->toDateString(),
-                'to' => $to->toDateString(),
-                'totals' => $this->salesTotals($from, $to),
-                // The Specialist's Best sellers (Sales Reports), 5 a page.
-                'top_sellers' => SalesReport::bestSellers($from, $to, self::PER_PAGE, 'top_page')
-                    ->through(fn (array $row): array => self::withoutProfit($row)),
-                'slow_days' => SpecialistTasks::SLOW_MOVING_DAYS,
-                'not_selling' => $this->notSelling(),
-            ],
+            'period' => $period,
+            'from' => $from->toDateString(),
+            'to' => $to->toDateString(),
+            'totals' => $this->salesTotals($from, $to),
+            // The Specialist's Best sellers (Sales Reports), 5 a page.
+            'top_sellers' => SalesReport::bestSellers($from, $to, self::PER_PAGE, 'top_page')
+                ->through(fn (array $row): array => self::withoutProfit($row)),
+            'slow_days' => SpecialistTasks::SLOW_MOVING_DAYS,
+            'not_selling' => $this->notSelling(),
         ];
     }
 

@@ -15,7 +15,9 @@ use Illuminate\Support\Carbon;
  * One change to a variant's stock, in pieces, with the balance after it.
  * For a delivery it also keeps the eStore quantity and the pack it came in,
  * e.g. 2 × Pack (50 pieces) = +100; for a correction, the reason and note.
- * Together these are the stock history, which is never edited or deleted.
+ * Together these are the stock history, which is never deleted; only a
+ * correction's kind and typed reason can be edited (Products > Corrections),
+ * never its pieces.
  *
  * @property int $id
  * @property int $product_variant_id
@@ -32,6 +34,8 @@ use Illuminate\Support\Carbon;
  * @property StockCorrectionReason|null $reason
  * @property string|null $note
  * @property int|null $recorded_by
+ * @property int|null $edited_by who last edited a correction's kind or reason
+ * @property Carbon|null $edited_at
  * @property int|null $order_item_id the order line a sale took out, or put back when cancelled
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -55,7 +59,16 @@ class StockMovement extends Model
             'pieces_per_unit' => 'integer',
             'cost_centavos' => 'integer',
             'reason' => StockCorrectionReason::class,
+            'edited_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function editor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'edited_by');
     }
 
     /**

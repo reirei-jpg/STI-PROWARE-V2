@@ -8,7 +8,6 @@ use App\Http\Requests\CorrectStockRequest;
 use App\Http\Requests\FilterStockHistoryRequest;
 use App\Models\Product;
 use App\Services\Stock\ProductStock;
-use App\Services\Stock\Units;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -33,11 +32,7 @@ class ProductStockController extends Controller
             ...ProductStock::summary($product),
             'movements' => ProductStock::history($product, $variantId),
             'filters' => ['variant' => $variantId],
-            'reasons' => array_map(fn (StockCorrectionReason $reason): array => [
-                'value' => $reason->value,
-                'label' => $reason->label(),
-                'removes_pieces' => $reason->removesPieces(),
-            ], StockCorrectionReason::choosable()),
+            'reasons' => StockCorrectionReason::options(),
         ]);
     }
 
@@ -55,13 +50,7 @@ class ProductStockController extends Controller
             $request->centavosPerPiece(),
         );
 
-        $before = $correction->balance_after - $correction->quantity;
-        $change = ($correction->quantity > 0 ? '+' : '−').Units::count(abs($correction->quantity), 'Piece');
-
-        Inertia::flash('toast', [
-            'type' => 'success',
-            'message' => "Stock of {$variant->displayName()} corrected: ".number_format($before).' → '.Units::count($correction->balance_after, 'Piece')." ({$change}). Reason: {$reason->label()}.",
-        ]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => CorrectStock::message($correction, $variant)]);
 
         return back();
     }

@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Stock\LowStockAlerts;
 use App\Services\Stock\RestockedPreorders;
 use App\Services\Stock\StockCost;
+use App\Services\Stock\Units;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -73,5 +74,16 @@ class CorrectStock
 
             return $correction;
         });
+    }
+
+    /**
+     * "Stock of Chibi Keychain IT corrected: 450 → 45 pcs (−405 pcs). Reason: Recount."
+     */
+    public static function message(StockMovement $correction, ProductVariant $variant): string
+    {
+        $before = $correction->balance_after - $correction->quantity;
+        $change = ($correction->quantity > 0 ? '+' : '−').Units::count(abs($correction->quantity), 'Piece');
+
+        return "Stock of {$variant->displayName()} corrected: ".number_format($before).' → '.Units::count($correction->balance_after, 'Piece')." ({$change}). Reason: {$correction->reason?->label()}.";
     }
 }
