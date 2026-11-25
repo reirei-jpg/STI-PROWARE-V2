@@ -8,7 +8,6 @@ import {
     X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import CashierController from '@/actions/App/Http/Controllers/CashierController';
 import CashierRecordsController from '@/actions/App/Http/Controllers/CashierRecordsController';
 import StaffTag from '@/components/staff-tag';
 import {
@@ -18,7 +17,12 @@ import {
     DialogDescription,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { formatDateTime, formatPeso, receiptCount } from '@/lib/format';
+import {
+    formatDateTime,
+    formatPeso,
+    paymentReference,
+    receiptCount,
+} from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type {
     Paginated,
@@ -56,8 +60,8 @@ type Answer = {
 
 /**
  * The pop-up window a cashier summary card opens (like V1's): the total and
- * the latest receipts behind the card, each one opening its Payment
- * Receipt, then a button to see them all. Loaded when the window opens;
+ * the latest payments behind the card, with their OR#s, then a button to
+ * see them all. Loaded when the window opens;
  * a list that cannot be loaded says so, with Try again.
  */
 export default function PaymentListDialog({
@@ -97,18 +101,18 @@ export default function PaymentListDialog({
                     onError: (errors) => {
                         fail(
                             Object.values(errors)[0] ??
-                                'The receipts could not be loaded. Try again.',
+                                'The payments could not be loaded. Try again.',
                         );
                     },
                     onHttpException: (response) =>
                         fail(
                             response.status === 403
-                                ? 'This account cannot open these receipts.'
-                                : 'The receipts could not be loaded. Try again.',
+                                ? 'This account cannot open these payments.'
+                                : 'The payments could not be loaded. Try again.',
                         ),
                     onNetworkError: () =>
                         fail(
-                            'You are offline, so the receipts could not be loaded. Check your internet connection and try again.',
+                            'You are offline, so the payments could not be loaded. Check your internet connection and try again.',
                         ),
                 },
             )
@@ -117,7 +121,7 @@ export default function PaymentListDialog({
                 setProblem(
                     (current) =>
                         current ??
-                        'The receipts could not be loaded. Try again.',
+                        'The payments could not be loaded. Try again.',
                 ),
             );
         // Load once per opened card (and on Try again); `http` changes on every render.
@@ -192,7 +196,7 @@ export default function PaymentListDialog({
                                     size={16}
                                     className="animate-spin"
                                 />
-                                Loading the receipts…
+                                Loading the payments…
                             </p>
                         </div>
                     ) : (
@@ -243,15 +247,10 @@ export default function PaymentListDialog({
                                 >
                                     {rows.map((row) => (
                                         <li key={row.id}>
-                                            <Link
-                                                href={CashierController.receipt(
-                                                    row.id,
-                                                )}
-                                                className="flex items-start justify-between gap-3 px-6 py-3 hover:bg-slate-50"
-                                            >
+                                            <div className="flex items-start justify-between gap-3 px-6 py-3">
                                                 <span className="min-w-0">
                                                     <span className="flex flex-wrap items-center gap-1.5 font-black text-slate-900">
-                                                        {row.receipt_number}
+                                                        {paymentReference(row)}
                                                         {row.void && (
                                                             <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700">
                                                                 Voided
@@ -292,7 +291,7 @@ export default function PaymentListDialog({
                                                         row.amount_centavos,
                                                     )}
                                                 </span>
-                                            </Link>
+                                            </div>
                                         </li>
                                     ))}
                                 </ul>

@@ -14,8 +14,9 @@ use Illuminate\Validation\Rule;
  * required; cash needs the amount received (up to 2 decimal places, at most
  * ₱100,000.00), GCash its 13-digit reference number. Whether the cash covers
  * the amount due and whether the GCash reference was used before are
- * checked when it is recorded (PaymentRecorder). The routes allow only the
- * cashier.
+ * checked when it is recorded (PaymentRecorder). The OR# of the official
+ * receipt is required (letters, numbers and dashes, up to 20; kept in
+ * capitals) and can be used only once. The routes allow only the cashier.
  */
 class RecordPaymentRequest extends FormRequest
 {
@@ -33,6 +34,10 @@ class RecordPaymentRequest extends FormRequest
             $this->merge(['gcash_reference' => preg_replace('/[\s-]+/', '', $this->input('gcash_reference'))]);
         }
 
+        if (is_string($this->input('or_number'))) {
+            $this->merge(['or_number' => mb_strtoupper(trim($this->input('or_number')))]);
+        }
+
         if (is_string($this->input('amount_received'))) {
             $this->merge(['amount_received' => str_replace([',', '₱', ' '], '', $this->input('amount_received'))]);
         }
@@ -44,6 +49,7 @@ class RecordPaymentRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'or_number' => ['bail', 'required', 'string', 'max:20', 'regex:/^[A-Z0-9]+(-[A-Z0-9]+)*$/', Rule::unique('payments', 'or_number')],
             'method' => ['required', Rule::enum(PaymentMethod::class)],
             'amount_received' => ['exclude_unless:method,cash', 'bail', 'required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:'.(Payment::MAX_RECEIVED_CENTAVOS / 100)],
             'gcash_reference' => ['exclude_unless:method,gcash', 'required', 'string', 'regex:/^\d{13}$/'],
@@ -56,6 +62,11 @@ class RecordPaymentRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'or_number.required' => 'Enter the OR# of the official receipt.',
+            'or_number.string' => 'Enter the OR# of the official receipt.',
+            'or_number.max' => 'The OR# can have at most 20 characters.',
+            'or_number.regex' => 'The OR# can have only letters, numbers and dashes, e.g. 0012345 or A-0012345.',
+            'or_number.unique' => 'OR# :input was already recorded. Enter the OR# of this official receipt.',
             'method.required' => 'Select the payment method.',
             'method.enum' => 'Select Cash or GCash as the payment method.',
             'amount_received.required' => 'Enter the amount received.',
@@ -75,7 +86,7 @@ class RecordPaymentRequest extends FormRequest
         $method = PaymentMethod::from((string) $this->validated('method'));
 
         return $method === PaymentMethod::Cash
-            ? PaymentTender::cash((int) round((float) $this->validated('amount_received') * 100))
-            : PaymentTender::gcash((string) $this->validated('gcash_reference'));
+            ? PaymentTender::cash((int) round((float) $this->validated('amount_received') * 100), (string) $this->validated('or_number'))
+            : PaymentTender::gcash((string) $this->validated('gcash_reference'), (string) $this->validated('or_number'));
     }
 }

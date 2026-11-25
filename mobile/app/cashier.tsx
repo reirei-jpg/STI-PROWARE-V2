@@ -125,8 +125,8 @@ export default function CashierScreen() {
 
             {/* Until the figures arrive, a dash: never a ₱0.00 that looks real. */}
             <View className="flex-row gap-3">
-                <Card label="Total Collected Today" value={today ? formatPeso(today.total_centavos) : '—'} action="View receipts" onPress={() => openReceipts('', 'paid', 'Total Collected Today', <Wallet size={20} color="#1d4ed8" />, 'No payments have been recorded today.', { split: true })}>
-                    {today ? `${receiptCount(today.count)} issued today` : 'Loading…'}
+                <Card label="Total Collected Today" value={today ? formatPeso(today.total_centavos) : '—'} action="View payments" onPress={() => openReceipts('', 'paid', 'Total Collected Today', <Wallet size={20} color="#1d4ed8" />, 'No payments have been recorded today.', { split: true })}>
+                    {today ? `${receiptCount(today.count)} today` : 'Loading…'}
                 </Card>
                 <Card label="Awaiting Payment" value={awaiting ? String(awaiting.orders + awaiting.slips) : '—'} action="View list" onPress={() => setAwaitingOpen(true)}>
                     {awaiting ? `${formatPeso(awaiting.total_centavos)} in total` : 'Loading…'}
@@ -191,7 +191,7 @@ export default function CashierScreen() {
 
             <View className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
                 <MenuLink icon={<Clock size={18} color="#1d4ed8" />} label="Awaiting Payment" detail="Who still has to pay; search by name or ID" href="/cashier-awaiting" first />
-                <MenuLink icon={<ReceiptText size={18} color="#1d4ed8" />} label="Payment History" detail="Every Payment Receipt, with filters" href="/cashier-history" />
+                <MenuLink icon={<ReceiptText size={18} color="#1d4ed8" />} label="Payment History" detail="Every payment with its OR#, with filters" href="/cashier-history" />
                 <MenuLink icon={<Wallet size={18} color="#1d4ed8" />} label="Collections" detail="The money collected by day or month" href="/cashier-collections" />
             </View>
 

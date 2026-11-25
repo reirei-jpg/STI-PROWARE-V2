@@ -78,7 +78,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('locked-accounts/{user}/unlock', [LockedAccountController::class, 'unlock'])->whereNumber('user')->name('locked-accounts.unlock');
     });
 
-    // The cashier takes payments and issues Payment Receipts (panel revision, 20 Nov 2026).
+    // The cashier takes payments with the OR# of the official receipt (panel revision, 20 Nov 2026; OR# 25 Nov).
     Route::middleware('role:cashier')->prefix('cashier')->name('cashier.')->group(function () {
         Route::get('/', [CashierController::class, 'index'])->name('index');
         Route::get('record', [CashierController::class, 'record'])->name('record');
@@ -87,7 +87,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
         // A payment recorded by mistake: undone the same day, before release; its receipt becomes VOID.
         Route::post('orders/{order}/undo-payment', [CashierController::class, 'undoOrderPayment'])->name('orders.undo-payment');
         Route::post('preorder-slips/{preorderSlip}/undo-payment', [CashierController::class, 'undoPreorderPayment'])->name('preorder-slips.undo-payment');
-        Route::get('receipts/{payment}/print', [CashierController::class, 'printReceipt'])->name('receipts.print');
         Route::get('awaiting', [CashierRecordsController::class, 'awaiting'])->name('awaiting.index');
         Route::get('awaiting/preview', [CashierRecordsController::class, 'awaitingPreview'])->name('awaiting.preview');
         Route::get('payments/export', [CashierRecordsController::class, 'historyCsv'])->name('payments.export');
@@ -100,7 +99,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('payments', [CashierRecordsController::class, 'history'])->name('payments.index');
         Route::get('payments/preview', [CashierRecordsController::class, 'historyPreview'])->name('payments.preview');
         Route::get('collections', [CashierRecordsController::class, 'collections'])->name('collections.index');
-        Route::get('receipts/{payment}', [CashierController::class, 'receipt'])->name('receipts.show');
     });
 
     Route::middleware('role:school_admin')->group(function () {

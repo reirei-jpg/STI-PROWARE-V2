@@ -19,14 +19,14 @@ export default function AdminPaymentsScreen() {
         >
             <View>
                 <Text className="font-sans-bold text-2xl text-slate-900">Payments</Text>
-                <Text className="mt-1 font-sans text-sm text-slate-500">What the cashier collected and the receipts given. View only.</Text>
+                <Text className="mt-1 font-sans text-sm text-slate-500">What the cashier collected, with the OR#s. View only.</Text>
             </View>
 
             <View className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
                 <MenuLink
                     icon={<ReceiptText size={18} color="#1d4ed8" />}
                     label="Payment History"
-                    detail="Every Payment Receipt, with filters"
+                    detail="Every payment with its OR#, with filters"
                     onPress={() => router.push('/cashier-history')}
                     first
                 />

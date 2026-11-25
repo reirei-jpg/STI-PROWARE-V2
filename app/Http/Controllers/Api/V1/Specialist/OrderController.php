@@ -91,6 +91,6 @@ class OrderController extends Controller
      */
     private static function row(Order $order): array
     {
-        return SpecialistOrders::row($order->load(['items', 'student', 'handler']));
+        return SpecialistOrders::row($order->load(['items', 'student', 'handler', 'standingPayment']));
     }
 }

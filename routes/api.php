@@ -77,7 +77,7 @@ Route::prefix('v1')->name('api.v1.')->middleware(UseRequestHostForPhotos::class)
     });
 
     // The Specialist's to-do, orders, deliveries and stock.
-    // The cashier takes payments and issues Payment Receipts (panel revision, 20 Nov 2026).
+    // The cashier takes payments with the OR# of the official receipt (panel revision, 20 Nov 2026; OR# 25 Nov).
     Route::middleware(['auth:sanctum', 'role:cashier'])->prefix('cashier')->name('cashier.')->group(function () {
         Route::get('dashboard', [CashierController::class, 'dashboard'])->name('dashboard');
         Route::get('slip', [CashierController::class, 'lookup'])->name('slip');
@@ -93,7 +93,6 @@ Route::prefix('v1')->name('api.v1.')->middleware(UseRequestHostForPhotos::class)
     Route::middleware(['auth:sanctum', 'role:cashier,school_admin'])->prefix('cashier')->name('cashier.')->group(function () {
         Route::get('payments', [CashierController::class, 'history'])->name('payments');
         Route::get('collections', [CashierController::class, 'collections'])->name('collections');
-        Route::get('receipts/{payment}', [CashierController::class, 'receipt'])->name('receipts.show');
     });
 
     // The School Admin, view only like the website: the eStore orders, what

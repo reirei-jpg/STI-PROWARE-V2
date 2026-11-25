@@ -97,13 +97,14 @@ class CashierRecordsController extends Controller
         $payments = CashierRecords::query($filters)->with(['cashier', 'voider', 'buyer', 'order', 'preorderSlip.preorders'])->orderBy('paid_at')->orderBy('id');
 
         return $this->csv("payment-history-{$filters['date_from']}-to-{$filters['date_to']}.csv", [
-            'Receipt No.', 'Date and time', 'For', 'Slip No.', 'Buyer', 'ID', 'Method', 'Amount', 'Amount received', 'Change', 'GCash reference', 'Received by', 'Status', 'Reason for voiding',
+            'OR#', 'Date and time', 'For', 'Slip No.', 'Buyer', 'ID', 'Method', 'Amount', 'Amount received', 'Change', 'GCash reference', 'Received by', 'Status', 'Reason for voiding',
         ], function () use ($payments): iterable {
             foreach ($payments->lazy() as $payment) {
                 $row = CashierRecords::row($payment);
 
                 yield [
-                    $row['receipt_number'],
+                    // Payments from before OR#s were typed keep their old receipt number.
+                    $row['or_number'] ?? $row['receipt_number'],
                     $payment->paid_at->format('Y-m-d g:i A'),
                     $row['kind'] === 'order' ? 'Order' : 'Preorder',
                     $row['number'],

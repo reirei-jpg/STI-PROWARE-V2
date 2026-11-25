@@ -338,6 +338,7 @@ export type StudentNotificationData =
           short?: string | null;
           payment_id?: number | null;
           receipt_number?: string | null;
+          or_number?: string | null;
       }
     | { kind: 'order_released'; order_id: number; order_number: string; items: string; short?: string | null }
     | {
@@ -379,6 +380,7 @@ export type StudentNotificationData =
           paid_centavos: number | null;
           payment_id?: number | null;
           receipt_number?: string | null;
+          or_number?: string | null;
       }
     | {
           kind: 'product_announced';
@@ -491,6 +493,7 @@ export type StudentNotificationData =
           amount_centavos: number;
           reason: string;
           receipt_number?: string | null;
+          or_number?: string | null;
       }
     | {
           kind: 'low_stock';
@@ -653,6 +656,8 @@ export type OrderCardKey = 'waiting' | 'paid' | 'released_today';
 /** A student's order on the Specialist's list. */
 export type SpecialistOrder = Omit<StudentOrder, 'can_cancel'> & {
     handled_by: string | null;
+    /** The OR# the cashier typed when it was paid (none before 25 Nov 2026). */
+    or_number?: string | null;
 };
 
 /** A scanned slip (or typed order number): the order, its slip, and the student's other open orders. */
@@ -843,8 +848,10 @@ export type CashierPaidToday = {
 /** One payment as the cashier's lists show it (a Payment Receipt). */
 export type PaymentRow = {
     id: number;
-    /** "RCT-2026-000001" */
+    /** "RCT-2026-000001": the old receipt number, for payments before OR#s. */
     receipt_number: string | null;
+    /** The official receipt's OR#, typed by the cashier (none before 25 Nov 2026). */
+    or_number: string | null;
     kind: 'order' | 'preorder';
     number: string | null;
     buyer_name: string;
@@ -878,7 +885,7 @@ export type PaymentReceipt = {
 };
 
 /** The link to a slip's Payment Receipt (the standing one, else the latest void one). */
-export type ReceiptLink = { id: number; receipt_number: string | null; void?: boolean };
+export type ReceiptLink = { id: number; receipt_number: string | null; or_number?: string | null; void?: boolean };
 
 /** What payments add up to: the standing ones by method, the void ones apart. */
 export type PaymentTotals = {

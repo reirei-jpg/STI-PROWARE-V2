@@ -45,7 +45,7 @@ function describe(data: StudentNotificationData): {
         case 'order_paid':
             return {
                 title: `Payment received: ${data.items}`,
-                body: `${formatPeso(data.total_centavos)} has been received${data.receipt_number ? ` (Payment Receipt ${data.receipt_number})` : ''}. Present your issuance slip at the PROWARE office to claim your items.${data.short ? ` Not charged (sold out before your payment): ${data.short}.` : ''}`,
+                body: `${formatPeso(data.total_centavos)} has been received${data.receipt_number ? ` (${data.or_number ? `OR# ${data.or_number}, ` : ''}Payment Receipt ${data.receipt_number})` : ''}. Present your issuance slip at the PROWARE office to claim your items.${data.short ? ` Not charged (sold out before your payment): ${data.short}.` : ''}`,
                 titleClass: 'text-emerald-700',
                 stripe: '#10b981',
             };
@@ -106,7 +106,7 @@ function describe(data: StudentNotificationData): {
             return {
                 title: `Preorder paid: ${data.product_name}`,
                 body: data.receipt_number
-                    ? `${formatPeso(data.paid_centavos ?? 0)} paid (Payment Receipt ${data.receipt_number}). Keep your preorder slip and receipt as proof of payment.`
+                    ? `${formatPeso(data.paid_centavos ?? 0)} paid (${data.or_number ? `OR# ${data.or_number}, ` : ''}Payment Receipt ${data.receipt_number}). Keep your preorder slip and receipt as proof of payment.`
                     : `${formatPeso(data.paid_centavos ?? 0)} paid. Keep your preorder slip as proof of payment.`,
                 titleClass: 'text-emerald-700',
                 stripe: '#10b981',
@@ -247,7 +247,7 @@ function describe(data: StudentNotificationData): {
         case 'payment_undone':
             return {
                 title: `Payment undone: ${data.items}`,
-                body: `The cashier undid your ${formatPeso(data.amount_centavos)} payment${data.receipt_number ? ` (Payment Receipt ${data.receipt_number} is void)` : ''}: ${data.reason} ${data.order_id !== null ? 'Pay at the cashier again to claim your items.' : 'Pay at the cashier again with your preorder slip.'}`,
+                body: `The cashier undid your ${formatPeso(data.amount_centavos)} payment${data.or_number ? ` (OR# ${data.or_number} is void)` : data.receipt_number ? ` (Payment Receipt ${data.receipt_number} is void)` : ''}: ${data.reason} ${data.order_id !== null ? 'Pay at the cashier again to claim your items.' : 'Pay at the cashier again with your preorder slip.'}`,
                 titleClass: 'text-red-700',
                 stripe: '#f87171',
             };

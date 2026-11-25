@@ -19,7 +19,12 @@ import type { PaymentListRequest } from '@/components/payment-list-dialog';
 import SlipScanBox from '@/components/slip-scan-box';
 import StaffTag from '@/components/staff-tag';
 import SummaryCard from '@/components/summary-card';
-import { formatDateTime, formatPeso, receiptCount } from '@/lib/format';
+import {
+    formatDateTime,
+    formatPeso,
+    paymentReference,
+    receiptCount,
+} from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useState } from 'react';
 import type { Auth, AwaitingRow, PaymentRow, PaymentTotals } from '@/types';
@@ -82,7 +87,7 @@ export default function CashierDashboard({
                     <SummaryCard
                         label="Total Collected Today"
                         value={formatPeso(today.total_centavos)}
-                        description={`${receiptCount(today.count)} issued today`}
+                        description={`${receiptCount(today.count)} today`}
                         icon={Wallet}
                         onClick={() =>
                             show(
@@ -93,7 +98,7 @@ export default function CashierDashboard({
                                 { split: true },
                             )
                         }
-                        actionLabel="View receipts"
+                        actionLabel="View payments"
                         testId="card-total"
                     />
                     <SummaryCard
@@ -189,7 +194,7 @@ export default function CashierDashboard({
                 <div className="grid gap-6 xl:grid-cols-2">
                     <Panel
                         title="Latest payments today"
-                        description="The most recent Payment Receipts."
+                        description="The most recent payments, with their OR#s."
                         actions={
                             <Link
                                 href={CashierRecordsController.history()}
@@ -208,15 +213,10 @@ export default function CashierDashboard({
                             <ul className="divide-y divide-slate-100">
                                 {latest.map((row) => (
                                     <li key={row.id}>
-                                        <Link
-                                            href={CashierController.receipt(
-                                                row.id,
-                                            )}
-                                            className="flex items-center justify-between gap-3 px-6 py-3 hover:bg-slate-50"
-                                        >
+                                        <div className="flex items-center justify-between gap-3 px-6 py-3">
                                             <span className="min-w-0">
                                                 <span className="block font-black text-slate-900">
-                                                    {row.receipt_number}
+                                                    {paymentReference(row)}
                                                     {row.void && (
                                                         <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700">
                                                             Voided
@@ -244,7 +244,7 @@ export default function CashierDashboard({
                                                     row.amount_centavos,
                                                 )}
                                             </span>
-                                        </Link>
+                                        </div>
                                     </li>
                                 ))}
                             </ul>

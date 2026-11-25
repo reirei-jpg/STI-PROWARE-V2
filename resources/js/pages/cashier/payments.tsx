@@ -1,10 +1,9 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
 import {
     Banknote,
     Download,
     Eye,
-    Printer,
     ReceiptText,
     Search,
     Smartphone,
@@ -13,7 +12,6 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import CashierController from '@/actions/App/Http/Controllers/CashierController';
 import CashierRecordsController from '@/actions/App/Http/Controllers/CashierRecordsController';
 import PageHeader from '@/components/page-header';
 import Pagination from '@/components/pagination';
@@ -32,7 +30,12 @@ import {
     DialogDescription,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { formatDateTime, formatPeso, receiptCount } from '@/lib/format';
+import {
+    formatDateTime,
+    formatPeso,
+    paymentReference,
+    receiptCount,
+} from '@/lib/format';
 import { cn, isSameSearch } from '@/lib/utils';
 import type {
     Paginated,
@@ -45,7 +48,7 @@ const selectClasses =
     'h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100';
 
 /**
- * Payment History: every Payment Receipt, today first by default. Filter by
+ * Payment History: every payment with its OR#, today first by default. Filter by
  * period, payment method, Order or Preorder, Paid or Void, and search by
  * receipt, slip number, buyer name or ID, or GCash reference. The totals
  * are of everything that matches (void payments apart). View opens the
@@ -108,7 +111,7 @@ export default function PaymentHistory({
 
         return {
             active,
-            actionLabel: 'View receipts',
+            actionLabel: 'View payments',
             onClick: () =>
                 setPopup({
                     title,
@@ -117,7 +120,7 @@ export default function PaymentHistory({
                     empty,
                     action: {
                         label: active
-                            ? 'Show all receipts in the list'
+                            ? 'Show all payments in the list'
                             : 'Show only these in the list',
                         onClick: () => {
                             setPopup(null);
@@ -164,8 +167,8 @@ export default function PaymentHistory({
                     title="Payment History"
                     description={
                         readOnly
-                            ? 'Every Payment Receipt the cashier issued, with its method and amount. View only.'
-                            : 'Every Payment Receipt issued, with its method and amount. Filter by period, method, type or status, and search by receipt, slip, buyer or GCash reference.'
+                            ? 'Every payment the cashier recorded, with its OR#, method and amount. View only.'
+                            : 'Every payment recorded, with its OR#, method and amount. Filter by period, method, type or status, and search by OR#, slip, buyer or GCash reference.'
                     }
                     actions={
                         !readOnly && (
@@ -264,7 +267,7 @@ export default function PaymentHistory({
                                         setSearch(event.target.value)
                                     }
                                     maxLength={100}
-                                    placeholder="Search receipt, slip number, buyer name or ID, GCash reference"
+                                    placeholder="Search OR#, slip number, buyer name or ID, GCash reference"
                                     className="w-full min-w-0 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
                                     aria-label="Search payments"
                                 />
@@ -332,9 +335,7 @@ export default function PaymentHistory({
                             <table className="w-full text-sm">
                                 <thead className="bg-slate-50 text-left text-xs font-black tracking-wide text-slate-500 uppercase">
                                     <tr>
-                                        <th className="px-5 py-3">
-                                            Receipt No.
-                                        </th>
+                                        <th className="px-5 py-3">OR#</th>
                                         <th className="px-5 py-3">
                                             Date and time
                                         </th>
@@ -361,7 +362,7 @@ export default function PaymentHistory({
                                             )}
                                         >
                                             <td className="px-5 py-3 font-black whitespace-nowrap text-slate-900">
-                                                {row.receipt_number}
+                                                {paymentReference(row)}
                                             </td>
                                             <td className="px-5 py-3 whitespace-nowrap text-slate-600">
                                                 {formatDateTime(row.paid_at)}
@@ -428,11 +429,7 @@ export default function PaymentHistory({
                 </Panel>
             </div>
 
-            <PaymentDetails
-                row={viewing}
-                readOnly={readOnly}
-                onClose={() => setViewing(null)}
-            />
+            <PaymentDetails row={viewing} onClose={() => setViewing(null)} />
         </>
     );
 }
@@ -459,11 +456,9 @@ function StatusPill({ row }: { row: PaymentRow }) {
 /** One payment in full: what was paid, how, by whom and when, and whether it is VOID. */
 function PaymentDetails({
     row,
-    readOnly,
     onClose,
 }: {
     row: PaymentRow | null;
-    readOnly: boolean;
     onClose: () => void;
 }) {
     return (
@@ -474,7 +469,7 @@ function PaymentDetails({
                         <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
                             <div>
                                 <DialogTitle className="text-lg font-black text-slate-900">
-                                    Payment Receipt {row.receipt_number}
+                                    {paymentReference(row)}
                                 </DialogTitle>
                                 <DialogDescription className="text-sm text-slate-500">
                                     {row.kind === 'order'
@@ -544,30 +539,6 @@ function PaymentDetails({
                                 </>
                             )}
                         </dl>
-
-                        <div className="flex flex-wrap justify-end gap-3 border-t border-slate-100 px-6 py-4">
-                            <Link
-                                href={CashierController.receipt(row.id)}
-                                className="inline-flex items-center gap-2 rounded-xl border border-blue-300 bg-blue-50 px-4 py-2.5 text-sm font-black text-blue-700 hover:bg-blue-100"
-                            >
-                                <ReceiptText size={16} />
-                                Open receipt
-                            </Link>
-                            {!readOnly && (
-                                <a
-                                    href={
-                                        CashierController.printReceipt(row.id)
-                                            .url
-                                    }
-                                    target="_blank"
-                                    rel="noopener"
-                                    className="inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-4 py-2.5 text-sm font-black text-white hover:bg-blue-700"
-                                >
-                                    <Printer size={16} />
-                                    Reprint receipt
-                                </a>
-                            )}
-                        </div>
                     </>
                 )}
             </DialogContent>

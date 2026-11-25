@@ -103,7 +103,15 @@ export function isoDate(date: Date): string {
     return `${date.getFullYear()}-${month}-${day}`;
 }
 
-/** A number of Payment Receipts in words: "1 receipt", "3 receipts". */
+/** A number of payments in words: "1 payment", "3 payments". */
 export function receiptCount(count: number): string {
-    return `${count} ${count === 1 ? 'receipt' : 'receipts'}`;
+    return `${count} ${count === 1 ? 'payment' : 'payments'}`;
+}
+
+/**
+ * How the cashier names a payment: its OR# ("OR# 0012345"), or the old
+ * receipt number for one recorded before OR#s were typed (25 Nov 2026).
+ */
+export function paymentReference(row: { or_number?: string | null; receipt_number: string | null }): string {
+    return row.or_number ? `OR# ${row.or_number}` : (row.receipt_number ?? '—');
 }

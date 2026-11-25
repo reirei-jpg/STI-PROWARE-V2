@@ -142,7 +142,7 @@ export default function Collections({
                                 { split: true },
                             )
                         }
-                        actionLabel="View receipts"
+                        actionLabel="View payments"
                         testId="card-total"
                     />
                     <SummaryCard
@@ -207,7 +207,7 @@ export default function Collections({
                 {!readOnly && (
                     <Panel
                         title="Daily collection report"
-                        description="One day's receipts and totals by method, with Prepared by and Checked by lines, for the end-of-day cash count."
+                        description="One day's payments with their OR#s and totals by method, with Prepared by and Checked by lines, for the end-of-day cash count."
                     >
                         <div className="flex flex-wrap items-end gap-3 px-6 py-5">
                             <label className="grid gap-1">

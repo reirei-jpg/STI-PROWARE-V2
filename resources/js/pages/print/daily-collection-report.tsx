@@ -85,19 +85,19 @@ export default function DailyCollectionReport({
                                 value={formatPeso(totals.gcash_centavos)}
                             />
                             <SumRow
-                                label={`Total collected (${totals.count} ${totals.count === 1 ? 'receipt' : 'receipts'})`}
+                                label={`Total collected (${totals.count} ${totals.count === 1 ? 'payment' : 'payments'})`}
                                 value={formatPeso(totals.total_centavos)}
                                 strong
                             />
                             <SumRow
-                                label={`Voided receipts, not counted (${totals.void_count})`}
+                                label={`Voided payments, not counted (${totals.void_count})`}
                                 value={formatPeso(totals.void_centavos)}
                             />
                         </tbody>
                     </table>
 
                     <h2 className="mt-6 text-sm font-black tracking-wide uppercase">
-                        Receipts issued
+                        Payments recorded
                     </h2>
                     {receipts.length === 0 ? (
                         <p className="mt-2 text-slate-500">
@@ -110,7 +110,7 @@ export default function DailyCollectionReport({
                     {voided.length > 0 && (
                         <>
                             <h2 className="mt-6 text-sm font-black tracking-wide text-red-700 uppercase">
-                                Voided receipts (not counted)
+                                Voided payments (not counted)
                             </h2>
                             <ReceiptTable rows={voided} showReason />
                         </>
@@ -170,9 +170,7 @@ function ReceiptTable({
         <table className="mt-2 w-full border-collapse text-left text-[12px]">
             <thead className="bg-slate-100 font-black">
                 <tr>
-                    <th className="border border-slate-300 px-2 py-1">
-                        Receipt No.
-                    </th>
+                    <th className="border border-slate-300 px-2 py-1">OR#</th>
                     <th className="border border-slate-300 px-2 py-1">Time</th>
                     <th className="border border-slate-300 px-2 py-1">Slip</th>
                     <th className="border border-slate-300 px-2 py-1">Buyer</th>
@@ -191,7 +189,7 @@ function ReceiptTable({
                 {rows.map((row) => (
                     <tr key={row.id}>
                         <td className="border border-slate-300 px-2 py-1 font-bold">
-                            {row.receipt_number}
+                            {row.or_number ?? row.receipt_number}
                         </td>
                         <td className="border border-slate-300 px-2 py-1">
                             {formatDateTime(row.paid_at).split(', ').pop()}

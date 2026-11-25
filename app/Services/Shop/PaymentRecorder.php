@@ -35,7 +35,7 @@ final class PaymentRecorder
 
         return $used === null
             ? null
-            : "GCash reference {$tender->gcashReference} was already recorded on receipt {$used->receipt_number}.";
+            : "GCash reference {$tender->gcashReference} was already recorded on {$used->reference()}.";
     }
 
     /**
@@ -60,6 +60,7 @@ final class PaymentRecorder
             'amount_received_centavos' => $isCash ? $tender->receivedCentavos : null,
             'change_centavos' => $isCash ? (int) $tender->receivedCentavos - $amountDueCentavos : null,
             'gcash_reference' => $isCash ? null : $tender->gcashReference,
+            'or_number' => $tender->orNumber,
             'received_by' => $cashier->id,
             'paid_at' => now(),
             'snapshot' => self::snapshot($paid),

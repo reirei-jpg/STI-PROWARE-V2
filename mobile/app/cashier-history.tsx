@@ -20,12 +20,12 @@ type HistoryPage = { payments: Page<PaymentRow>; totals: PaymentTotals; filters:
 const START: PaymentFilters = { period: 'today', date_from: '', date_to: '', method: '', type: '', status: '', search: '', group: 'day' };
 
 /**
- * Payment History on the phone, like the website's: every Payment Receipt,
- * today first by default. Filter by period, method, Order or Preorder, Paid
- * or Voided, and search by receipt, slip number, buyer name or ID, or GCash
+ * Payment History on the phone, like the website's: every payment with its
+ * OR#, today first by default. Filter by period, method, Order or Preorder,
+ * Paid or Voided, and search by OR#, slip number, buyer name or ID, or GCash
  * reference. The totals are of everything that matches; tapping a total
- * opens its receipts in a pop-up, and a dashboard or Collections card
- * opens it already filtered. A receipt opens when tapped.
+ * opens its payments in a pop-up, and a dashboard or Collections card
+ * opens it already filtered.
  */
 export default function CashierHistoryScreen() {
     const insets = useSafeAreaInsets();
@@ -125,7 +125,7 @@ export default function CashierHistoryScreen() {
                     query: paymentQuery({ ...filters, ...card, search: search.trim() }),
                     empty,
                     action: {
-                        label: active ? 'Show all receipts in the list' : 'Show only these in the list',
+                        label: active ? 'Show all payments in the list' : 'Show only these in the list',
                         onPress: () => show(active ? { method: '', status: '' } : card),
                     },
                     ...extra,
@@ -151,7 +151,7 @@ export default function CashierHistoryScreen() {
 
             <View>
                 <Text className="font-sans-bold text-2xl text-slate-900">Payment History</Text>
-                <Text className="mt-1 font-sans text-sm text-slate-500">Every Payment Receipt issued. Tap one to open it.</Text>
+                <Text className="mt-1 font-sans text-sm text-slate-500">Every payment recorded, with its OR#.</Text>
             </View>
 
             <PaymentPeriodPicker filters={filters} onChange={show} />
@@ -162,7 +162,7 @@ export default function CashierHistoryScreen() {
                     value={search}
                     onChangeText={setSearch}
                     maxLength={100}
-                    placeholder="Receipt, slip, buyer name or ID, GCash ref."
+                    placeholder="OR#, slip, buyer name or ID, GCash ref."
                     placeholderTextColor="#94a3b8"
                     autoCapitalize="none"
                     className="h-11 flex-1 font-sans-medium text-sm text-slate-900"

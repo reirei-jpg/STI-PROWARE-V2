@@ -43,7 +43,7 @@ export default function Profile() {
                         : auth.user.role === 'school_admin'
                           ? 'Your name is shown on the reminders you send to the Specialist about late orders.'
                           : auth.user.role === 'cashier'
-                            ? 'Your name is printed on the Payment Receipts you issue, as "Received by".'
+                            ? 'Your name is shown as "Received by" on the payments you record.'
                             : 'Your name is shown on what you record, e.g. deliveries and released orders.'
                 }
             >

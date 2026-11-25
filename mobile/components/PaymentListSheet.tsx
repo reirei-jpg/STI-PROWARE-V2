@@ -34,8 +34,8 @@ type Answer = { payments: Page<PaymentRow>; totals: PaymentTotals; filters: Paym
 
 /**
  * The pop-up a cashier summary card opens on the phone, like the website's
- * and V1's: the total and the latest receipts behind the card (tap one to
- * open it), then a button to see them all. A list that cannot be loaded
+ * and V1's: the total and the latest payments behind the card, with their
+ * OR#s, then a button to see them all. A list that cannot be loaded
  * says why, with Try again.
  */
 export default function PaymentListSheet({ request, onClose }: { request: PaymentListRequest | null; onClose: () => void }) {
@@ -54,7 +54,7 @@ export default function PaymentListSheet({ request, onClose }: { request: Paymen
         try {
             setAnswer(await api<Answer>(`/cashier/payments?${request.query}`));
         } catch (caught) {
-            setError(loadErrorMessage(caught, 'The receipts could not be loaded.'));
+            setError(loadErrorMessage(caught, 'The payments could not be loaded.'));
         }
     }, [api, request]);
 
@@ -99,7 +99,7 @@ export default function PaymentListSheet({ request, onClose }: { request: Paymen
             ) : answer === null || totals === undefined ? (
                 <View className="items-center gap-2 py-8">
                     <ActivityIndicator color="#0D6EFD" />
-                    <Text className="font-sans text-sm text-slate-500">Loading the receipts…</Text>
+                    <Text className="font-sans text-sm text-slate-500">Loading the payments…</Text>
                 </View>
             ) : (
                 <>
@@ -127,7 +127,7 @@ export default function PaymentListSheet({ request, onClose }: { request: Paymen
                     ) : (
                         <View className="overflow-hidden rounded-2xl border border-slate-200">
                             {rows.map((row, index) => (
-                                <PaymentRowItem key={row.id} row={row} first={index === 0} detail={detailOf(row)} onOpen={onClose} />
+                                <PaymentRowItem key={row.id} row={row} first={index === 0} detail={detailOf(row)} />
                             ))}
                         </View>
                     )}

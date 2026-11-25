@@ -129,7 +129,7 @@ export default function CashierCollectionsScreen() {
                         <View className="flex-row items-center justify-between gap-2">
                             <Text className="font-sans text-sm text-blue-50">{receiptCount(totals.count)} in this period</Text>
                             <View className="flex-row items-center gap-0.5">
-                                <Text className="font-sans-bold text-xs text-white">View receipts</Text>
+                                <Text className="font-sans-bold text-xs text-white">View payments</Text>
                                 <ChevronRight size={14} color="#ffffff" />
                             </View>
                         </View>

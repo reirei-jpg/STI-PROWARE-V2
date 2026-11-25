@@ -8,8 +8,8 @@ import BottomSheet from '@/components/BottomSheet';
 import PaymentTicket from '@/components/PaymentTicket';
 import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { formatPeso } from '@/lib/format';
-import type { CashierLookup, PaymentReceipt } from '@/lib/types';
+import { formatPeso, paymentReference } from '@/lib/format';
+import type { CashierLookup } from '@/lib/types';
 
 /** Up to ₱100,000.00, as the server allows. */
 const MAX_RECEIVED_CENTAVOS = 10_000_000;
@@ -26,9 +26,10 @@ function toCentavos(typed: string): number | null {
  * first the answer (Amount due, Payment already recorded, or Payment cannot
  * be accepted), then the amount, what is not charged (sold before the buyer
  * paid), the payment method (Cash with the amount received and the change,
- * or GCash with its 13-digit reference) and Mark as Paid (asked first). The
- * Payment Receipt opens next. A payment recorded by mistake can be undone
- * the same day, before release, with a reason.
+ * or GCash with its 13-digit reference), the OR# of the official receipt
+ * and Mark as Paid (asked first; no system receipt for the cashier since
+ * 25 Nov 2026). A payment recorded by mistake can be undone the same day,
+ * before release, with a reason.
  */
 export default function CashierSlipScreen() {
     const { code } = useLocalSearchParams<{ code: string }>();
@@ -44,6 +45,8 @@ export default function CashierSlipScreen() {
     const [received, setReceived] = useState('');
     const [reference, setReference] = useState('');
     const [fieldError, setFieldError] = useState<string | null>(null);
+    const [orNumber, setOrNumber] = useState('');
+    const [orError, setOrError] = useState<string | null>(null);
 
     const load = useCallback(async (): Promise<void> => {
         try {
@@ -130,34 +133,48 @@ export default function CashierSlipScreen() {
                     : null;
     const gcashProblem =
         method !== 'gcash' || digits === '' || /^\d{13}$/.test(digits) ? null : 'The GCash reference number must be exactly 13 digits.';
+    // The official receipt's OR#: letters, numbers and dashes (the server checks it was not used before).
+    const or = orNumber.trim();
+    const orProblem =
+        or === '' || /^[A-Z0-9]+(-[A-Z0-9]+)*$/.test(or) ? null : 'The OR# can have only letters, numbers and dashes, e.g. 0012345 or A-0012345.';
+    const orReady = or !== '' && orProblem === null;
     const ready =
-        (method === 'cash' && receivedCentavos !== null && cashProblem === null) || (method === 'gcash' && /^\d{13}$/.test(digits));
+        orReady &&
+        ((method === 'cash' && receivedCentavos !== null && cashProblem === null) || (method === 'gcash' && /^\d{13}$/.test(digits)));
     const change = receivedCentavos === null ? null : receivedCentavos - amount;
 
     const markPaid = async (): Promise<void> => {
         setBusy(true);
         setError(null);
         setFieldError(null);
+        setOrError(null);
 
         try {
-            const answer = await request<{ message: string; result: CashierLookup | null; receipt: PaymentReceipt | null }>(
+            const answer = await request<{ message: string; result: CashierLookup | null }>(
                 isOrder ? `/cashier/orders/${result.order?.id}/paid` : `/cashier/preorder-slips/${result.slip.slip_id}/paid`,
                 {
                     method: 'POST',
-                    body: method === 'cash' ? { method: 'cash', amount_received: received.trim() } : { method: 'gcash', gcash_reference: digits },
+                    body:
+                        method === 'cash'
+                            ? { method: 'cash', amount_received: received.trim(), or_number: or }
+                            : { method: 'gcash', gcash_reference: digits, or_number: or },
                 },
             );
 
-            if (answer.receipt) {
-                router.replace({ pathname: '/cashier-receipt/[id]', params: { id: String(answer.receipt.row.id), done: answer.message } });
-            } else {
-                setDone(answer.message);
+            setDone(answer.message);
+            setOrNumber('');
+
+            if (answer.result) {
+                setResult(answer.result);
             }
         } catch (caught) {
             const message = caught instanceof ApiError ? caught.message : 'The payment could not be recorded. Try again.';
 
-            // A short amount or a used GCash reference belongs under its field.
-            if (caught instanceof ApiError && caught.status === 422 && /amount received|GCash reference/i.test(message)) {
+            // A used or badly typed OR# belongs under the OR# field.
+            if (caught instanceof ApiError && caught.status === 422 && /^(OR#|The OR#|Enter the OR#)/.test(message)) {
+                setOrError(message);
+            } else if (caught instanceof ApiError && caught.status === 422 && /amount received|GCash reference/i.test(message)) {
+                // A short amount or a used GCash reference belongs under its field.
                 setFieldError(message);
             } else {
                 setError(message);
@@ -177,7 +194,7 @@ export default function CashierSlipScreen() {
                 isOrder
                     ? 'The items will be reserved for pickup at the PROWARE office.'
                     : 'The slip will be marked PAID, and the preorder can no longer be changed or cancelled.'
-            } A Payment Receipt is issued. If it is recorded by mistake, it can be undone today with a reason.`,
+            } OR# ${or}. If it is recorded by mistake, it can be undone today with a reason.`,
             [
                 { text: 'Cancel', style: 'cancel' },
                 { text: 'Mark as Paid', onPress: () => void markPaid() },
@@ -363,6 +380,32 @@ export default function CashierSlipScreen() {
                         </View>
                     )}
 
+                    {method !== '' && (
+                        <View className="gap-1.5">
+                            <Text className="font-sans-bold text-sm text-slate-700">
+                                OR# <Text className="text-red-600">*</Text>
+                            </Text>
+                            <TextInput
+                                value={orNumber}
+                                onChangeText={(value) => {
+                                    setOrNumber(value.toUpperCase());
+                                    // A refusal is about what was typed before.
+                                    setOrError(null);
+                                }}
+                                autoCapitalize="characters"
+                                autoCorrect={false}
+                                maxLength={20}
+                                placeholder="e.g. 0012345"
+                                placeholderTextColor="#94a3b8"
+                                className="h-12 rounded-xl border border-slate-200 bg-white px-3 font-sans-bold text-base tracking-wider text-slate-900"
+                            />
+                            <Text className="font-sans text-xs text-slate-500">The number printed on the official receipt you give the buyer.</Text>
+                            {(orProblem ?? orError) && (
+                                <Text className="font-sans-semibold text-sm text-red-600">{orProblem ?? orError}</Text>
+                            )}
+                        </View>
+                    )}
+
                     <Pressable
                         onPress={confirm}
                         disabled={busy || !ready}
@@ -373,20 +416,22 @@ export default function CashierSlipScreen() {
                         <Text className="font-sans-bold text-base text-white">Mark as Paid · {formatPeso(amount)}</Text>
                     </Pressable>
                     <Text className="text-center font-sans-semibold text-xs text-slate-500">
-                        {method === '' ? 'Choose the payment method first.' : 'A Payment Receipt is issued.'}
+                        {method === ''
+                            ? 'Choose the payment method first.'
+                            : !orReady
+                              ? 'Enter the OR# of the official receipt first.'
+                              : isOrder
+                                ? 'The items will be reserved for the buyer.'
+                                : 'The preorder can no longer be changed or cancelled.'}
                     </Text>
                 </View>
             )}
 
             {result.receipt && (
-                <Pressable
-                    onPress={() => router.push({ pathname: '/cashier-receipt/[id]', params: { id: String(result.receipt?.id) } })}
-                    accessibilityRole="button"
-                    className="flex-row items-center justify-center gap-2 rounded-2xl border border-blue-300 bg-blue-50 py-3.5"
-                >
-                    <ReceiptText size={18} color="#1d4ed8" />
-                    <Text className="font-sans-bold text-base text-blue-700">View Payment Receipt {result.receipt.receipt_number}</Text>
-                </Pressable>
+                <View className="flex-row items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 py-3.5">
+                    <ReceiptText size={18} color="#065f46" />
+                    <Text className="font-sans-bold text-base text-emerald-800">Recorded with {paymentReference(result.receipt)}</Text>
+                </View>
             )}
 
             {result.can_undo && (
@@ -484,8 +529,8 @@ function UndoPayment({
                 title={`Undo the payment for ${number}?`}
                 subtitle={
                     isOrder
-                        ? `The Payment Receipt will be voided, the order goes back to waiting for payment, and its reserved items are for sale again. ${buyer} and the Specialist are notified.`
-                        : `The Payment Receipt will be voided and the slip goes back to waiting for payment. ${buyer} and the Specialist are notified.`
+                        ? `The payment will be marked voided, the order goes back to waiting for payment, and its reserved items are for sale again. ${buyer} and the Specialist are notified.`
+                        : `The payment will be marked voided and the slip goes back to waiting for payment. ${buyer} and the Specialist are notified.`
                 }
                 icon={<Undo2 size={20} color="#b91c1c" />}
                 footer={

@@ -24,8 +24,9 @@ use Inertia\Response;
  * The cashier's work (panel revision, 20 Nov 2026): the Dashboard on
  * opening the account; Record Payment, where a buyer's issuance slip or
  * preorder slip is scanned or its number typed, the amount due is
- * collected by cash or GCash, and a Payment Receipt is issued; the receipt
- * itself (view and print); and undoing a payment recorded by mistake. The
+ * collected by cash or GCash, and the OR# of the official receipt written
+ * is typed before Mark as paid (25 Nov 2026: no system receipt for the
+ * cashier any more); and undoing a payment recorded by mistake. The
  * Specialist then releases the items. The phone app has the same
  * (Api\V1\CashierController).
  */
@@ -75,27 +76,6 @@ class CashierController extends Controller
     }
 
     /**
-     * A Payment Receipt on screen (the cashier, or the School Admin read-only).
-     */
-    public function receipt(Request $request, Payment $payment): Response
-    {
-        return Inertia::render('cashier/receipt', [
-            'receipt' => CashierRecords::receipt($payment),
-            'canPrint' => $request->user()->isCashier(),
-        ]);
-    }
-
-    /**
-     * The receipt alone on the page, for paper. Every print after the first is marked REPRINT.
-     */
-    public function printReceipt(Payment $payment): Response
-    {
-        $payment->increment('prints');
-
-        return Inertia::render('print/payment-receipt', ['receipt' => CashierRecords::receipt($payment->refresh())]);
-    }
-
-    /**
      * Undo an order's payment recorded by mistake (the same day, before release).
      */
     public function undoOrderPayment(UndoPaymentRequest $request, Order $order, UndoOrderPayment $undo): RedirectResponse
@@ -112,9 +92,9 @@ class CashierController extends Controller
     }
 
     /**
-     * Recorded: the receipt opens, ready to print. A short amount or a used
-     * GCash reference goes back to the form under its field; any other
-     * refusal is a toast.
+     * Recorded: back on Record Payment with what was recorded (and its OR#).
+     * A short amount or a used GCash reference goes back to the form under
+     * its field; any other refusal is a toast.
      *
      * @param  Closure(): array{0: string, 1: Payment|null}  $step
      */
@@ -132,9 +112,9 @@ class CashierController extends Controller
             return back();
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $payment?->or_number === null ? $message : "{$message} OR# {$payment->or_number}."]);
 
-        return $payment === null ? back() : to_route('cashier.receipts.show', $payment);
+        return back();
     }
 
     /**

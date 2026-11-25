@@ -92,7 +92,6 @@ function RootNavigator() {
 
             {/* The cashier's records, which the School Admin also reads. */}
             <Stack.Protected guard={isCashier || isSchoolAdmin}>
-                <Stack.Screen name="cashier-receipt/[id]" />
                 <Stack.Screen name="cashier-history" />
                 <Stack.Screen name="cashier-collections" />
             </Stack.Protected>
