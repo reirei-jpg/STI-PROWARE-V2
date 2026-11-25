@@ -20,7 +20,7 @@ class SalesReportRequest extends FormRequest
 {
     public const PERIODS = [...SchoolCalendar::PERIODS, 'custom'];
 
-    public const TABS = ['spent', 'sold', 'best', 'options', 'trend', 'free'];
+    public const TABS = ['spent', 'sold', 'best', 'size', 'color', 'grade', 'movement', 'trend', 'free'];
 
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
@@ -37,8 +37,10 @@ class SalesReportRequest extends FormRequest
             'only' => ['nullable', Rule::in(['below_cost'])],
             // Stock Trend of one product; every product when empty.
             'product' => ['nullable', 'integer', Rule::exists('products', 'id')],
-            // By Size, Color, Grade: every product, the Fast-moving or the Slow-moving ones.
+            // Fast & Slow Moving: every product, the Fast-moving or the Slow-moving ones.
             'speed' => ['nullable', Rule::in(SalesBreakdown::SPEEDS)],
+            // By Size / Color / Grade: the row whose sales View Details lists, e.g. "M".
+            'option' => ['nullable', 'string', 'max:120'],
         ];
     }
 
@@ -74,7 +76,7 @@ class SalesReportRequest extends FormRequest
             'date_from.before_or_equal' => 'The "From" date cannot be after today.',
             'date_to.before_or_equal' => 'The "To" date cannot be after today.',
             // e.g. an old link to the Prices tab, now part of Sales.
-            'tab.in' => 'Choose Purchases, Sales, Top Sellers, By Size, Color, Grade, Stock Trend or Free Uniforms. Prices are on Sales.',
+            'tab.in' => 'Choose Purchases, Sales, Top Sellers, By Size, By Color, By Grade, Fast & Slow Moving, Stock Trend or Free Uniforms. Prices are on Sales.',
             'product.integer' => 'Choose a product from the list, or All products.',
             'product.exists' => 'That product was not found. Choose one from the list, or All products.',
             'speed.in' => 'Choose All products, Fast-moving or Slow-moving.',
@@ -104,7 +106,7 @@ class SalesReportRequest extends FormRequest
     }
 
     /**
-     * All products, Fast-moving or Slow-moving (By Size, Color, Grade).
+     * All products, Fast-moving or Slow-moving (Fast & Slow Moving).
      */
     public function speed(): string
     {

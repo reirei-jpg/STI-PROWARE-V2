@@ -7,29 +7,78 @@ export type SalesPeriod =
     | 'all'
     | 'custom';
 
-export type SalesTab = 'spent' | 'sold' | 'best' | 'options' | 'trend' | 'free';
+export type SalesTab =
+    | 'spent'
+    | 'sold'
+    | 'best'
+    | 'size'
+    | 'color'
+    | 'grade'
+    | 'movement'
+    | 'trend'
+    | 'free';
 
-/** One size, color or grade level on By Size, Color, Grade. */
+export type OptionGroup = 'size' | 'color' | 'grade';
+
+/** One size, color or grade level on By Size, By Color or By Grade. */
 export type OptionRow = {
     label: string;
-    pieces: number;
-    price_total_centavos: number;
-    /** % of all pieces sold in the period. */
-    share: number;
+    /** How many products sold in it. */
+    products: number;
     /** The products that sold most in it, e.g. `BSIT Polo 20, Classic Tee 12`. */
     top: string;
+    pieces: number;
+    price_total_centavos: number;
+    /** Null while none of its sales has a Cost. */
+    cost_total_centavos: number | null;
+    profit_centavos: number | null;
+    /** % of all pieces sold in the period. */
+    share: number;
 };
 
 export type SalesByOption = {
-    size: OptionRow[];
-    color: OptionRow[];
-    grade: OptionRow[];
+    group: OptionGroup;
+    rows: OptionRow[];
     pieces: number;
     price_total_centavos: number;
-    /** Products counted (after the Fast / Slow-moving filter). */
-    products: number;
+    cost_total_centavos: number | null;
+    profit_centavos: number | null;
 };
 
+/** A row's View Details on By Size / Color / Grade: every sale in it. */
+export type OptionSales = {
+    group: OptionGroup;
+    label: string;
+    sales: {
+        sold_at: string;
+        order_number: string | null;
+        buyer: string;
+        product_name: string;
+        variant_label: string | null;
+        quantity: number;
+        unit_name: string;
+        pieces: number;
+        price_each_centavos: number;
+        price_total_centavos: number;
+        cost_total_centavos: number | null;
+        profit_centavos: number | null;
+    }[];
+};
+
+/** One product on Fast & Slow Moving. */
+export type MovementRow = {
+    product_id: number;
+    product_name: string;
+    item_code: string | null;
+    variants_count: number;
+    price_from_centavos: number;
+    price_to_centavos: number;
+    pieces: number;
+    stock: number;
+    price_total_centavos: number;
+    profit_centavos: number | null;
+    speed: 'fast' | 'slow';
+};
 /** One day or week on Stock Trend. */
 export type TrendRow = {
     label: string;
@@ -192,7 +241,7 @@ export type SalesReportFilters = {
     only: 'below_cost' | null;
     /** Stock Trend of one product; null for every product. */
     product: number | null;
-    /** By Size, Color, Grade: every product, Fast-moving (10+ pieces) or Slow-moving (1-9). */
+    /** Fast & Slow Moving: every product, only the Fast-moving or only the Slow-moving. */
     speed: 'all' | 'fast' | 'slow';
 };
 

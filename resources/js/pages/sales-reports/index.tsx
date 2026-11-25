@@ -23,7 +23,7 @@ import PageHeader from '@/components/page-header';
 import PurchaseOrderDetailsDialog from '@/components/purchase-order-details-dialog';
 import Pagination from '@/components/pagination';
 import Panel, { TableHeading, TableScroll } from '@/components/panel';
-import { OptionTables, StockTrendTable } from '@/components/sales-breakdown';
+import { OptionTable, StockTrendTable } from '@/components/sales-breakdown';
 import {
     Dialog,
     DialogClose,
@@ -37,6 +37,8 @@ import { openCalendar } from '@/lib/open-calendar';
 import { formatUnits } from '@/lib/units';
 import { cn, isSameSearch } from '@/lib/utils';
 import type {
+    MovementRow,
+    OptionSales,
     SalesByOption,
     StockTrend,
     BestSellerRow,
@@ -67,7 +69,10 @@ const tabs: { value: SalesTab; label: string }[] = [
     { value: 'spent', label: 'Purchases' },
     { value: 'sold', label: 'Sales' },
     { value: 'best', label: 'Top Sellers' },
-    { value: 'options', label: 'By Size, Color, Grade' },
+    { value: 'size', label: 'By Size' },
+    { value: 'color', label: 'By Color' },
+    { value: 'grade', label: 'By Grade' },
+    { value: 'movement', label: 'Fast & Slow Moving' },
     { value: 'trend', label: 'Stock Trend' },
     { value: 'free', label: 'Free Uniforms' },
 ];
@@ -86,6 +91,8 @@ export default function SalesReportsIndex({
     sold,
     best,
     options,
+    option_details,
+    movement,
     trend,
     trend_products,
     free,
@@ -97,8 +104,16 @@ export default function SalesReportsIndex({
     spent: Paginated<SpentRow> | null;
     sold: Paginated<SoldProduct> | null;
     best: Paginated<BestSellerRow> | null;
-    /** By Size, Color, Grade (panel revision D1). */
+    /** By Size, By Color or By Grade (panel revision D1). */
     options: SalesByOption | null;
+    /** Every sale in the row opened with View Details there; undefined until loaded. */
+    option_details?: OptionSales | null;
+    /** Fast & Slow Moving. */
+    movement: {
+        rows: Paginated<MovementRow>;
+        fast: number;
+        slow: number;
+    } | null;
     /** Stock Trend (panel revision D1). */
     trend: StockTrend | null;
     trend_products: { id: number; name: string }[] | null;
@@ -149,7 +164,7 @@ export default function SalesReportsIndex({
             query.product = String(merged.product);
         }
 
-        if (merged.tab === 'options' && merged.speed !== 'all') {
+        if (merged.tab === 'movement' && merged.speed !== 'all') {
             query.speed = merged.speed;
         }
 
@@ -396,7 +411,7 @@ export default function SalesReportsIndex({
                                         })
                                     }
                                     className={cn(
-                                        'rounded-xl px-4 py-2 text-sm font-black transition',
+                                        'rounded-xl px-3 py-2 text-sm font-black transition',
                                         filters.tab === tab.value
                                             ? 'bg-[#0D6EFD] text-white shadow-sm'
                                             : 'text-slate-600 hover:bg-white',
@@ -477,12 +492,27 @@ export default function SalesReportsIndex({
                         <BestSellersTable rows={best} details={sold_details} />
                     )}
                     {options && (
-                        <OptionTables
+                        <OptionTable
                             data={options}
-                            speed={filters.speed}
-                            onSpeed={(speed) => show({ speed })}
+                            details={option_details}
                             exportUrl={
                                 SalesReportController.exportOptions({
+                                    query: {
+                                        ...exportQuery,
+                                        tab: options.group,
+                                    },
+                                }).url
+                            }
+                        />
+                    )}
+                    {movement && (
+                        <MovementTable
+                            movement={movement}
+                            speed={filters.speed}
+                            onSpeed={(speed) => show({ speed })}
+                            details={sold_details}
+                            exportUrl={
+                                SalesReportController.exportMovement({
                                     query: {
                                         ...exportQuery,
                                         ...(filters.speed !== 'all'
@@ -909,6 +939,213 @@ function BestSellersTable({
                     </tbody>
                 </table>
             </TableScroll>
+            <Pagination pagination={rows} itemName="products" />
+        </>
+    );
+}
+
+/**
+ * Fast & Slow Moving: every product sold in the period or for sale with
+ * stock, Fast or Slow, with its pieces sold and the stock left. Show keeps
+ * every product, the Fast-moving or the Slow-moving (the slowest first). View
+ * Details is the same as on Sales: each size or color and every eStore order.
+ */
+function MovementTable({
+    movement,
+    speed,
+    onSpeed,
+    details,
+    exportUrl,
+}: {
+    movement: {
+        rows: Paginated<MovementRow>;
+        fast: number;
+        slow: number;
+    };
+    speed: SalesReportFilters['speed'];
+    onSpeed: (speed: SalesReportFilters['speed']) => void;
+    details: SoldDetails | null | undefined;
+    exportUrl: string;
+}) {
+    const [viewingId, setViewingId] = useState<number | null>(null);
+    const { rows } = movement;
+    const choices: {
+        value: SalesReportFilters['speed'];
+        label: string;
+        count: number;
+    }[] = [
+        {
+            value: 'all',
+            label: 'All products',
+            count: movement.fast + movement.slow,
+        },
+        { value: 'fast', label: 'Fast-moving', count: movement.fast },
+        { value: 'slow', label: 'Slow-moving', count: movement.slow },
+    ];
+
+    const view = (productId: number) => {
+        setViewingId(productId);
+        router.reload({ data: { details: productId }, only: ['sold_details'] });
+    };
+
+    return (
+        <>
+            <SoldDetailsDialog
+                open={viewingId !== null}
+                details={
+                    details === null || details?.product_id === viewingId
+                        ? details
+                        : undefined
+                }
+                onClose={() => setViewingId(null)}
+            />
+            <div className="flex flex-col gap-2 border-b border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-1">
+                    {choices.map((choice) => (
+                        <button
+                            key={choice.value}
+                            type="button"
+                            onClick={() => onSpeed(choice.value)}
+                            aria-pressed={speed === choice.value}
+                            className={cn(
+                                'rounded-lg px-3.5 py-2 text-sm font-black transition',
+                                speed === choice.value
+                                    ? 'bg-[#0D6EFD] text-white shadow-sm'
+                                    : 'text-slate-600 hover:bg-white',
+                            )}
+                        >
+                            {choice.label} ({choice.count})
+                        </button>
+                    ))}
+                </div>
+                <a
+                    href={exportUrl}
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
+                >
+                    <Download size={16} />
+                    Export to Excel
+                </a>
+            </div>
+            {rows.data.length === 0 ? (
+                <Empty
+                    icon={TrendingUp}
+                    text={
+                        speed === 'fast'
+                            ? 'No product is fast-moving in this period'
+                            : speed === 'slow'
+                              ? 'No product is slow-moving in this period'
+                              : 'No product was sold or is in stock'
+                    }
+                />
+            ) : (
+                <TableScroll>
+                    <table className="w-full min-w-220">
+                        <thead className="bg-slate-50">
+                            <tr>
+                                <TableHeading>Product</TableHeading>
+                                <TableHeading align="right">
+                                    Selling Price
+                                </TableHeading>
+                                <TableHeading align="right">
+                                    Qty Sold
+                                </TableHeading>
+                                <TableHeading align="right">
+                                    Stock Left
+                                </TableHeading>
+                                <TableHeading align="right">
+                                    Total Sales
+                                </TableHeading>
+                                <TableHeading align="right">
+                                    Gross Profit
+                                </TableHeading>
+                                <TableHeading align="right">
+                                    Actions
+                                </TableHeading>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {rows.data.map((row) => (
+                                <tr
+                                    key={row.product_id}
+                                    onClick={() => view(row.product_id)}
+                                    className="cursor-pointer border-t border-slate-100 text-sm transition hover:bg-slate-50"
+                                >
+                                    <td className="px-3 py-4">
+                                        <p className="min-w-36 font-black text-slate-900">
+                                            {row.product_name}
+                                        </p>
+                                        <p className="mt-0.5 text-xs text-slate-500">
+                                            {row.variants_count}{' '}
+                                            {row.variants_count === 1
+                                                ? 'variant'
+                                                : 'variants'}
+                                            {row.item_code
+                                                ? ` · ${row.item_code}`
+                                                : ''}
+                                        </p>
+                                        <span
+                                            className={cn(
+                                                'mt-1.5 inline-flex rounded-full px-2.5 py-1 text-xs font-black whitespace-nowrap',
+                                                row.speed === 'fast'
+                                                    ? 'bg-emerald-100 text-emerald-800'
+                                                    : 'bg-amber-100 text-amber-800',
+                                            )}
+                                        >
+                                            {row.speed === 'fast'
+                                                ? 'Fast-moving'
+                                                : 'Slow-moving'}
+                                        </span>
+                                    </td>
+                                    <td className="px-3 py-4 text-right font-bold whitespace-nowrap text-slate-900">
+                                        {priceRange(
+                                            row.price_from_centavos,
+                                            row.price_to_centavos,
+                                        )}{' '}
+                                        / pc
+                                    </td>
+                                    <td className="px-3 py-4 text-right text-base font-black whitespace-nowrap text-slate-900">
+                                        {formatUnits(row.pieces, 'Piece')}
+                                    </td>
+                                    <td className="px-3 py-4 text-right whitespace-nowrap text-slate-700">
+                                        {formatUnits(row.stock, 'Piece')}
+                                    </td>
+                                    <td className="px-3 py-4 text-right font-black whitespace-nowrap text-slate-900">
+                                        {formatPeso(row.price_total_centavos)}
+                                    </td>
+                                    <td
+                                        className={cn(
+                                            'px-3 py-4 text-right font-black whitespace-nowrap',
+                                            row.profit_centavos === null
+                                                ? 'text-slate-400'
+                                                : row.profit_centavos < 0
+                                                  ? 'text-red-600'
+                                                  : 'text-emerald-700',
+                                        )}
+                                    >
+                                        {row.profit_centavos === null
+                                            ? '—'
+                                            : formatPeso(row.profit_centavos)}
+                                    </td>
+
+                                    <td className="px-3 py-4 text-right">
+                                        <button
+                                            type="button"
+                                            onClick={(event) => {
+                                                event.stopPropagation();
+                                                view(row.product_id);
+                                            }}
+                                            className="inline-flex h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
+                                        >
+                                            <Eye size={15} />
+                                            View Details
+                                        </button>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </TableScroll>
+            )}
             <Pagination pagination={rows} itemName="products" />
         </>
     );

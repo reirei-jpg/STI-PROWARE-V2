@@ -3,43 +3,51 @@
 namespace App\Services\Reports;
 
 use App\Enums\ProductCategory;
+use App\Enums\ProductStatus;
 use App\Enums\StockMovementType;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\StockMovement;
 use Carbon\CarbonImmutable;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 /**
- * Two Sales Reports tabs (panel revision D1), for the period chosen:
+ * Sales Reports tabs from the panel's revision D1, for the period chosen:
  *
- * - By Size, Color, Grade: the pieces released to buyers and what they paid,
- *   grouped by each size, each color and each grade level, with the products
- *   that sold most in each. Items without that option are a "No size" /
- *   "No color" row, so every table adds up to the Sales tab's total.
+ * - By Size, By Color, By Grade: the pieces released to buyers, what they
+ *   paid, what those pieces cost and the gross profit, one row per size,
+ *   color or grade level, with the products that sold most in each. Items
+ *   without that option are a "No size" / "No color" row, so every table
+ *   adds up to the Sales tab's total. View Details lists every sale in it.
+ * - Fast & Slow Moving: every product sold in the period or in stock, Fast
+ *   (10 or more pieces sold in the period) or Slow (fewer, or none).
  * - Stock Trend: pieces received, sold, given free and corrected per day (a
  *   month or less) or per week, and the stock at the end of each, for every
  *   product or one.
  *
- * @phpstan-type OptionRow array{label: string, pieces: int, price_total_centavos: int, share: float, top: string}
+ * @phpstan-type OptionRow array{label: string, products: int, top: string, pieces: int, price_total_centavos: int, cost_total_centavos: int|null, profit_centavos: int|null, share: float}
+ * @phpstan-type MovementRow array{product_id: int, product_name: string, item_code: string|null, variants_count: int, price_from_centavos: int, price_to_centavos: int, pieces: int, stock: int, price_total_centavos: int, profit_centavos: int|null, speed: string}
  * @phpstan-type TrendRow array{label: string, from: string, received: int, sold: int, free: int, corrections: int, stock_at_end: int}
  */
 final class SalesBreakdown
 {
     /**
      * A product that sold this many pieces or more in the period is
-     * Fast-moving; 1 up to one less is Slow-moving (user's choice, 25 Nov 2026).
+     * Fast-moving; fewer (or none) is Slow-moving (user's choice, 25 Nov 2026).
      */
     public const FAST_MOVING_PIECES = 10;
 
     public const SPEEDS = ['all', 'fast', 'slow'];
 
+    /** The three tabs, and the first column of each. */
+    public const GROUPS = ['size' => 'Size', 'color' => 'Color', 'grade' => 'Grade Level'];
+
     /**
-     * $speed 'fast' keeps only the Fast-moving products' sales, 'slow' only
-     * the Slow-moving ones', 'all' every sale.
+     * One table: a row per size, color or grade level ($group).
      *
-     * @return array{size: list<OptionRow>, color: list<OptionRow>, grade: list<OptionRow>, pieces: int, price_total_centavos: int, products: int}
+     * @return array{group: string, rows: list<OptionRow>, pieces: int, price_total_centavos: int, cost_total_centavos: int|null, profit_centavos: int|null}
      */
-    public static function byOption(CarbonImmutable $from, CarbonImmutable $to, string $speed = 'all'): array
+    public static function byOption(CarbonImmutable $from, CarbonImmutable $to, string $group): array
     {
         $lines = SalesReport::soldLines($from, $to)
             ->groupBy('order_items.product_variant_id', 'order_items.product_id')
@@ -47,56 +55,186 @@ final class SalesBreakdown
             ->selectRaw('max(order_items.product_name) as product_name')
             ->selectRaw('sum((order_items.quantity - order_items.quantity_short) * order_items.pieces_per_unit) as pieces')
             ->selectRaw('sum(order_items.line_total_centavos) as price_total')
+            ->selectRaw('coalesce(sum(order_items.cost_centavos), 0) as cost_total')
+            ->selectRaw('coalesce(sum(case when order_items.cost_centavos is not null then order_items.line_total_centavos else 0 end), 0) as costed_price')
+            ->selectRaw('coalesce(sum(case when order_items.cost_centavos is not null then 1 else 0 end), 0) as costed_lines')
             ->get();
 
-        $perProduct = [];
+        $labelOf = self::labeller($lines->pluck('product_variant_id')->all(), $lines->pluck('product_id')->all());
+        $groups = [];
 
         foreach ($lines as $line) {
-            $productId = (int) $line->getAttribute('product_id');
-            $perProduct[$productId] = ($perProduct[$productId] ?? 0) + (int) $line->getAttribute('pieces');
-        }
-
-        if ($speed !== 'all') {
-            $lines = $lines->filter(function ($line) use ($perProduct, $speed): bool {
-                $pieces = $perProduct[(int) $line->getAttribute('product_id')];
-
-                return $speed === 'fast' ? $pieces >= self::FAST_MOVING_PIECES : $pieces > 0 && $pieces < self::FAST_MOVING_PIECES;
-            })->values();
-        }
-
-        $variants = ProductVariant::query()->whereIn('id', $lines->pluck('product_variant_id')->filter())->get()->keyBy('id');
-        $categories = Product::query()->whereIn('id', $lines->pluck('product_id')->filter())->pluck('category', 'id');
-        $groups = ['size' => [], 'color' => [], 'grade' => []];
-
-        foreach ($lines as $line) {
-            $variant = $variants->get($line->getAttribute('product_variant_id'));
-            $choices = collect($variant?->choices ?? [])->mapWithKeys(fn (array $choice): array => [mb_strtolower($choice['option']) => $choice['choice']]);
-            $category = $categories->get($line->getAttribute('product_id'));
-            $keys = [
-                'size' => $choices->get('size') ?? 'No size',
-                'color' => $choices->get('color') ?? $choices->get('colour') ?? 'No color',
-                'grade' => self::gradeOf($choices->get('program') ?? $choices->get('grade') ?? $choices->get('grade level'), $category instanceof ProductCategory ? $category : ProductCategory::tryFrom((string) $category)),
-            ];
-
-            foreach ($keys as $group => $key) {
-                $groups[$group][$key] ??= ['pieces' => 0, 'price' => 0, 'products' => []];
-                $groups[$group][$key]['pieces'] += (int) $line->getAttribute('pieces');
-                $groups[$group][$key]['price'] += (int) $line->getAttribute('price_total');
-                $name = (string) $line->getAttribute('product_name');
-                $groups[$group][$key]['products'][$name] = ($groups[$group][$key]['products'][$name] ?? 0) + (int) $line->getAttribute('pieces');
-            }
+            $key = $labelOf($group, $line->getAttribute('product_variant_id'), $line->getAttribute('product_id'));
+            $groups[$key] ??= ['pieces' => 0, 'price' => 0, 'cost' => 0, 'costed_price' => 0, 'costed_lines' => 0, 'products' => []];
+            $groups[$key]['pieces'] += (int) $line->getAttribute('pieces');
+            $groups[$key]['price'] += (int) $line->getAttribute('price_total');
+            $groups[$key]['cost'] += (int) $line->getAttribute('cost_total');
+            $groups[$key]['costed_price'] += (int) $line->getAttribute('costed_price');
+            $groups[$key]['costed_lines'] += (int) $line->getAttribute('costed_lines');
+            $name = (string) $line->getAttribute('product_name');
+            $groups[$key]['products'][$name] = ($groups[$key]['products'][$name] ?? 0) + (int) $line->getAttribute('pieces');
         }
 
         $pieces = (int) $lines->sum(fn ($line): int => (int) $line->getAttribute('pieces'));
+        $rows = self::rows($groups, $pieces);
+        $costed = array_filter($rows, fn (array $row): bool => $row['profit_centavos'] !== null);
 
         return [
-            'size' => self::rows($groups['size'], $pieces),
-            'color' => self::rows($groups['color'], $pieces),
-            'grade' => self::rows($groups['grade'], $pieces),
+            'group' => $group,
+            'rows' => $rows,
             'pieces' => $pieces,
             'price_total_centavos' => (int) $lines->sum(fn ($line): int => (int) $line->getAttribute('price_total')),
-            'products' => $lines->pluck('product_id')->unique()->count(),
+            'cost_total_centavos' => $costed === [] ? null : array_sum(array_column($costed, 'cost_total_centavos')),
+            'profit_centavos' => $costed === [] ? null : array_sum(array_column($costed, 'profit_centavos')),
         ];
+    }
+
+    /**
+     * A row's View Details: every sale in that size, color or grade level,
+     * the oldest first (Date, Order #, Buyer, Item, Qty, Price, Cost, Profit).
+     *
+     * @return array{group: string, label: string, sales: list<array{sold_at: string, order_number: string|null, buyer: string, product_name: string, variant_label: string|null, quantity: int, unit_name: string, pieces: int, price_each_centavos: int, price_total_centavos: int, cost_total_centavos: int|null, profit_centavos: int|null}>}
+     */
+    public static function optionSales(CarbonImmutable $from, CarbonImmutable $to, string $group, string $label): array
+    {
+        $log = SalesReport::salesLog($from, $to);
+        $labelOf = self::labeller(array_column($log, 'variant_id'), array_column($log, 'product_id'));
+
+        $sales = [];
+
+        foreach ($log as $sale) {
+            if ($labelOf($group, $sale['variant_id'], $sale['product_id']) !== $label) {
+                continue;
+            }
+
+            $sales[] = [
+                'sold_at' => $sale['sold_at']->toIso8601String(),
+                'order_number' => $sale['order_number'],
+                'buyer' => $sale['buyer'],
+                'product_name' => $sale['product_name'],
+                'variant_label' => $sale['variant_label'],
+                'quantity' => $sale['quantity'],
+                'unit_name' => $sale['unit_name'],
+                'pieces' => $sale['pieces'],
+                'price_each_centavos' => $sale['price_each_centavos'],
+                'price_total_centavos' => $sale['price_total_centavos'],
+                'cost_total_centavos' => $sale['cost_total_centavos'],
+                'profit_centavos' => $sale['profit_centavos'],
+            ];
+        }
+
+        return ['group' => $group, 'label' => $label, 'sales' => $sales];
+    }
+
+    /**
+     * Fast & Slow Moving: every product released to buyers in the period or
+     * for sale with stock, its pieces sold, the stock left and Fast or Slow.
+     * Fast-moving first (most sold first); Slow-moving shows the slowest
+     * first. $speed keeps only one of the two. 20 a page; every row on one
+     * page when $perPage is null (the CSV).
+     *
+     * @return array{rows: LengthAwarePaginator<int, MovementRow>, fast: int, slow: int}
+     */
+    public static function movement(CarbonImmutable $from, CarbonImmutable $to, string $speed, ?int $perPage = 20): array
+    {
+        $sold = SalesReport::soldLines($from, $to)
+            ->groupBy('order_items.product_id')
+            ->select('order_items.product_id')
+            ->selectRaw('sum((order_items.quantity - order_items.quantity_short) * order_items.pieces_per_unit) as pieces')
+            ->selectRaw('sum(order_items.line_total_centavos) as price_total')
+            ->selectRaw('coalesce(sum(order_items.cost_centavos), 0) as cost_total')
+            ->selectRaw('coalesce(sum(case when order_items.cost_centavos is not null then order_items.line_total_centavos else 0 end), 0) as costed_price')
+            ->selectRaw('coalesce(sum(case when order_items.cost_centavos is not null then 1 else 0 end), 0) as costed_lines')
+            // What a piece sold for, as on the Sales tab.
+            ->selectRaw('min(order_items.unit_price_centavos / order_items.pieces_per_unit) as price_from')
+            ->selectRaw('max(order_items.unit_price_centavos / order_items.pieces_per_unit) as price_to')
+            ->get()
+            ->keyBy('product_id');
+
+        $products = Product::query()
+            ->with('variants:id,product_id,price_centavos,stock_on_hand')
+            ->where(fn ($query) => $query
+                ->whereIn('id', $sold->keys())
+                ->orWhere(fn ($forSale) => $forSale
+                    ->whereIn('status', [ProductStatus::Available, ProductStatus::OnSale])
+                    ->whereHas('variants', fn ($variants) => $variants->where('stock_on_hand', '>', 0))))
+            ->get();
+
+        $all = $products->map(function (Product $product) use ($sold): array {
+            $line = $sold->get($product->id);
+            $pieces = (int) $line?->getAttribute('pieces');
+            // Not sold in the period: its price now (a size without its own price has the product's).
+            $prices = $line !== null
+                ? collect([(int) $line->getAttribute('price_from'), (int) $line->getAttribute('price_to')])
+                : $product->variants->map(fn (ProductVariant $variant): int => (int) ($variant->price_centavos ?: $product->price_centavos));
+            $hasCost = (int) $line?->getAttribute('costed_lines') > 0;
+
+            return [
+                'product_id' => $product->id,
+                'product_name' => $product->name,
+                'item_code' => $product->item_code,
+                'variants_count' => $product->variants->count(),
+                'price_from_centavos' => (int) ($prices->min() ?? $product->price_centavos),
+                'price_to_centavos' => (int) ($prices->max() ?? $product->price_centavos),
+                'pieces' => $pieces,
+                'stock' => (int) $product->variants->sum('stock_on_hand'),
+                'price_total_centavos' => (int) $line?->getAttribute('price_total'),
+                'profit_centavos' => $hasCost ? (int) $line->getAttribute('costed_price') - (int) $line->getAttribute('cost_total') : null,
+                'speed' => $pieces >= self::FAST_MOVING_PIECES ? 'fast' : 'slow',
+            ];
+        });
+
+        $rows = $all
+            ->filter(fn (array $row): bool => $speed === 'all' || $row['speed'] === $speed)
+            ->sortBy($speed === 'slow'
+                ? [['pieces', 'asc'], ['stock', 'desc'], ['product_name', 'asc']]
+                : [['pieces', 'desc'], ['product_name', 'asc']])
+            ->values();
+
+        $perPage ??= max(1, $rows->count());
+        $page = min(LengthAwarePaginator::resolveCurrentPage(), max(1, (int) ceil($rows->count() / $perPage)));
+
+        return [
+            'rows' => new LengthAwarePaginator($rows->forPage($page, $perPage)->values(), $rows->count(), $perPage, $page, [
+                'path' => LengthAwarePaginator::resolveCurrentPath(),
+                'query' => request()->query(),
+            ]),
+            'fast' => $all->where('speed', 'fast')->count(),
+            'slow' => $all->where('speed', 'slow')->count(),
+        ];
+    }
+
+    /**
+     * Finds a sold item's size, color or grade level from its variant's
+     * choices and its product's category.
+     *
+     * @param  array<int, mixed>  $variantIds
+     * @param  array<int, mixed>  $productIds
+     * @return \Closure(string, mixed, mixed): string
+     */
+    private static function labeller(array $variantIds, array $productIds): \Closure
+    {
+        $variants = ProductVariant::query()->whereIn('id', array_filter($variantIds))->get()->keyBy('id');
+        $categories = Product::query()->whereIn('id', array_filter($productIds))->pluck('category', 'id');
+
+        return function (string $group, mixed $variantId, mixed $productId) use ($variants, $categories): string {
+            $variant = $variants->get(is_numeric($variantId) ? (int) $variantId : 0);
+            $choices = collect($variant?->choices ?? [])->mapWithKeys(fn (array $choice): array => [mb_strtolower($choice['option']) => $choice['choice']]);
+
+            return match ($group) {
+                'size' => $choices->get('size') ?? 'No size',
+                'color' => $choices->get('color') ?? $choices->get('colour') ?? 'No color',
+                default => self::gradeOf(
+                    $choices->get('program') ?? $choices->get('grade') ?? $choices->get('grade level'),
+                    self::category($categories->get(is_numeric($productId) ? (int) $productId : 0)),
+                ),
+            };
+        };
+    }
+
+    private static function category(mixed $category): ?ProductCategory
+    {
+        return $category instanceof ProductCategory ? $category : ProductCategory::tryFrom(is_string($category) ? $category : '');
     }
 
     /**
@@ -119,23 +257,27 @@ final class SalesBreakdown
     }
 
     /**
-     * @param  array<string, array{pieces: int, price: int, products: array<string, int>}>  $group
+     * @param  array<string, array{pieces: int, price: int, cost: int, costed_price: int, costed_lines: int, products: array<string, int>}>  $groups
      * @return list<OptionRow>
      */
-    private static function rows(array $group, int $allPieces): array
+    private static function rows(array $groups, int $allPieces): array
     {
         $rows = [];
 
-        foreach ($group as $label => $numbers) {
+        foreach ($groups as $label => $numbers) {
             arsort($numbers['products']);
             $top = array_slice($numbers['products'], 0, 3, true);
+            $hasCost = $numbers['costed_lines'] > 0;
 
             $rows[] = [
                 'label' => (string) $label,
+                'products' => count($numbers['products']),
+                'top' => implode(', ', array_map(fn (string $name, int $pieces): string => "{$name} {$pieces}", array_keys($top), $top)),
                 'pieces' => $numbers['pieces'],
                 'price_total_centavos' => $numbers['price'],
+                'cost_total_centavos' => $hasCost ? $numbers['cost'] : null,
+                'profit_centavos' => $hasCost ? $numbers['costed_price'] - $numbers['cost'] : null,
                 'share' => $allPieces === 0 ? 0.0 : round($numbers['pieces'] * 100 / $allPieces, 1),
-                'top' => implode(', ', array_map(fn (string $name, int $pieces): string => "{$name} {$pieces}", array_keys($top), $top)),
             ];
         }
 

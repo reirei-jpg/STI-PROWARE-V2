@@ -33,8 +33,11 @@ class SalesReportController extends Controller
             'sold' => $tab === 'sold' ? SalesReport::soldProducts($from, $to, $request->search(), $request->onlyBelowCost()) : null,
             'best' => $tab === 'best' ? SalesReport::bestSellers($from, $to) : null,
             'free' => $tab === 'free' ? SalesReport::free($from, $to) : null,
-            // Panel revision D1: sales by size, color and grade level, and the stock trend.
-            'options' => $tab === 'options' ? SalesBreakdown::byOption($from, $to, $request->speed()) : null,
+            // Panel revision D1: sales by size, color and grade level, fast and slow moving, and the stock trend.
+            'options' => array_key_exists($tab, SalesBreakdown::GROUPS) ? SalesBreakdown::byOption($from, $to, $tab) : null,
+            // Every sale in one size, color or grade level, for its View Details pop-up.
+            'option_details' => Inertia::optional(fn (): ?array => $request->filled('option') && array_key_exists($tab, SalesBreakdown::GROUPS) ? SalesBreakdown::optionSales($from, $to, $tab, $request->string('option')->toString()) : null),
+            'movement' => $tab === 'movement' ? SalesBreakdown::movement($from, $to, $request->speed()) : null,
             'trend' => $tab === 'trend' ? SalesBreakdown::stockTrend($from, $to, $request->integer('product') ?: null) : null,
             'trend_products' => $tab === 'trend' ? Product::query()->orderBy('name')->get(['id', 'name'])->map(fn (Product $product): array => ['id' => $product->id, 'name' => $product->name])->all() : null,
             // A product's sizes and colors and its eStore orders, for its View Details pop-up.
@@ -142,30 +145,52 @@ class SalesReportController extends Controller
     }
 
     /**
-     * By Size, Color, Grade as a CSV file for Excel: the three tables of the
-     * screen, one under the other, for the period and products shown.
+     * By Size, By Color or By Grade (?tab=) as a CSV file for Excel: the
+     * table on the screen, with its TOTAL row.
      */
     public function exportOptions(SalesReportRequest $request): StreamedResponse
     {
         [$from, $to] = $request->range();
-        $speed = $request->speed();
-        $data = SalesBreakdown::byOption($from, $to, $speed);
-        $shown = ['all' => 'All products', 'fast' => 'Fast-moving products', 'slow' => 'Slow-moving products'][$speed];
+        $group = array_key_exists($request->tab(), SalesBreakdown::GROUPS) ? $request->tab() : 'size';
+        $title = SalesBreakdown::GROUPS[$group];
+        $data = SalesBreakdown::byOption($from, $to, $group);
+        $money = fn (?int $centavos): string => $centavos === null ? '' : self::peso($centavos);
 
-        return $this->csv("sales-by-size-color-grade-{$from->toDateString()}-to-{$to->toDateString()}.csv", function (\Closure $row) use ($data, $from, $to, $shown): void {
-            $row(['STI PROWARE Sales by Size, Color and Grade Level']);
+        return $this->csv('sales-by-'.strtolower(strtok($title, ' '))."-{$from->toDateString()}-to-{$to->toDateString()}.csv", function (\Closure $row) use ($data, $from, $to, $title, $money): void {
+            $row(["STI PROWARE Sales by {$title}"]);
             $row(['Period', $from->format('M j, Y').' to '.$to->format('M j, Y')]);
-            $row(['Products', $shown]);
+            $row([]);
+            $row([$title, 'Products', 'Top Products', 'Qty Sold (pcs)', 'Total Sales (PHP)', 'Total Cost (PHP)', 'Gross Profit (PHP)', 'Share (%)']);
 
-            foreach (['size' => 'Size', 'color' => 'Color', 'grade' => 'Grade Level'] as $group => $title) {
-                $row([]);
-                $row([$title, 'Pieces Sold', 'Sales (PHP)', 'Share (%)', 'Top Products']);
+            foreach ($data['rows'] as $line) {
+                $row([$line['label'], $line['products'], $line['top'], $line['pieces'], $money($line['price_total_centavos']), $money($line['cost_total_centavos']), $money($line['profit_centavos']), $line['share']]);
+            }
 
-                foreach ($data[$group] as $line) {
-                    $row([$line['label'], $line['pieces'], self::peso($line['price_total_centavos']), $line['share'], $line['top']]);
-                }
+            $row(['TOTAL', '', '', $data['pieces'], $money($data['price_total_centavos']), $money($data['cost_total_centavos']), $money($data['profit_centavos']), $data['pieces'] === 0 ? 0 : 100]);
+        });
+    }
 
-                $row(['TOTAL', $data['pieces'], self::peso($data['price_total_centavos']), $data['pieces'] === 0 ? 0 : 100, '']);
+    /**
+     * Fast & Slow Moving as a CSV file for Excel: every product shown (all
+     * pages), Fast or Slow.
+     */
+    public function exportMovement(SalesReportRequest $request): StreamedResponse
+    {
+        [$from, $to] = $request->range();
+        $speed = $request->speed();
+        $rows = SalesBreakdown::movement($from, $to, $speed, perPage: null)['rows'];
+        $shown = ['all' => 'All products', 'fast' => 'Fast-moving', 'slow' => 'Slow-moving'][$speed];
+
+        return $this->csv("fast-and-slow-moving-{$from->toDateString()}-to-{$to->toDateString()}.csv", function (\Closure $row) use ($rows, $from, $to, $shown): void {
+            $row(['STI PROWARE Fast and Slow Moving Products']);
+            $row(['Period', $from->format('M j, Y').' to '.$to->format('M j, Y')]);
+            $row(['Showing', $shown]);
+            $row([]);
+            $row(['Product', 'Item Code', 'Selling Price (PHP)', 'Qty Sold (pcs)', 'Stock Left (pcs)', 'Total Sales (PHP)', 'Gross Profit (PHP)', 'Moving']);
+
+            foreach ($rows as $line) {
+                $price = $line['price_from_centavos'] === $line['price_to_centavos'] ? self::peso($line['price_from_centavos']) : self::peso($line['price_from_centavos']).' - '.self::peso($line['price_to_centavos']);
+                $row([$line['product_name'], $line['item_code'] ?? '', $price, $line['pieces'], $line['stock'], self::peso($line['price_total_centavos']), $line['profit_centavos'] === null ? '' : self::peso($line['profit_centavos']), $line['speed'] === 'fast' ? 'Fast' : 'Slow']);
             }
         });
     }

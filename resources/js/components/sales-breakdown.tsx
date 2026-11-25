@@ -1,157 +1,349 @@
-import { Download } from 'lucide-react';
+import { router } from '@inertiajs/react';
+import { Download, Eye, LoaderCircle } from 'lucide-react';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { formatPeso } from '@/lib/format';
+import { TableHeading, TableScroll } from '@/components/panel';
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { formatDateTime, formatPeso } from '@/lib/format';
 import { formatUnits } from '@/lib/units';
+import { cn } from '@/lib/utils';
 import type {
-    OptionRow,
+    OptionGroup,
+    OptionSales,
     SalesByOption,
-    SalesReportFilters,
     StockTrend,
     TrendRow,
 } from '@/types';
 
-type Speed = SalesReportFilters['speed'];
-
-const speeds: { value: Speed; label: string }[] = [
-    { value: 'all', label: 'All products' },
-    { value: 'fast', label: 'Fast-moving (10 or more pieces sold)' },
-    { value: 'slow', label: 'Slow-moving (1 to 9 pieces sold)' },
-];
-
-const emptyText: Record<Speed, string> = {
-    all: 'Nothing was released to buyers in this period.',
-    fast: 'No product sold 10 or more pieces in this period.',
-    slow: 'No product sold 1 to 9 pieces in this period.',
+const groupTitle: Record<OptionGroup, string> = {
+    size: 'Size',
+    color: 'Color',
+    grade: 'Grade Level',
 };
 
 /**
- * Sales Reports, By Size, Color, Grade (panel revision D1): the pieces
- * released to buyers in the period and what they paid, in three tables (by
- * size, color and grade level) with the products that sold most in each.
- * "Show" keeps every product, only the Fast-moving (10 or more pieces sold in
- * the period) or only the Slow-moving (1 to 9). Each table adds up to the
- * total of the products shown; Export to Excel downloads the three tables.
+ * Sales Reports, By Size / By Color / By Grade (panel revision D1): one row
+ * per size, color or grade level, like the Sales table: the products sold in
+ * it, pieces, sales, cost and gross profit, and its share of the pieces.
+ * View Details lists every sale in it. Export to Excel downloads the table.
  */
-export function OptionTables({
+export function OptionTable({
     data,
-    speed,
-    onSpeed,
+    details,
     exportUrl,
 }: {
     data: SalesByOption;
-    speed: Speed;
-    onSpeed: (speed: Speed) => void;
+    /** The row opened with View Details; undefined while it loads. */
+    details: OptionSales | null | undefined;
     exportUrl: string;
 }) {
-    return (
-        <div className="space-y-5 p-6">
-            <Toolbar exportUrl={exportUrl}>
-                <label className="flex items-center gap-2 text-sm font-bold text-slate-700">
-                    Show
-                    <select
-                        value={speed}
-                        onChange={(event) =>
-                            onSpeed(event.target.value as Speed)
-                        }
-                        className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-900 shadow-sm"
-                    >
-                        {speeds.map((option) => (
-                            <option key={option.value} value={option.value}>
-                                {option.label}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-            </Toolbar>
+    const [viewing, setViewing] = useState<string | null>(null);
+    const title = groupTitle[data.group];
 
+    const view = (label: string) => {
+        setViewing(label);
+        router.reload({ data: { option: label }, only: ['option_details'] });
+    };
+
+    return (
+        <>
+            <OptionSalesDialog
+                title={title}
+                label={viewing}
+                details={
+                    details && details.label === viewing ? details : undefined
+                }
+                onClose={() => setViewing(null)}
+            />
+            <div className="border-b border-slate-100 px-6 py-4">
+                <Toolbar exportUrl={exportUrl}>
+                    <p className="text-xs text-slate-500">
+                        {data.group === 'grade'
+                            ? "Grade 11 and 12 come from a product's Program option; College and Senior High from its category. "
+                            : ''}
+                        Adds up to the Sales tab&apos;s total.
+                    </p>
+                </Toolbar>
+            </div>
             {data.pieces === 0 ? (
-                <p className="py-10 text-center text-sm text-slate-500">
-                    {emptyText[speed]}
+                <p className="px-6 py-14 text-center text-sm text-slate-500">
+                    Nothing was released to buyers in this period.
                 </p>
             ) : (
-                <>
-                    <OptionTable title="Size" rows={data.size} data={data} />
-                    <OptionTable title="Color" rows={data.color} data={data} />
-                    <OptionTable
-                        title="Grade Level"
-                        rows={data.grade}
-                        data={data}
-                    />
-                    <p className="text-xs text-slate-500">
-                        {data.products}{' '}
-                        {data.products === 1 ? 'product' : 'products'} ·{' '}
-                        {formatUnits(data.pieces, 'Piece')} released ·{' '}
-                        {formatPeso(data.price_total_centavos)} in sales.
-                        {speed === 'all' && ' The same as the Sales tab.'} Grade
-                        11 and 12 come from a product&apos;s Program option;
-                        College and Senior High from its category.
-                    </p>
-                </>
+                <TableScroll>
+                    <table className="w-full min-w-240">
+                        <thead className="bg-slate-50">
+                            <tr>
+                                <TableHeading>{title}</TableHeading>
+                                <TableHeading>Products</TableHeading>
+                                <TableHeading align="right">
+                                    Qty Sold
+                                </TableHeading>
+                                <TableHeading align="right">
+                                    Total Sales
+                                </TableHeading>
+                                <TableHeading align="right">
+                                    Total Cost
+                                </TableHeading>
+                                <TableHeading align="right">
+                                    Gross Profit
+                                </TableHeading>
+                                <TableHeading align="right">Share</TableHeading>
+                                <TableHeading align="right">
+                                    Actions
+                                </TableHeading>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {data.rows.map((row) => (
+                                <tr
+                                    key={row.label}
+                                    onClick={() => view(row.label)}
+                                    className="cursor-pointer border-t border-slate-100 text-sm transition hover:bg-slate-50"
+                                >
+                                    <td className="px-5 py-4 font-black whitespace-nowrap text-slate-900">
+                                        {row.label}
+                                    </td>
+                                    <td className="max-w-80 px-5 py-4">
+                                        <p className="font-bold text-slate-900">
+                                            {row.products}{' '}
+                                            {row.products === 1
+                                                ? 'product'
+                                                : 'products'}
+                                        </p>
+                                        <p className="mt-0.5 truncate text-xs text-slate-500">
+                                            {row.top}
+                                        </p>
+                                    </td>
+                                    <td className="px-5 py-4 text-right text-base font-black whitespace-nowrap text-slate-900">
+                                        {formatUnits(row.pieces, 'Piece')}
+                                    </td>
+                                    <td className="px-5 py-4 text-right font-black whitespace-nowrap text-slate-900">
+                                        {formatPeso(row.price_total_centavos)}
+                                    </td>
+                                    <td className="px-5 py-4 text-right whitespace-nowrap text-slate-700">
+                                        {money(row.cost_total_centavos)}
+                                    </td>
+                                    <Profit value={row.profit_centavos} />
+                                    <td className="px-5 py-4 text-right whitespace-nowrap text-slate-700">
+                                        {row.share}%
+                                    </td>
+                                    <td className="px-5 py-4 text-right">
+                                        <button
+                                            type="button"
+                                            onClick={(event) => {
+                                                event.stopPropagation();
+                                                view(row.label);
+                                            }}
+                                            className="inline-flex h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
+                                        >
+                                            <Eye size={15} />
+                                            View Details
+                                        </button>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                        <tfoot className="border-t-2 border-slate-200 bg-slate-50 text-sm font-black text-slate-900">
+                            <tr>
+                                <td className="px-5 py-4">Total</td>
+                                <td />
+                                <td className="px-5 py-4 text-right whitespace-nowrap">
+                                    {formatUnits(data.pieces, 'Piece')}
+                                </td>
+                                <td className="px-5 py-4 text-right whitespace-nowrap">
+                                    {formatPeso(data.price_total_centavos)}
+                                </td>
+                                <td className="px-5 py-4 text-right whitespace-nowrap">
+                                    {money(data.cost_total_centavos)}
+                                </td>
+                                <Profit value={data.profit_centavos} />
+                                <td className="px-5 py-4 text-right">100%</td>
+                                <td />
+                            </tr>
+                        </tfoot>
+                    </table>
+                </TableScroll>
             )}
-        </div>
+        </>
     );
 }
 
-function OptionTable({
+/** Every sale in one size, color or grade level, the oldest first. */
+function OptionSalesDialog({
     title,
-    rows,
-    data,
+    label,
+    details,
+    onClose,
 }: {
     title: string;
-    rows: OptionRow[];
-    data: SalesByOption;
+    label: string | null;
+    details: OptionSales | undefined;
+    onClose: () => void;
 }) {
+    const pieces = details?.sales.reduce((sum, sale) => sum + sale.pieces, 0);
+    const total = details?.sales.reduce(
+        (sum, sale) => sum + sale.price_total_centavos,
+        0,
+    );
+
     return (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200">
-            <table className="w-full min-w-180 text-sm">
-                <thead className="bg-slate-50 text-xs font-black tracking-wide text-slate-500 uppercase">
-                    <tr>
-                        <th className="w-40 px-4 py-2.5 text-left">{title}</th>
-                        <th className="px-4 py-2.5 text-right">Pieces Sold</th>
-                        <th className="px-4 py-2.5 text-right">Sales</th>
-                        <th className="px-4 py-2.5 text-right">Share</th>
-                        <th className="px-4 py-2.5 text-left">Top Products</th>
-                    </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                    {rows.map((row) => (
-                        <tr key={row.label}>
-                            <td className="px-4 py-2.5 font-black text-slate-900">
-                                {row.label}
-                            </td>
-                            <td className="px-4 py-2.5 text-right font-bold whitespace-nowrap text-slate-900">
-                                {formatUnits(row.pieces, 'Piece')}
-                            </td>
-                            <td className="px-4 py-2.5 text-right whitespace-nowrap text-slate-700">
-                                {formatPeso(row.price_total_centavos)}
-                            </td>
-                            <td className="px-4 py-2.5 text-right whitespace-nowrap text-slate-700">
-                                {row.share}%
-                            </td>
-                            <td className="px-4 py-2.5 text-slate-500">
-                                {row.top}
-                            </td>
-                        </tr>
-                    ))}
-                </tbody>
-                <tfoot className="border-t border-slate-200 bg-slate-50 font-black text-slate-900">
-                    <tr>
-                        <td className="px-4 py-2.5">Total</td>
-                        <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                            {formatUnits(data.pieces, 'Piece')}
-                        </td>
-                        <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                            {formatPeso(data.price_total_centavos)}
-                        </td>
-                        <td className="px-4 py-2.5 text-right">100%</td>
-                        <td />
-                    </tr>
-                </tfoot>
-            </table>
-        </div>
+        <Dialog
+            open={label !== null}
+            onOpenChange={(isOpen) => !isOpen && onClose()}
+        >
+            <DialogContent className="flex max-h-[92vh] flex-col gap-0 overflow-hidden rounded-3xl border-slate-200 p-0 sm:max-w-6xl">
+                <div className="border-b border-slate-100 px-6 py-5">
+                    <DialogTitle className="text-lg font-black text-slate-900">
+                        {title}: {label}
+                    </DialogTitle>
+                    <DialogDescription className="text-sm text-slate-500">
+                        {details
+                            ? `${details.sales.length} ${details.sales.length === 1 ? 'sale' : 'sales'} · ${formatUnits(pieces ?? 0, 'Piece')} sold · ${formatPeso(total ?? 0)}`
+                            : 'Loading'}
+                    </DialogDescription>
+                </div>
+                <div className="overflow-y-auto px-6 py-5">
+                    {!details ? (
+                        <div className="flex flex-col items-center gap-3 py-12 text-sm font-bold text-slate-500">
+                            <LoaderCircle
+                                size={28}
+                                className="animate-spin text-blue-600"
+                            />
+                            Loading…
+                        </div>
+                    ) : details.sales.length === 0 ? (
+                        <p className="py-12 text-center text-sm text-slate-500">
+                            Nothing was sold in this {title.toLowerCase()} in
+                            this period.
+                        </p>
+                    ) : (
+                        <TableScroll>
+                            <table className="w-full min-w-220">
+                                <thead className="bg-slate-50">
+                                    <tr>
+                                        <TableHeading>Date Sold</TableHeading>
+                                        <TableHeading>Order #</TableHeading>
+                                        <TableHeading>Buyer</TableHeading>
+                                        <TableHeading>Item</TableHeading>
+                                        <TableHeading align="right">
+                                            Qty
+                                        </TableHeading>
+                                        <TableHeading align="right">
+                                            Price Each
+                                        </TableHeading>
+                                        <TableHeading align="right">
+                                            Total
+                                        </TableHeading>
+                                        <TableHeading align="right">
+                                            Cost
+                                        </TableHeading>
+                                        <TableHeading align="right">
+                                            Profit
+                                        </TableHeading>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {details.sales.map((sale, index) => (
+                                        <tr
+                                            key={`${sale.order_number}-${index}`}
+                                            className="border-t border-slate-100 text-sm"
+                                        >
+                                            <td className="px-5 py-3 whitespace-nowrap text-slate-700">
+                                                {formatDateTime(sale.sold_at)}
+                                            </td>
+                                            <td className="px-5 py-3 font-bold whitespace-nowrap text-slate-900">
+                                                {sale.order_number ?? '—'}
+                                            </td>
+                                            <td className="px-5 py-3 text-slate-700">
+                                                {sale.buyer}
+                                            </td>
+                                            <td className="px-5 py-3">
+                                                <p className="font-bold text-slate-900">
+                                                    {sale.product_name}
+                                                </p>
+                                                {sale.variant_label && (
+                                                    <p className="text-xs text-slate-500">
+                                                        {sale.variant_label}
+                                                    </p>
+                                                )}
+                                            </td>
+                                            <td className="px-5 py-3 text-right font-bold whitespace-nowrap text-slate-900">
+                                                {formatUnits(
+                                                    sale.quantity,
+                                                    sale.unit_name,
+                                                )}
+                                            </td>
+                                            <td className="px-5 py-3 text-right whitespace-nowrap text-slate-700">
+                                                {formatPeso(
+                                                    sale.price_each_centavos,
+                                                )}
+                                            </td>
+                                            <td className="px-5 py-3 text-right font-bold whitespace-nowrap text-slate-900">
+                                                {formatPeso(
+                                                    sale.price_total_centavos,
+                                                )}
+                                            </td>
+                                            <td className="px-5 py-3 text-right whitespace-nowrap text-slate-700">
+                                                {money(
+                                                    sale.cost_total_centavos,
+                                                )}
+                                            </td>
+                                            <Profit
+                                                value={sale.profit_centavos}
+                                                compact
+                                            />
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </TableScroll>
+                    )}
+                </div>
+                <footer className="flex justify-end border-t border-slate-200 bg-slate-50/60 px-6 py-3">
+                    <DialogClose className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50">
+                        Close
+                    </DialogClose>
+                </footer>
+            </DialogContent>
+        </Dialog>
     );
 }
 
+/** "₱1,200.00", or a dash while none of its sales has a Cost. */
+function money(centavos: number | null): string {
+    return centavos === null ? '—' : formatPeso(centavos);
+}
+
+function Profit({
+    value,
+    compact = false,
+}: {
+    value: number | null;
+    compact?: boolean;
+}) {
+    return (
+        <td
+            className={cn(
+                'px-5 text-right font-black whitespace-nowrap',
+                compact ? 'py-3' : 'py-4',
+                value === null
+                    ? 'text-slate-400'
+                    : value < 0
+                      ? 'text-red-600'
+                      : 'text-emerald-700',
+            )}
+        >
+            {money(value)}
+        </td>
+    );
+}
 /** The filter on the left, Export to Excel on the right. */
 function Toolbar({
     exportUrl,
