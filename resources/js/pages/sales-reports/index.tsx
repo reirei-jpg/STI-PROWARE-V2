@@ -267,23 +267,26 @@ export default function SalesReportsIndex({
                     </section>
                 )}
 
+                {/* The period in its own card, between the number cards and the tabs (27 Nov 2026). */}
+                {section === 'sales' && (
+                    <Panel>
+                        <ReportPeriodBar
+                            filters={filters}
+                            error={errors.date_from ?? errors.date_to}
+                            onChange={show}
+                        />
+                    </Panel>
+                )}
+
                 <Panel>
                     {section === 'sales' ? (
-                        <>
-                            {/* The period between the cards and the tabs (27 Nov 2026). */}
-                            <ReportPeriodBar
-                                filters={filters}
-                                error={errors.date_from ?? errors.date_to}
-                                onChange={show}
-                            />
-                            <SalesTabs
-                                tabs={tabs}
-                                active={filters.tab}
-                                onChange={(tab) =>
-                                    show({ tab, only: null, speed: 'all' })
-                                }
-                            />
-                        </>
+                        <SalesTabs
+                            tabs={tabs}
+                            active={filters.tab}
+                            onChange={(tab) =>
+                                show({ tab, only: null, speed: 'all' })
+                            }
+                        />
                     ) : (
                         <>
                             {/* The period first, between the cards and the tabs. */}
@@ -323,7 +326,7 @@ export default function SalesReportsIndex({
 
                     {filters.tab === 'sold' && (
                         <div className="border-b border-slate-100 px-6 py-4">
-                            <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                                 <label className="flex h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 sm:w-72">
                                     <Search size={18} className="shrink-0" />
                                     <input
@@ -892,8 +895,8 @@ function BestSellersTable({
                     same quantity share a rank.
                 </p>
             </div>
-            <TableScroll>
-                <table className="w-full min-w-220">
+            <TableScroll stickyActions className="[&_th]:px-3">
+                <table className="w-full min-w-180">
                     <thead className="bg-slate-50">
                         <tr>
                             <TableHeading>Rank</TableHeading>
@@ -918,7 +921,7 @@ function BestSellersTable({
                                 onClick={() => view(row.product_id)}
                                 className="cursor-pointer border-t border-slate-100 text-sm transition hover:bg-slate-50"
                             >
-                                <td className="px-5 py-4">
+                                <td className="px-3 py-4">
                                     <span
                                         className={cn(
                                             'inline-flex h-8 min-w-8 items-center justify-center rounded-full px-2 text-sm font-black',
@@ -930,23 +933,23 @@ function BestSellersTable({
                                         #{row.rank}
                                     </span>
                                 </td>
-                                <td className="px-5 py-4 font-black text-slate-900">
+                                <td className="px-3 py-4 font-black text-slate-900">
                                     {row.product_name}
                                 </td>
-                                <td className="px-5 py-4 text-right text-base font-black whitespace-nowrap text-slate-900">
+                                <td className="px-3 py-4 text-right text-base font-black whitespace-nowrap text-slate-900">
                                     {formatUnits(row.pieces, 'Piece')}
                                 </td>
-                                <td className="px-5 py-4 whitespace-nowrap text-slate-700">
+                                <td className="px-3 py-4 whitespace-nowrap text-slate-700">
                                     {row.top_variant_label === null
                                         ? 'One size'
                                         : `${row.top_variant_label} · ${formatUnits(row.top_variant_pieces, 'Piece')}`}
                                 </td>
-                                <td className="px-5 py-4 text-right font-black whitespace-nowrap text-slate-900">
+                                <td className="px-3 py-4 text-right font-black whitespace-nowrap text-slate-900">
                                     {formatPeso(row.price_total_centavos)}
                                 </td>
                                 <td
                                     className={cn(
-                                        'px-5 py-4 text-right font-black whitespace-nowrap',
+                                        'px-3 py-4 text-right font-black whitespace-nowrap',
                                         row.profit_centavos === null
                                             ? 'text-slate-400'
                                             : row.profit_centavos < 0
@@ -958,7 +961,7 @@ function BestSellersTable({
                                         ? '—'
                                         : formatPeso(row.profit_centavos)}
                                 </td>
-                                <td className="px-5 py-4 text-right">
+                                <td className="px-3 py-4 text-right">
                                     <button
                                         type="button"
                                         onClick={(event) => {
@@ -1240,8 +1243,9 @@ function SoldTable({
                 }
                 onClose={() => setViewingId(null)}
             />
-            <TableScroll>
-                <table className="w-full min-w-260">
+            {/* Fits a laptop screen; View Details stays pinned on the right. */}
+            <TableScroll stickyActions className="[&_th]:px-2">
+                <table className="w-full min-w-180">
                     <thead className="bg-slate-50">
                         <tr>
                             <TableHeading>Product</TableHeading>
@@ -1297,14 +1301,14 @@ function SoldProductRow({
                 row.below_cost && 'bg-red-50/60 hover:bg-red-50',
             )}
         >
-            <td className="min-w-52 px-5 py-4">
+            <td className="min-w-36 px-2.5 py-4">
                 <p className="font-black text-slate-900">{row.product_name}</p>
                 <p className="text-xs text-slate-500">
                     {row.variants_count === 1
                         ? '1 variant'
                         : `${row.variants_count} variants`}
                     {row.item_code && (
-                        <span className="font-mono font-black text-blue-700">
+                        <span className="font-mono font-black whitespace-nowrap text-blue-700">
                             {' '}
                             · {row.item_code}
                         </span>
@@ -1317,7 +1321,7 @@ function SoldProductRow({
                     </p>
                 )}
             </td>
-            <td className="px-5 py-4 text-right">
+            <td className="px-2.5 py-4 text-right">
                 {row.estore_unit_price_centavos === null ? (
                     <span className="text-xs text-slate-400">
                         Not on an eStore order yet
@@ -1326,8 +1330,7 @@ function SoldProductRow({
                     <>
                         <p className="font-black whitespace-nowrap text-slate-900">
                             {formatPeso(row.estore_unit_price_centavos)}
-                            <span className="font-semibold text-slate-500">
-                                {' '}
+                            <span className="block text-xs font-semibold text-slate-500">
                                 {perUnit(
                                     row.estore_unit_name,
                                     row.estore_pieces_per_unit,
@@ -1353,7 +1356,7 @@ function SoldProductRow({
                     </>
                 )}
             </td>
-            <td className="px-5 py-4 text-right whitespace-nowrap">
+            <td className="px-2.5 py-4 text-right">
                 <span className="font-black text-slate-900">
                     {priceRange(row.price_from_centavos, row.price_to_centavos)}
                 </span>
@@ -1371,20 +1374,20 @@ function SoldProductRow({
                     </span>
                 )}
             </td>
-            <td className="px-5 py-4 text-right font-bold whitespace-nowrap text-slate-700">
+            <td className="px-2.5 py-4 text-right font-bold whitespace-nowrap text-slate-700">
                 {formatUnits(row.pieces, 'Piece')}
             </td>
-            <td className="px-5 py-4 text-right font-black whitespace-nowrap text-slate-900">
+            <td className="px-2.5 py-4 text-right font-black whitespace-nowrap text-slate-900">
                 {formatPeso(row.price_total_centavos)}
             </td>
-            <td className="px-5 py-4 text-right whitespace-nowrap text-slate-700">
+            <td className="px-2.5 py-4 text-right whitespace-nowrap text-slate-700">
                 {row.cost_total_centavos === null
                     ? '—'
                     : formatPeso(row.cost_total_centavos)}
             </td>
             <td
                 className={cn(
-                    'px-5 py-4 text-right text-base font-black whitespace-nowrap',
+                    'px-2.5 py-4 text-right font-black whitespace-nowrap',
                     row.profit_centavos === null
                         ? 'text-slate-300'
                         : row.profit_centavos < 0
@@ -1396,14 +1399,14 @@ function SoldProductRow({
                     ? '—'
                     : formatPeso(row.profit_centavos)}
             </td>
-            <td className="px-5 py-4 text-right">
+            <td className="px-2.5 py-4 text-right">
                 <button
                     type="button"
                     onClick={(event) => {
                         event.stopPropagation();
                         onView();
                     }}
-                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
                 >
                     <Eye size={15} />
                     View Details

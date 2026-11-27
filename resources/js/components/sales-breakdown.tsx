@@ -76,8 +76,8 @@ export function OptionTable({
                     Nothing was released to buyers in this period.
                 </p>
             ) : (
-                <TableScroll>
-                    <table className="w-full min-w-240">
+                <TableScroll stickyActions className="[&_th]:px-3">
+                    <table className="w-full min-w-180">
                         <thead className="bg-slate-50">
                             <tr>
                                 <TableHeading>{title}</TableHeading>
@@ -107,7 +107,7 @@ export function OptionTable({
                                     onClick={() => view(row.label)}
                                     className="cursor-pointer border-t border-slate-100 text-sm transition hover:bg-slate-50"
                                 >
-                                    <td className="px-5 py-4 font-black whitespace-nowrap text-slate-900">
+                                    <td className="px-3 py-4 font-black whitespace-nowrap text-slate-900">
                                         {row.label}
                                     </td>
                                     <td className="max-w-80 px-5 py-4">
@@ -117,31 +117,31 @@ export function OptionTable({
                                                 ? 'product'
                                                 : 'products'}
                                         </p>
-                                        <p className="mt-0.5 truncate text-xs text-slate-500">
+                                        <p className="mt-0.5 text-xs text-slate-500">
                                             {row.top}
                                         </p>
                                     </td>
-                                    <td className="px-5 py-4 text-right text-base font-black whitespace-nowrap text-slate-900">
+                                    <td className="px-3 py-4 text-right text-base font-black whitespace-nowrap text-slate-900">
                                         {formatUnits(row.pieces, 'Piece')}
                                     </td>
-                                    <td className="px-5 py-4 text-right font-black whitespace-nowrap text-slate-900">
+                                    <td className="px-3 py-4 text-right font-black whitespace-nowrap text-slate-900">
                                         {formatPeso(row.price_total_centavos)}
                                     </td>
-                                    <td className="px-5 py-4 text-right whitespace-nowrap text-slate-700">
+                                    <td className="px-3 py-4 text-right whitespace-nowrap text-slate-700">
                                         {money(row.cost_total_centavos)}
                                     </td>
                                     <Profit value={row.profit_centavos} />
-                                    <td className="px-5 py-4 text-right whitespace-nowrap text-slate-700">
+                                    <td className="px-3 py-4 text-right whitespace-nowrap text-slate-700">
                                         {row.share}%
                                     </td>
-                                    <td className="px-5 py-4 text-right">
+                                    <td className="px-3 py-4 text-right">
                                         <button
                                             type="button"
                                             onClick={(event) => {
                                                 event.stopPropagation();
                                                 view(row.label);
                                             }}
-                                            className="inline-flex h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
+                                            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
                                         >
                                             <Eye size={15} />
                                             View Details
@@ -152,19 +152,19 @@ export function OptionTable({
                         </tbody>
                         <tfoot className="border-t-2 border-slate-200 bg-slate-50 text-sm font-black text-slate-900">
                             <tr>
-                                <td className="px-5 py-4">Total</td>
+                                <td className="px-3 py-4">Total</td>
                                 <td />
-                                <td className="px-5 py-4 text-right whitespace-nowrap">
+                                <td className="px-3 py-4 text-right whitespace-nowrap">
                                     {formatUnits(data.pieces, 'Piece')}
                                 </td>
-                                <td className="px-5 py-4 text-right whitespace-nowrap">
+                                <td className="px-3 py-4 text-right whitespace-nowrap">
                                     {formatPeso(data.price_total_centavos)}
                                 </td>
-                                <td className="px-5 py-4 text-right whitespace-nowrap">
+                                <td className="px-3 py-4 text-right whitespace-nowrap">
                                     {money(data.cost_total_centavos)}
                                 </td>
                                 <Profit value={data.profit_centavos} />
-                                <td className="px-5 py-4 text-right">100%</td>
+                                <td className="px-3 py-4 text-right">100%</td>
                                 <td />
                             </tr>
                         </tfoot>
@@ -331,7 +331,7 @@ function Profit({
     return (
         <td
             className={cn(
-                'px-5 text-right font-black whitespace-nowrap',
+                'px-3 text-right font-black whitespace-nowrap',
                 compact ? 'py-3' : 'py-4',
                 value === null
                     ? 'text-slate-400'
