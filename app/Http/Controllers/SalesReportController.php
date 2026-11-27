@@ -7,12 +7,16 @@ use App\Models\Product;
 use App\Services\FreeUniforms\FreeUniformScreens;
 use App\Services\Reports\SalesBreakdown;
 use App\Services\Reports\SalesReport;
+use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * The Specialist's Sales Reports for a period: what was spent on eStore
+ * The Specialist's Reports for a period, in two pages (27 Nov 2026): the
+ * Sales Report (Sales, Top Sellers, By Size, By Color, By Grade) and the
+ * Inventory Report (eStore Purchases, Stock Movement, Fast & Slow Moving,
+ * Free Uniforms Issued). In full: what was spent on eStore
  * orders, what was sold by product (Cost, Price, Profit, and Head Office's
  * price now; View Details has each size or color, every sale and every
  * eStore order of it), the best sellers, what was sold below cost, what
@@ -22,12 +26,40 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class SalesReportController extends Controller
 {
-    public function index(SalesReportRequest $request): Response
+    /**
+     * The Sales Report: what was sold, the top sellers and sales by size,
+     * color and grade level.
+     */
+    public function index(SalesReportRequest $request): Response|RedirectResponse
     {
+        return $this->report($request, 'sales');
+    }
+
+    /**
+     * The Inventory Report: what was bought from the eStore, how the stock
+     * moved, fast and slow moving products and free uniforms issued.
+     */
+    public function inventory(SalesReportRequest $request): Response|RedirectResponse
+    {
+        return $this->report($request, 'inventory');
+    }
+
+    /**
+     * One of the two reports. A tab of the other one (an old link) opens
+     * there, with the same filters.
+     */
+    private function report(SalesReportRequest $request, string $section): Response|RedirectResponse
+    {
+        $tab = $request->tab($section);
+
+        if (! in_array($tab, SalesReportRequest::SECTIONS[$section], true)) {
+            return to_route($section === 'sales' ? 'sales-reports.inventory' : 'sales-reports.index', $request->query());
+        }
+
         [$from, $to] = $request->range();
-        $tab = $request->tab();
 
         return Inertia::render('sales-reports/index', [
+            'section' => $section,
             'summary' => SalesReport::summary($from, $to),
             'spent' => $tab === 'spent' ? SalesReport::spent($from, $to) : null,
             'sold' => $tab === 'sold' ? SalesReport::soldProducts($from, $to, $request->search(), $request->onlyBelowCost()) : null,

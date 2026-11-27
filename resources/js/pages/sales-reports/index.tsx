@@ -51,17 +51,44 @@ import type {
     SpentRow,
 } from '@/types';
 
-const tabs: { value: SalesTab; label: string }[] = [
-    { value: 'spent', label: 'Purchases' },
-    { value: 'sold', label: 'Sales' },
-    { value: 'best', label: 'Top Sellers' },
-    { value: 'size', label: 'By Size' },
-    { value: 'color', label: 'By Color' },
-    { value: 'grade', label: 'By Grade' },
-    { value: 'movement', label: 'Fast & Slow Moving' },
-    { value: 'trend', label: 'Stock Trend' },
-    { value: 'free', label: 'Free Uniforms' },
-];
+type ReportSection = 'sales' | 'inventory';
+
+/** The two reports under Reports in the sidebar (27 Nov 2026), each with its tabs; the first opens by default. */
+const reports: Record<
+    ReportSection,
+    {
+        title: string;
+        description: string;
+        url: () => string;
+        tabs: { value: SalesTab; label: string }[];
+    }
+> = {
+    sales: {
+        title: 'Sales Report',
+        description:
+            'What was sold, with our prices beside the eStore prices and the profit, the top sellers, sales below cost, and sales by size, color and grade level.',
+        url: () => SalesReportController.index().url,
+        tabs: [
+            { value: 'sold', label: 'Sales' },
+            { value: 'best', label: 'Top Sellers' },
+            { value: 'size', label: 'By Size' },
+            { value: 'color', label: 'By Color' },
+            { value: 'grade', label: 'By Grade' },
+        ],
+    },
+    inventory: {
+        title: 'Inventory Report',
+        description:
+            'What was bought from the eStore, how the stock moved, the fast and slow moving products, and the free uniforms issued.',
+        url: () => SalesReportController.inventory().url,
+        tabs: [
+            { value: 'spent', label: 'eStore Purchases' },
+            { value: 'trend', label: 'Stock Movement' },
+            { value: 'movement', label: 'Fast & Slow Moving' },
+            { value: 'free', label: 'Free Uniforms Issued' },
+        ],
+    },
+};
 
 /**
  * The Specialist's Sales Reports, in plain words. For a period: what was
@@ -72,6 +99,7 @@ const tabs: { value: SalesTab; label: string }[] = [
  * Cost; and what free uniforms (promo) were worth. Four tabs list the details.
  */
 export default function SalesReportsIndex({
+    section,
     summary,
     spent,
     sold,
@@ -86,6 +114,8 @@ export default function SalesReportsIndex({
     sold_details,
     filters,
 }: {
+    /** The Sales Report or the Inventory Report. */
+    section: ReportSection;
     summary: SalesSummary;
     spent: Paginated<SpentRow> | null;
     sold: Paginated<SoldProduct> | null;
@@ -113,12 +143,15 @@ export default function SalesReportsIndex({
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const [search, setSearch] = useState(filters.search ?? '');
     const firstRender = useRef(true);
+    const report = reports[section];
+    const tabs = report.tabs;
 
     const show = (next: Partial<SalesReportFilters>) => {
         const merged = { ...filters, ...next };
         const query: Record<string, string> = {};
 
-        if (merged.tab !== 'sold') {
+        // Each report's first tab stays out of the address.
+        if (merged.tab !== tabs[0].value) {
             query.tab = merged.tab;
         }
 
@@ -148,7 +181,7 @@ export default function SalesReportsIndex({
             query.speed = merged.speed;
         }
 
-        router.get(SalesReportController.index().url, query, {
+        router.get(report.url(), query, {
             preserveState: true,
             preserveScroll: true,
             replace: true,
@@ -188,49 +221,46 @@ export default function SalesReportsIndex({
 
     return (
         <>
-            <Head title="Sales Reports" />
+            <Head title={report.title} />
 
             <div className="space-y-6">
                 <PageHeader
-                    title="Sales Reports"
-                    description="Purchases from the eStore, sales and profit with our prices beside the eStore prices, top sellers, sales below cost, and what free uniforms were worth."
+                    title={report.title}
+                    description={report.description}
                 />
 
-                <section
-                    className={cn(
-                        'grid gap-4 sm:grid-cols-2',
-                        summary.below_cost_lines > 0
-                            ? 'xl:grid-cols-4'
-                            : 'xl:grid-cols-3',
+                <section className="grid gap-4 sm:grid-cols-2">
+                    {section === 'inventory' && (
+                        <Card
+                            icon={ShoppingCart}
+                            tone="blue"
+                            label="Total Purchases"
+                            value={formatPeso(summary.spent_centavos)}
+                            detail={`${summary.purchase_orders} eStore ${summary.purchase_orders === 1 ? 'order' : 'orders'} (by order date)${summary.spent_for_preorders_centavos > 0 ? ` · ${formatPeso(summary.spent_for_preorders_centavos)} for preorders` : ''}`}
+                            note={
+                                summary.not_arrived_centavos > 0
+                                    ? `${formatPeso(summary.not_arrived_centavos)} not received (${summary.short_orders} ${summary.short_orders === 1 ? 'order' : 'orders'} closed short) · not included`
+                                    : undefined
+                            }
+                            onClick={() => show({ tab: 'spent' })}
+                        />
                     )}
-                >
-                    <Card
-                        icon={ShoppingCart}
-                        tone="blue"
-                        label="Total Purchases"
-                        value={formatPeso(summary.spent_centavos)}
-                        detail={`${summary.purchase_orders} eStore ${summary.purchase_orders === 1 ? 'order' : 'orders'} (by order date)${summary.spent_for_preorders_centavos > 0 ? ` · ${formatPeso(summary.spent_for_preorders_centavos)} for preorders` : ''}`}
-                        note={
-                            summary.not_arrived_centavos > 0
-                                ? `${formatPeso(summary.not_arrived_centavos)} not received (${summary.short_orders} ${summary.short_orders === 1 ? 'order' : 'orders'} closed short) · not included`
-                                : undefined
-                        }
-                        onClick={() => show({ tab: 'spent' })}
-                    />
-                    <Card
-                        icon={
-                            summary.profit_centavos < 0
-                                ? TrendingDown
-                                : TrendingUp
-                        }
-                        tone={summary.profit_centavos < 0 ? 'red' : 'green'}
-                        label="Gross Profit"
-                        value={formatPeso(summary.profit_centavos)}
-                        detail={`Sales ${formatPeso(summary.costed_price_centavos)} − Cost ${formatPeso(summary.cost_centavos)}`}
-                        onClick={() => show({ tab: 'sold', only: null })}
-                    />
+                    {section === 'sales' && (
+                        <Card
+                            icon={
+                                summary.profit_centavos < 0
+                                    ? TrendingDown
+                                    : TrendingUp
+                            }
+                            tone={summary.profit_centavos < 0 ? 'red' : 'green'}
+                            label="Gross Profit"
+                            value={formatPeso(summary.profit_centavos)}
+                            detail={`Sales ${formatPeso(summary.costed_price_centavos)} − Cost ${formatPeso(summary.cost_centavos)}`}
+                            onClick={() => show({ tab: 'sold', only: null })}
+                        />
+                    )}
                     {/* A price set before a dearer eStore order arrived can still sell below Cost. */}
-                    {summary.below_cost_lines > 0 && (
+                    {section === 'sales' && summary.below_cost_lines > 0 && (
                         <Card
                             icon={Tag}
                             tone="red"
@@ -242,14 +272,16 @@ export default function SalesReportsIndex({
                             }
                         />
                     )}
-                    <Card
-                        icon={Gift}
-                        tone="amber"
-                        label="Free Uniforms"
-                        value={formatPeso(summary.free_cost_centavos)}
-                        detail={`${formatUnits(summary.free_pieces, 'Piece')} at cost · ${formatPeso(summary.free_price_centavos)} at selling price`}
-                        onClick={() => show({ tab: 'free' })}
-                    />
+                    {section === 'inventory' && (
+                        <Card
+                            icon={Gift}
+                            tone="amber"
+                            label="Free Uniforms"
+                            value={formatPeso(summary.free_cost_centavos)}
+                            detail={`${formatUnits(summary.free_pieces, 'Piece')} at cost · ${formatPeso(summary.free_price_centavos)} at selling price`}
+                            onClick={() => show({ tab: 'free' })}
+                        />
+                    )}
                 </section>
 
                 <Panel>

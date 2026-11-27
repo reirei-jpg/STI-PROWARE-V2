@@ -83,7 +83,7 @@ test('Purchases counts only what arrived on an order closed short, and shows wha
     $dates = ['period' => 'custom', 'date_from' => '2026-11-11', 'date_to' => '2026-11-12'];
 
     $this->actingAs($this->specialist)
-        ->get(route('sales-reports.index', ['tab' => 'spent', ...$dates]))
+        ->get(route('sales-reports.inventory', ['tab' => 'spent', ...$dates]))
         ->assertInertia(fn (Assert $page) => $page
             ->where('summary.spent_centavos', 4000 + 20000)
             ->where('summary.not_arrived_centavos', 11000)
@@ -112,7 +112,7 @@ test('Purchases shows the preorder part of each PO, and older POs as not tracked
     $older = orderWith(['PRCP01-01' => 5], ['date_ordered' => '2026-11-11']);
 
     $this->actingAs($this->specialist)
-        ->get(route('sales-reports.index', ['tab' => 'spent', 'period' => 'custom', 'date_from' => '2026-11-11', 'date_to' => '2026-11-12']))
+        ->get(route('sales-reports.inventory', ['tab' => 'spent', 'period' => 'custom', 'date_from' => '2026-11-11', 'date_to' => '2026-11-12']))
         ->assertInertia(fn (Assert $page) => $page
             ->where('summary.spent_for_preorders_centavos', 450000)
             ->where('spent.data.0.id', $tracked->id)

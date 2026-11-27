@@ -140,6 +140,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('orders/{order}/release', [OrderController::class, 'release'])->name('orders.release');
 
         Route::get('sales-reports', [SalesReportController::class, 'index'])->name('sales-reports.index');
+        Route::get('sales-reports/inventory', [SalesReportController::class, 'inventory'])->name('sales-reports.inventory');
         Route::get('sales-reports/export', [SalesReportController::class, 'export'])->name('sales-reports.export');
         Route::get('sales-reports/by-option/export', [SalesReportController::class, 'exportOptions'])->name('sales-reports.options.export');
         Route::get('sales-reports/fast-and-slow-moving/export', [SalesReportController::class, 'exportMovement'])->name('sales-reports.movement.export');

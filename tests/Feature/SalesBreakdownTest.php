@@ -106,11 +106,11 @@ test('the Sales Reports page has the By Size, By Color, By Grade, Fast & Slow Mo
         $this->get(route('sales-reports.index', ['tab' => $group]))
             ->assertInertia(fn (Assert $page) => $page->where('options.group', $group)->where('movement', null));
     }
-    $this->get(route('sales-reports.index', ['tab' => 'movement']))
+    $this->get(route('sales-reports.inventory', ['tab' => 'movement']))
         ->assertInertia(fn (Assert $page) => $page->has('movement.rows.data')->where('options', null));
-    $this->get(route('sales-reports.index', ['tab' => 'trend']))
+    $this->get(route('sales-reports.inventory', ['tab' => 'trend']))
         ->assertInertia(fn (Assert $page) => $page->has('trend.rows')->has('trend_products'));
-    $this->get(route('sales-reports.index', ['tab' => 'trend', 'product' => 999999]))
+    $this->get(route('sales-reports.inventory', ['tab' => 'trend', 'product' => 999999]))
         ->assertSessionHasErrors(['product' => 'That product was not found. Choose one from the list, or All products.']);
     $this->get(route('sales-reports.index', ['tab' => 'options']))
         ->assertSessionHasErrors(['tab']);
@@ -130,9 +130,9 @@ test('Fast & Slow Moving marks 10 or more pieces sold as Fast, fewer or none as 
         ->and(collect(SalesBreakdown::movement($from, $to, 'fast')['rows']->items())->first())->toMatchArray(['product_name' => 'STI Bucket Hat', 'pieces' => 12, 'price_total_centavos' => 120000, 'profit_centavos' => 48000]);
 
     $this->actingAs($this->specialist)
-        ->get(route('sales-reports.index', ['tab' => 'movement', 'speed' => 'slow']))
+        ->get(route('sales-reports.inventory', ['tab' => 'movement', 'speed' => 'slow']))
         ->assertInertia(fn (Assert $page) => $page->where('filters.speed', 'slow')->has('movement.rows.data', 2));
-    $this->get(route('sales-reports.index', ['tab' => 'movement', 'speed' => 'medium']))
+    $this->get(route('sales-reports.inventory', ['tab' => 'movement', 'speed' => 'medium']))
         ->assertSessionHasErrors(['speed' => 'Choose All products, Fast-moving or Slow-moving.']);
 });
 
@@ -154,4 +154,19 @@ test('By Size, Fast & Slow Moving and Stock Trend download as CSV files for Exce
 
     $this->actingAs(User::factory()->schoolAdmin()->create())
         ->get(route('sales-reports.movement.export'))->assertForbidden();
+});
+
+test('Reports has a Sales Report and an Inventory Report, each opening its first tab, and an old link opens the right one', function () {
+    $this->actingAs($this->specialist);
+
+    $this->get(route('sales-reports.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('section', 'sales')->where('filters.tab', 'sold')->has('sold.data'));
+    $this->get(route('sales-reports.inventory'))
+        ->assertInertia(fn (Assert $page) => $page->where('section', 'inventory')->where('filters.tab', 'spent')->has('spent.data'));
+
+    // A tab of the other report keeps its filters.
+    $this->get(route('sales-reports.index', ['tab' => 'trend', 'period' => 'week']))
+        ->assertRedirect(route('sales-reports.inventory', ['tab' => 'trend', 'period' => 'week']));
+    $this->get(route('sales-reports.inventory', ['tab' => 'best']))
+        ->assertRedirect(route('sales-reports.index', ['tab' => 'best']));
 });

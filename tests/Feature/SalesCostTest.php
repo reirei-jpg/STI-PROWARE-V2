@@ -170,7 +170,7 @@ test('the sales report shows what was spent, sold at Cost and Price, the profit 
             ->where('sold_details.variants.1.profit_centavos', 3 * 15000)
             ->missing('sold_details.sales')));
 
-    $this->get(route('sales-reports.index', ['tab' => 'spent']))->assertInertia(fn (Assert $page) => $page
+    $this->get(route('sales-reports.inventory', ['tab' => 'spent']))->assertInertia(fn (Assert $page) => $page
         ->where('spent.data.0.total_centavos', 200000)
         ->where('spent.data.0.items_count', 1)
         ->where('spent.data.0.items_label', 'STI Jacket')
@@ -433,7 +433,7 @@ test('free uniform sets count in Given free at Cost and at Price, never as a sal
 
     expect($variant->refresh()->stock_on_hand)->toBe(1);
 
-    $this->get(route('sales-reports.index', ['tab' => 'free']))->assertInertia(fn (Assert $page) => $page
+    $this->get(route('sales-reports.inventory', ['tab' => 'free']))->assertInertia(fn (Assert $page) => $page
         ->where('summary.free_pieces', 4)
         ->where('summary.free_cost_centavos', 4 * 20000)
         ->where('summary.free_price_centavos', 4 * 40000)
@@ -450,7 +450,7 @@ test('free uniform sets count in Given free at Cost and at Price, never as a sal
         ->where('free.data.0.items', []));
 
     // View Details shows the group's students and their pieces.
-    $this->get(route('sales-reports.index', ['tab' => 'free', 'free_group' => FreeUniformGroup::sole()->id]))
+    $this->get(route('sales-reports.inventory', ['tab' => 'free', 'free_group' => FreeUniformGroup::sole()->id]))
         ->assertInertia(fn (Assert $page) => $page
             ->missing('free_group')
             ->reloadOnly('free_group', fn (Assert $reload) => $reload
@@ -472,7 +472,7 @@ test('free uniforms are no longer a reason in Correct Stock, but old ones still 
         ->assertSessionHasErrors(['reason' => 'Choose one of the reasons. Free uniforms are recorded on the Free Uniforms page.']);
     $this->get(route('products.stock', $variant->product))
         ->assertInertia(fn (Assert $page) => $page->where('reasons', fn ($reasons) => ! collect($reasons)->contains('value', 'given_free')));
-    $this->get(route('sales-reports.index', ['tab' => 'free']))
+    $this->get(route('sales-reports.inventory', ['tab' => 'free']))
         ->assertInertia(fn (Assert $page) => $page->where('summary.free_pieces', 1)->where('free.data.0.group_id', null)->where('free.data.0.items.0.recipient_name', 'Juan Dela Cruz'));
 });
 
