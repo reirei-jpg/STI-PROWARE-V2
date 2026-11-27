@@ -690,7 +690,7 @@ function StockMovementTable({
                 }
                 onClose={() => setViewingId(null)}
             />
-            <TableScroll stickyActions className="[&_th]:px-2">
+            <TableScroll stickyActions className="max-h-none [&_th]:px-2">
                 <table className="w-full min-w-180">
                     <thead className="bg-slate-50">
                         <tr>
@@ -828,7 +828,7 @@ function StockMovementDialog({
                                 <h3 className={sectionTitle}>
                                     By Size or Color
                                 </h3>
-                                <TableScroll>
+                                <TableScroll className="max-h-none">
                                     <table className="w-full min-w-160 text-sm">
                                         <thead className="bg-slate-50">
                                             <tr>
@@ -901,7 +901,7 @@ function StockMovementDialog({
                                         No stock moved in this period.
                                     </p>
                                 ) : (
-                                    <TableScroll>
+                                    <TableScroll className="max-h-none">
                                         <table className="w-full min-w-160 text-sm">
                                             <thead className="bg-slate-50">
                                                 <tr>
@@ -1083,7 +1083,7 @@ function SpentTable({ rows }: { rows: Paginated<SpentRow> }) {
                 onClose={() => setViewingId(null)}
                 readOnly
             />
-            <TableScroll stickyActions className="[&_th]:px-2">
+            <TableScroll stickyActions className="max-h-none [&_th]:px-2">
                 <table className="w-full min-w-180">
                     <thead className="bg-slate-50">
                         <tr>
@@ -1279,7 +1279,7 @@ function BestSellersTable({
                     same quantity share a rank.
                 </p>
             </div>
-            <TableScroll stickyActions className="[&_th]:px-3">
+            <TableScroll stickyActions className="max-h-none [&_th]:px-3">
                 <table className="w-full min-w-180">
                     <thead className="bg-slate-50">
                         <tr>
@@ -1417,7 +1417,7 @@ function MovementTable({
                     }
                 />
             ) : (
-                <TableScroll stickyActions className="[&_th]:px-3">
+                <TableScroll stickyActions className="max-h-none [&_th]:px-3">
                     <table className="w-full min-w-180">
                         <thead className="bg-slate-50">
                             <tr>
@@ -1576,7 +1576,7 @@ function SoldTable({
                 onClose={() => setViewingId(null)}
             />
             {/* Fits a laptop screen; View Details stays pinned on the right. */}
-            <TableScroll stickyActions className="[&_th]:px-2">
+            <TableScroll stickyActions className="max-h-none [&_th]:px-2">
                 <table className="w-full min-w-180">
                     <thead className="bg-slate-50">
                         <tr>
@@ -1924,7 +1924,7 @@ function FreeTable({
                     selling price.
                 </p>
             </div>
-            <TableScroll stickyActions className="[&_th]:px-2.5">
+            <TableScroll stickyActions className="max-h-none [&_th]:px-2.5">
                 <table className="w-full min-w-180">
                     <thead className="bg-slate-50">
                         <tr>
@@ -2052,7 +2052,7 @@ function FreePiecesDialog({
                     </DialogDescription>
                 </div>
                 <div className="overflow-y-auto px-6 py-4">
-                    <TableScroll>
+                    <TableScroll className="max-h-none">
                         <table className="w-full min-w-180 text-sm">
                             <thead className="bg-slate-50">
                                 <tr>
@@ -2252,7 +2252,7 @@ function SoldDetailsDialog({
                         <div className="space-y-6 overflow-y-auto px-6 py-5">
                             <section className="space-y-2">
                                 <h3 className={sectionTitle}>Variants Sold</h3>
-                                <TableScroll>
+                                <TableScroll className="max-h-none">
                                     <table className="w-full min-w-240">
                                         <thead className="bg-slate-50">
                                             <tr>
@@ -2323,7 +2323,7 @@ function SoldDetailsDialog({
  */
 function EstoreOrders({ history }: { history: PriceHistory }) {
     return (
-        <TableScroll>
+        <TableScroll className="max-h-none">
             <table className="w-full min-w-180 text-sm">
                 <thead className="bg-slate-50">
                     <tr>

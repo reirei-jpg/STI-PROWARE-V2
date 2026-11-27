@@ -77,7 +77,7 @@ export function OptionTable({
                     Nothing was released to buyers in this period.
                 </p>
             ) : (
-                <TableScroll stickyActions className="[&_th]:px-3">
+                <TableScroll stickyActions className="max-h-none [&_th]:px-3">
                     <table className="w-full min-w-180">
                         <thead className="bg-slate-50">
                             <tr>
@@ -225,7 +225,7 @@ function OptionSalesDialog({
                             this period.
                         </p>
                     ) : (
-                        <TableScroll>
+                        <TableScroll className="max-h-none">
                             <table className="w-full min-w-220">
                                 <thead className="bg-slate-50">
                                     <tr>
@@ -596,7 +596,7 @@ export function SalesTrendView({
                 <SalesBars rows={trend.rows} />
             </ChartCard>
 
-            <TableScroll>
+            <TableScroll className="max-h-none">
                 <table className="w-full min-w-160 text-sm">
                     <thead className="bg-slate-50">
                         <tr>
