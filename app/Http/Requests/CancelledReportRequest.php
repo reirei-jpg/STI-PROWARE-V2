@@ -32,7 +32,7 @@ class CancelledReportRequest extends SalesReportRequest
     {
         return [
             ...parent::messages(),
-            'type.in' => 'Choose All, Orders or Preorders.',
+            'type.in' => 'Choose Cancelled Orders or Cancelled Preorders.',
             'search.max' => 'The search may not be longer than 120 characters.',
         ];
     }

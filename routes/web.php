@@ -150,6 +150,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('sales-reports/reorder-products', [ReorderReportController::class, 'index'])->name('sales-reports.reorder');
         Route::get('sales-reports/reorder-products/export', [ReorderReportController::class, 'export'])->name('sales-reports.reorder.export');
         Route::get('sales-reports/cancelled', [CancelledReportController::class, 'index'])->name('sales-reports.cancelled');
+        Route::get('sales-reports/cancelled/export', [CancelledReportController::class, 'export'])->name('sales-reports.cancelled.export');
         Route::get('maintenance', [MaintenanceController::class, 'index'])->name('maintenance.index');
         Route::patch('maintenance/follow-up-days', [MaintenanceController::class, 'updateFollowUpDays'])->name('maintenance.follow-up-days');
         Route::patch('maintenance/promo-group-size', [MaintenanceController::class, 'updatePromoGroupSize'])->name('maintenance.promo-group-size');

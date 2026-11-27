@@ -1,5 +1,5 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Ban, Eye, Search, X } from 'lucide-react';
+import { Ban, Download, Eye, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import CancelledReportController from '@/actions/App/Http/Controllers/CancelledReportController';
@@ -15,7 +15,7 @@ import {
     DialogDescription,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { formatDateTime, formatPeso } from '@/lib/format';
+import { formatDateOrdered, formatDateTime, formatPeso } from '@/lib/format';
 import { formatUnits } from '@/lib/units';
 import { cn, isSameSearch } from '@/lib/utils';
 import type { CancelledRow, Paginated } from '@/types';
@@ -35,12 +35,10 @@ type Filters = ReportPeriod & {
 export default function CancelledReport({
     rows,
     counts,
-    totals,
     filters,
 }: {
     rows: Paginated<CancelledRow>;
     counts: Record<'all' | CancelledType, number>;
-    totals: { order_centavos: number; preorder_centavos: number };
     filters: Filters;
 }) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
@@ -99,10 +97,35 @@ export default function CancelledReport({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search]);
 
-    const choices: { value: CancelledType | null; label: string }[] = [
-        { value: null, label: 'All' },
-        { value: 'order', label: 'Orders' },
-        { value: 'preorder', label: 'Preorders' },
+    const exportUrl = CancelledReportController.export({
+        query: {
+            ...(filters.period !== 'month' ? { period: filters.period } : {}),
+            ...(filters.period === 'custom'
+                ? { date_from: filters.date_from, date_to: filters.date_to }
+                : {}),
+            ...(filters.type ? { type: filters.type } : {}),
+            ...(filters.search ? { search: filters.search } : {}),
+        },
+    }).url;
+
+    const cards: {
+        value: CancelledType | null;
+        label: string;
+        count: number;
+        unit: [string, string];
+    }[] = [
+        {
+            value: 'order',
+            label: 'Cancelled Orders',
+            count: counts.order,
+            unit: ['order', 'orders'],
+        },
+        {
+            value: 'preorder',
+            label: 'Cancelled Preorders',
+            count: counts.preorder,
+            unit: ['preorder', 'preorders'],
+        },
     ];
 
     return (
@@ -112,52 +135,68 @@ export default function CancelledReport({
             <div className="space-y-6">
                 <PageHeader
                     title="Cancelled Orders"
-                    description="Orders and preorders cancelled in the period: who cancelled them and why."
+                    description="Orders and preorders cancelled in the period, with who cancelled them and why."
                 />
 
+                {/* The cards are the filter (27 Nov 2026); clicked again, every cancellation shows. */}
                 <section className="grid gap-4 sm:grid-cols-2">
-                    <SummaryTile
-                        label="Cancelled Orders"
-                        count={counts.order}
-                        amount={totals.order_centavos}
-                        onClick={() => show({ type: 'order' })}
-                    />
-                    <SummaryTile
-                        label="Cancelled Preorders"
-                        count={counts.preorder}
-                        amount={totals.preorder_centavos}
-                        onClick={() => show({ type: 'preorder' })}
-                    />
+                    {cards.map((card) => {
+                        const active = filters.type === card.value;
+
+                        return (
+                            <button
+                                key={card.label}
+                                type="button"
+                                // Clicked again: every cancellation.
+                                onClick={() =>
+                                    show({ type: active ? null : card.value })
+                                }
+                                aria-pressed={active}
+                                className={cn(
+                                    'flex flex-col rounded-2xl border bg-white px-5 py-4 text-left shadow-sm transition hover:bg-slate-50',
+                                    active
+                                        ? 'border-[#0D6EFD] ring-2 ring-blue-100'
+                                        : 'border-slate-200',
+                                )}
+                            >
+                                <span className="text-xs font-black tracking-wide text-slate-500 uppercase">
+                                    {card.label}
+                                </span>
+                                <span className="mt-1 flex items-baseline gap-2">
+                                    <span
+                                        className={cn(
+                                            'text-xl font-black tracking-tight',
+                                            card.count === 0
+                                                ? 'text-slate-400'
+                                                : 'text-red-600',
+                                        )}
+                                    >
+                                        {card.count.toLocaleString('en-PH')}
+                                    </span>
+                                    <span className="text-xs font-bold whitespace-nowrap text-slate-500">
+                                        ·{' '}
+                                        {card.count === 1
+                                            ? card.unit[0]
+                                            : card.unit[1]}
+                                    </span>
+                                </span>
+                            </button>
+                        );
+                    })}
                 </section>
 
+                {/* The period in its own card, as on the other reports. */}
                 <Panel>
                     <ReportPeriodBar
                         filters={filters}
                         error={errors.date_from ?? errors.date_to}
                         onChange={show}
                     />
+                </Panel>
 
-                    <div className="flex flex-col gap-3 border-b border-slate-100 px-6 py-4 lg:flex-row lg:items-center lg:justify-between">
-                        <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-1">
-                            {choices.map((choice) => (
-                                <button
-                                    key={choice.label}
-                                    type="button"
-                                    onClick={() => show({ type: choice.value })}
-                                    aria-pressed={filters.type === choice.value}
-                                    className={cn(
-                                        'rounded-lg px-3.5 py-2 text-sm font-black transition',
-                                        filters.type === choice.value
-                                            ? 'bg-[#0D6EFD] text-white shadow-sm'
-                                            : 'text-slate-600 hover:bg-white',
-                                    )}
-                                >
-                                    {choice.label} (
-                                    {counts[choice.value ?? 'all']})
-                                </button>
-                            ))}
-                        </div>
-                        <label className="flex h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 lg:w-80">
+                <Panel>
+                    <div className="flex flex-col gap-2 border-b border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                        <label className="flex h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 sm:w-72">
                             <Search size={18} className="shrink-0" />
                             <input
                                 type="search"
@@ -166,11 +205,18 @@ export default function CancelledReport({
                                 onChange={(event) =>
                                     setSearch(event.target.value)
                                 }
-                                placeholder="Search number, buyer or item"
+                                placeholder="Search reference, buyer or item"
                                 className="w-full min-w-0 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
-                                aria-label="Search number, buyer or item"
+                                aria-label="Search reference, buyer or item"
                             />
                         </label>
+                        <a
+                            href={exportUrl}
+                            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
+                        >
+                            <Download size={16} />
+                            Export to Excel
+                        </a>
                     </div>
 
                     {rows.data.length === 0 ? (
@@ -187,25 +233,22 @@ export default function CancelledReport({
                             </p>
                         </div>
                     ) : (
-                        <TableScroll stickyActions className="max-h-none">
-                            <table className="w-full min-w-240">
+                        <TableScroll
+                            stickyActions
+                            className="max-h-none [&_th]:px-2.5"
+                        >
+                            <table className="w-full min-w-180">
                                 <thead className="bg-slate-50">
                                     <tr>
                                         <TableHeading>
-                                            Cancelled On
+                                            Date Cancelled
                                         </TableHeading>
-                                        <TableHeading>
-                                            Order / Preorder
-                                        </TableHeading>
+                                        <TableHeading>Reference</TableHeading>
                                         <TableHeading>Buyer</TableHeading>
                                         <TableHeading>Items</TableHeading>
-                                        <TableHeading align="right">
-                                            Amount
-                                        </TableHeading>
                                         <TableHeading>
                                             Cancelled By
                                         </TableHeading>
-                                        <TableHeading>Reason</TableHeading>
                                         <TableHeading align="right">
                                             Actions
                                         </TableHeading>
@@ -216,29 +259,40 @@ export default function CancelledReport({
                                         <tr
                                             key={`${row.kind}-${row.id}`}
                                             onClick={() => setViewing(row)}
-                                            className="cursor-pointer border-t border-slate-100 text-sm transition hover:bg-slate-50"
+                                            className="cursor-pointer border-t border-slate-100 align-top text-sm transition hover:bg-slate-50"
                                         >
-                                            <td className="px-5 py-4 whitespace-nowrap text-slate-700">
-                                                {formatDateTime(
-                                                    row.cancelled_at,
-                                                )}
+                                            <td className="px-2.5 py-4 text-slate-700">
+                                                <p className="whitespace-nowrap">
+                                                    {formatDateOrdered(
+                                                        row.cancelled_at,
+                                                    )}
+                                                </p>
+                                                <p className="text-xs whitespace-nowrap text-slate-500">
+                                                    {formatTime(
+                                                        row.cancelled_at,
+                                                    )}
+                                                </p>
                                             </td>
-                                            <td className="px-5 py-4 whitespace-nowrap">
+                                            <td className="px-2.5 py-4 whitespace-nowrap">
                                                 <p className="font-black text-slate-900">
                                                     {row.number ??
-                                                        row.type_label}
+                                                        typeLabel(
+                                                            row.type_label,
+                                                        )}
                                                 </p>
-                                                {row.number && (
-                                                    <p className="text-xs text-slate-500">
-                                                        {row.type_label}
-                                                        {row.was_paid
-                                                            ? ' · was paid'
-                                                            : ''}
-                                                    </p>
-                                                )}
+                                                <p className="text-xs text-slate-500">
+                                                    {row.number
+                                                        ? typeLabel(
+                                                              row.type_label,
+                                                          )
+                                                        : 'No reference'}
+                                                    {row.was_paid
+                                                        ? ' · paid'
+                                                        : ''}
+                                                </p>
                                             </td>
-                                            <td className="px-5 py-4">
-                                                <p className="min-w-32 font-bold text-slate-900">
+                                            <td className="px-2.5 py-4">
+                                                <p className="font-bold text-slate-900">
                                                     {row.buyer_name}
                                                 </p>
                                                 {row.buyer_id && (
@@ -247,8 +301,8 @@ export default function CancelledReport({
                                                     </p>
                                                 )}
                                             </td>
-                                            <td className="px-5 py-4 text-slate-700">
-                                                <p className="line-clamp-2 min-w-40">
+                                            <td className="px-2.5 py-4 text-slate-700">
+                                                <p className="line-clamp-2 min-w-36">
                                                     {row.items_text}
                                                 </p>
                                                 <p className="text-xs text-slate-500">
@@ -258,27 +312,23 @@ export default function CancelledReport({
                                                     )}
                                                 </p>
                                             </td>
-                                            <td className="px-5 py-4 text-right font-black whitespace-nowrap text-slate-900">
-                                                {formatPeso(
-                                                    row.amount_centavos,
-                                                )}
-                                            </td>
-                                            <td className="px-5 py-4 text-slate-700">
-                                                {row.cancelled_by}
-                                            </td>
-                                            <td className="px-5 py-4 text-slate-600">
-                                                <p className="line-clamp-2 min-w-40">
-                                                    {row.reason ?? '—'}
+                                            <td className="px-2.5 py-4">
+                                                <p className="font-bold text-slate-900">
+                                                    {row.cancelled_by}
+                                                </p>
+                                                <p className="line-clamp-2 min-w-32 text-xs text-slate-500">
+                                                    {row.reason ??
+                                                        'No reason given'}
                                                 </p>
                                             </td>
-                                            <td className="px-5 py-4 text-right">
+                                            <td className="px-2.5 py-4 text-right">
                                                 <button
                                                     type="button"
                                                     onClick={(event) => {
                                                         event.stopPropagation();
                                                         setViewing(row);
                                                     }}
-                                                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
+                                                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
                                                 >
                                                     <Eye size={15} />
                                                     View Details
@@ -302,41 +352,20 @@ export default function CancelledReport({
     );
 }
 
-function SummaryTile({
-    label,
-    count,
-    amount,
-    onClick,
-}: {
-    label: string;
-    count: number;
-    amount: number;
-    onClick: () => void;
-}) {
-    return (
-        <button
-            type="button"
-            onClick={onClick}
-            className="flex items-center gap-4 rounded-3xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-red-200 hover:bg-red-50/40"
-        >
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-600">
-                <Ban size={22} />
-            </span>
-            <span>
-                <span className="block text-sm font-bold text-slate-500">
-                    {label}
-                </span>
-                <span className="block text-2xl font-black text-slate-900">
-                    {count}
-                </span>
-                <span className="block text-sm text-slate-500">
-                    {formatPeso(amount)} in this period
-                </span>
-            </span>
-        </button>
-    );
+/** "Back order" from the preorder's kind, in title case on this report: "Back Order". */
+function typeLabel(label: string): string {
+    return label.replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+/** "8:31 PM" */
+function formatTime(value: string | null): string {
+    return value === null
+        ? ''
+        : new Intl.DateTimeFormat('en-PH', {
+              hour: 'numeric',
+              minute: '2-digit',
+          }).format(new Date(value));
+}
 /** One cancelled order or preorder in full, with its items. */
 function CancelledDetailsDialog({
     row,
@@ -354,8 +383,8 @@ function CancelledDetailsDialog({
                             <div>
                                 <DialogTitle className="text-lg font-black text-slate-900">
                                     {row.number
-                                        ? `${row.type_label} ${row.number}`
-                                        : `${row.type_label} of ${row.items_text}`}
+                                        ? `${typeLabel(row.type_label)} ${row.number}`
+                                        : `${typeLabel(row.type_label)} of ${row.items_text}`}
                                 </DialogTitle>
                                 <DialogDescription className="mt-1 text-sm text-slate-500">
                                     <span className="mr-2 inline-flex rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-black text-red-700">
@@ -373,20 +402,22 @@ function CancelledDetailsDialog({
 
                         <div className="overflow-y-auto">
                             <dl className="divide-y divide-slate-100 px-6 py-2 text-sm">
-                                <Fact label="Placed">
+                                <Fact label="Date Placed">
                                     {formatDateTime(row.placed_at)}
                                 </Fact>
-                                <Fact label="Cancelled">
+                                <Fact label="Date Cancelled">
                                     {formatDateTime(row.cancelled_at)}
                                 </Fact>
-                                <Fact label="Cancelled by">
+                                <Fact label="Cancelled By">
                                     {row.cancelled_by}
                                 </Fact>
-                                <Fact label="Reason">{row.reason ?? '—'}</Fact>
+                                <Fact label="Reason">
+                                    {row.reason ?? 'No reason given'}
+                                </Fact>
                                 {row.kind === 'order' && (
                                     <Fact label="Payment">
                                         {row.was_paid
-                                            ? 'It had been paid at the cashier'
+                                            ? 'Paid at the cashier'
                                             : 'Not paid'}
                                     </Fact>
                                 )}

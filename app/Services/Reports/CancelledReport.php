@@ -30,7 +30,7 @@ final class CancelledReport
     /**
      * @return array{rows: LengthAwarePaginator<int, CancelledRow>, counts: array{all: int, order: int, preorder: int}, totals: array{order_centavos: int, preorder_centavos: int}}
      */
-    public static function page(CarbonImmutable $from, CarbonImmutable $to, ?string $type, ?string $search): array
+    public static function page(CarbonImmutable $from, CarbonImmutable $to, ?string $type, ?string $search, ?int $perPage = null): array
     {
         $orders = self::orders($from, $to, $search);
         $preorders = self::preorders($from, $to, $search);
@@ -54,7 +54,7 @@ final class CancelledReport
         $page = DB::query()->fromSub($both, 'cancelled')
             ->orderByDesc('cancelled_at')
             ->orderByDesc('id')
-            ->paginate(self::PER_PAGE)
+            ->paginate($perPage ?? self::PER_PAGE)
             ->withQueryString();
 
         $keys = collect($page->items());
@@ -136,7 +136,7 @@ final class CancelledReport
             'cancelled_by' => match (true) {
                 $order->expired_at !== null => 'Expired (not released in time)',
                 $order->handler !== null => $order->handler->name,
-                default => 'The buyer',
+                default => 'Buyer',
             },
             'reason' => $order->cancel_reason,
             'items' => $order->items->map(fn (OrderItem $item): array => [
@@ -171,7 +171,7 @@ final class CancelledReport
             'placed_at' => $preorder->created_at?->toIso8601String(),
             'cancelled_at' => $preorder->cancelled_at?->toIso8601String(),
             // Only the buyer cancels a preorder.
-            'cancelled_by' => 'The buyer',
+            'cancelled_by' => 'Buyer',
             'reason' => null,
             'items' => [[
                 'name' => $preorder->product->name,
