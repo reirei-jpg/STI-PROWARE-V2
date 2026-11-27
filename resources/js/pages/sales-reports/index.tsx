@@ -7,7 +7,6 @@ import {
     LoaderCircle,
     Search,
     ShoppingCart,
-    Tag,
     TrendingDown,
     TrendingUp,
     Trophy,
@@ -19,6 +18,7 @@ import FreeUniformGroupDialog from '@/components/free-uniform-group-dialog';
 import PageHeader from '@/components/page-header';
 import PurchaseOrderDetailsDialog from '@/components/purchase-order-details-dialog';
 import ReportPeriodBar from '@/components/report-period-bar';
+import ReportPeriodSelect from '@/components/report-period-select';
 import Pagination from '@/components/pagination';
 import Panel, { TableHeading, TableScroll } from '@/components/panel';
 import { OptionTable, StockTrendTable } from '@/components/sales-breakdown';
@@ -65,8 +65,7 @@ const reports: Record<
 > = {
     sales: {
         title: 'Sales Report',
-        description:
-            'What was sold, with our prices beside the eStore prices and the profit, the top sellers, sales below cost, and sales by size, color and grade level.',
+        description: 'What was sold, our prices and the profit.',
         url: () => SalesReportController.index().url,
         tabs: [
             { value: 'sold', label: 'Sales' },
@@ -227,96 +226,103 @@ export default function SalesReportsIndex({
                 <PageHeader
                     title={report.title}
                     description={report.description}
+                    actions={
+                        // The Sales Report's period sits by its title (27 Nov 2026).
+                        section === 'sales' ? (
+                            <ReportPeriodSelect
+                                filters={filters}
+                                error={errors.date_from ?? errors.date_to}
+                                onChange={show}
+                            />
+                        ) : undefined
+                    }
                 />
 
-                <section className="grid gap-4 sm:grid-cols-2">
-                    {section === 'inventory' && (
-                        <Card
-                            icon={ShoppingCart}
-                            tone="blue"
-                            label="Total Purchases"
-                            value={formatPeso(summary.spent_centavos)}
-                            detail={`${summary.purchase_orders} eStore ${summary.purchase_orders === 1 ? 'order' : 'orders'} (by order date)${summary.spent_for_preorders_centavos > 0 ? ` · ${formatPeso(summary.spent_for_preorders_centavos)} for preorders` : ''}`}
-                            note={
-                                summary.not_arrived_centavos > 0
-                                    ? `${formatPeso(summary.not_arrived_centavos)} not received (${summary.short_orders} ${summary.short_orders === 1 ? 'order' : 'orders'} closed short) · not included`
-                                    : undefined
-                            }
-                            onClick={() => show({ tab: 'spent' })}
-                        />
-                    )}
-                    {section === 'sales' && (
-                        <Card
-                            icon={
-                                summary.profit_centavos < 0
-                                    ? TrendingDown
-                                    : TrendingUp
-                            }
-                            tone={summary.profit_centavos < 0 ? 'red' : 'green'}
-                            label="Gross Profit"
-                            value={formatPeso(summary.profit_centavos)}
-                            detail={`Sales ${formatPeso(summary.costed_price_centavos)} − Cost ${formatPeso(summary.cost_centavos)}`}
-                            onClick={() => show({ tab: 'sold', only: null })}
-                        />
-                    )}
-                    {/* A price set before a dearer eStore order arrived can still sell below Cost. */}
-                    {section === 'sales' && summary.below_cost_lines > 0 && (
-                        <Card
-                            icon={Tag}
-                            tone="red"
-                            label="Loss on Below-Cost Sales"
-                            value={formatPeso(summary.below_cost_loss_centavos)}
-                            detail={`${summary.below_cost_lines} ${summary.below_cost_lines === 1 ? 'sale' : 'sales'} sold below cost`}
-                            onClick={() =>
-                                show({ tab: 'sold', only: 'below_cost' })
-                            }
-                        />
-                    )}
-                    {section === 'inventory' && (
-                        <Card
-                            icon={Gift}
-                            tone="amber"
-                            label="Free Uniforms"
-                            value={formatPeso(summary.free_cost_centavos)}
-                            detail={`${formatUnits(summary.free_pieces, 'Piece')} at cost · ${formatPeso(summary.free_price_centavos)} at selling price`}
-                            onClick={() => show({ tab: 'free' })}
-                        />
-                    )}
-                </section>
+                {section === 'sales' && (
+                    <SalesNumbers
+                        summary={summary}
+                        showingBelowCost={filters.only === 'below_cost'}
+                        onBelowCost={() =>
+                            show({ tab: 'sold', only: 'below_cost' })
+                        }
+                    />
+                )}
+
+                {section === 'inventory' && (
+                    <section className="grid gap-4 sm:grid-cols-2">
+                        {section === 'inventory' && (
+                            <Card
+                                icon={ShoppingCart}
+                                tone="blue"
+                                label="Total Purchases"
+                                value={formatPeso(summary.spent_centavos)}
+                                detail={`${summary.purchase_orders} eStore ${summary.purchase_orders === 1 ? 'order' : 'orders'} (by order date)${summary.spent_for_preorders_centavos > 0 ? ` · ${formatPeso(summary.spent_for_preorders_centavos)} for preorders` : ''}`}
+                                note={
+                                    summary.not_arrived_centavos > 0
+                                        ? `${formatPeso(summary.not_arrived_centavos)} not received (${summary.short_orders} ${summary.short_orders === 1 ? 'order' : 'orders'} closed short) · not included`
+                                        : undefined
+                                }
+                                onClick={() => show({ tab: 'spent' })}
+                            />
+                        )}
+                        {section === 'inventory' && (
+                            <Card
+                                icon={Gift}
+                                tone="amber"
+                                label="Free Uniforms"
+                                value={formatPeso(summary.free_cost_centavos)}
+                                detail={`${formatUnits(summary.free_pieces, 'Piece')} at cost · ${formatPeso(summary.free_price_centavos)} at selling price`}
+                                onClick={() => show({ tab: 'free' })}
+                            />
+                        )}
+                    </section>
+                )}
 
                 <Panel>
-                    {/* The period first, between the cards and the tabs. */}
-                    <ReportPeriodBar
-                        filters={filters}
-                        error={errors.date_from ?? errors.date_to}
-                        onChange={show}
-                    />
+                    {section === 'sales' ? (
+                        <SalesTabs
+                            tabs={tabs}
+                            active={filters.tab}
+                            onChange={(tab) =>
+                                show({ tab, only: null, speed: 'all' })
+                            }
+                        />
+                    ) : (
+                        <>
+                            {/* The period first, between the cards and the tabs. */}
+                            <ReportPeriodBar
+                                filters={filters}
+                                error={errors.date_from ?? errors.date_to}
+                                onChange={show}
+                            />
 
-                    <div className="flex justify-center border-b border-slate-100 px-6 py-5">
-                        <div className="inline-flex flex-wrap justify-center rounded-2xl border border-slate-200 bg-slate-50 p-1">
-                            {tabs.map((tab) => (
-                                <button
-                                    key={tab.value}
-                                    type="button"
-                                    onClick={() =>
-                                        show({
-                                            tab: tab.value,
-                                            only: null,
-                                            speed: 'all',
-                                        })
-                                    }
-                                    className={cn(
-                                        'rounded-xl px-3 py-2 text-sm font-black transition',
-                                        filters.tab === tab.value
-                                            ? 'bg-[#0D6EFD] text-white shadow-sm'
-                                            : 'text-slate-600 hover:bg-white',
-                                    )}
-                                >
-                                    {tab.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
+                            <div className="flex justify-center border-b border-slate-100 px-6 py-5">
+                                <div className="inline-flex flex-wrap justify-center rounded-2xl border border-slate-200 bg-slate-50 p-1">
+                                    {tabs.map((tab) => (
+                                        <button
+                                            key={tab.value}
+                                            type="button"
+                                            onClick={() =>
+                                                show({
+                                                    tab: tab.value,
+                                                    only: null,
+                                                    speed: 'all',
+                                                })
+                                            }
+                                            className={cn(
+                                                'rounded-xl px-3 py-2 text-sm font-black transition',
+                                                filters.tab === tab.value
+                                                    ? 'bg-[#0D6EFD] text-white shadow-sm'
+                                                    : 'text-slate-600 hover:bg-white',
+                                            )}
+                                        >
+                                            {tab.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        </>
+                    )}
 
                     {filters.tab === 'sold' && (
                         <div className="border-b border-slate-100 px-6 py-4">
@@ -455,6 +461,142 @@ const toneClasses = {
     red: 'bg-red-50 text-red-600',
     amber: 'bg-amber-50 text-amber-600',
 } as const;
+
+/**
+ * The Sales Report's numbers in one slim row (27 Nov 2026): Total Sales,
+ * Total Cost, Gross Profit and the loss on sales below cost (which shows
+ * only those products when clicked).
+ */
+function SalesNumbers({
+    summary,
+    showingBelowCost,
+    onBelowCost,
+}: {
+    summary: SalesSummary;
+    showingBelowCost: boolean;
+    onBelowCost: () => void;
+}) {
+    const lossLines = summary.below_cost_lines;
+    const numbers: {
+        label: string;
+        value: string;
+        tone: string;
+        note?: string;
+        onClick?: () => void;
+    }[] = [
+        {
+            label: 'Total Sales',
+            value: formatPeso(summary.price_centavos),
+            tone: 'text-slate-900',
+        },
+        {
+            label: 'Total Cost',
+            value: formatPeso(summary.cost_centavos),
+            tone: 'text-slate-900',
+        },
+        {
+            label: 'Gross Profit',
+            value: formatPeso(summary.profit_centavos),
+            tone:
+                summary.profit_centavos < 0
+                    ? 'text-red-600'
+                    : 'text-emerald-700',
+        },
+        {
+            label: 'Below-Cost Loss',
+            value: formatPeso(summary.below_cost_loss_centavos),
+            tone: lossLines > 0 ? 'text-red-600' : 'text-slate-400',
+            note:
+                lossLines > 0
+                    ? `${lossLines} ${lossLines === 1 ? 'sale' : 'sales'}`
+                    : undefined,
+            onClick: lossLines > 0 ? onBelowCost : undefined,
+        },
+    ];
+
+    return (
+        <section className="grid divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4 xl:divide-x">
+            {numbers.map((number) => {
+                const body = (
+                    <>
+                        <span className="text-xs font-black tracking-wide text-slate-500 uppercase">
+                            {number.label}
+                        </span>
+                        <span className="mt-1 flex items-baseline gap-2">
+                            <span
+                                className={cn(
+                                    'text-xl font-black tracking-tight',
+                                    number.tone,
+                                )}
+                            >
+                                {number.value}
+                            </span>
+                            {number.note && (
+                                <span className="text-xs font-bold text-slate-500">
+                                    · {number.note}
+                                </span>
+                            )}
+                        </span>
+                    </>
+                );
+
+                return number.onClick ? (
+                    <button
+                        key={number.label}
+                        type="button"
+                        onClick={number.onClick}
+                        title="Show only the products sold below cost"
+                        className={cn(
+                            'flex flex-col px-5 py-4 text-left transition hover:bg-red-50/60',
+                            showingBelowCost && 'bg-red-50/60',
+                        )}
+                    >
+                        {body}
+                    </button>
+                ) : (
+                    <div key={number.label} className="flex flex-col px-5 py-4">
+                        {body}
+                    </div>
+                );
+            })}
+        </section>
+    );
+}
+
+/** The Sales Report's tabs as plain underlined tabs, on the left above the table. */
+function SalesTabs({
+    tabs,
+    active,
+    onChange,
+}: {
+    tabs: { value: SalesTab; label: string }[];
+    active: SalesTab;
+    onChange: (tab: SalesTab) => void;
+}) {
+    return (
+        <nav
+            aria-label="Sales Report"
+            className="flex gap-1 overflow-x-auto border-b border-slate-200 px-4"
+        >
+            {tabs.map((tab) => (
+                <button
+                    key={tab.value}
+                    type="button"
+                    onClick={() => onChange(tab.value)}
+                    aria-current={active === tab.value ? 'page' : undefined}
+                    className={cn(
+                        '-mb-px border-b-2 px-3 py-3.5 text-sm font-black whitespace-nowrap transition',
+                        active === tab.value
+                            ? 'border-[#0D6EFD] text-[#0D6EFD]'
+                            : 'border-transparent text-slate-500 hover:text-slate-800',
+                    )}
+                >
+                    {tab.label}
+                </button>
+            ))}
+        </nav>
+    );
+}
 
 function Card({
     icon: Icon,
