@@ -1304,9 +1304,11 @@ function SoldProductRow({
             <td className="min-w-36 px-2.5 py-4">
                 <p className="font-black text-slate-900">{row.product_name}</p>
                 <p className="text-xs text-slate-500">
-                    {row.variants_count === 1
-                        ? '1 variant'
-                        : `${row.variants_count} variants`}
+                    <span className="whitespace-nowrap">
+                        {row.variants_count === 1
+                            ? '1 variant'
+                            : `${row.variants_count} variants`}
+                    </span>
                     {row.item_code && (
                         <span className="font-mono font-black whitespace-nowrap text-blue-700">
                             {' '}
