@@ -31,7 +31,7 @@ final class ReorderList
      *
      * @return array{rows: LengthAwarePaginator<int, ReorderRow>, counts: array{all: int, out_of_stock: int, reorder: int, on_order: int}}
      */
-    public static function page(?string $status, ?string $search, int $page = 1): array
+    public static function page(?string $status, ?string $search, int $page = 1, ?int $perPage = null): array
     {
         $variants = ProductVariant::query()
             ->atReorderPoint()
@@ -63,12 +63,14 @@ final class ReorderList
         }
 
         $shown = $status === null ? $rows : $rows->where('reorder.status', $status)->values();
+        // Every row on one page for the CSV.
+        $perPage ??= self::PER_PAGE;
 
         return [
             'rows' => new LengthAwarePaginator(
-                $shown->forPage($page, self::PER_PAGE)->values(),
+                $shown->forPage($page, $perPage)->values(),
                 $shown->count(),
-                self::PER_PAGE,
+                max(1, $perPage),
                 $page,
                 ['path' => LengthAwarePaginator::resolveCurrentPath(), 'query' => request()->query()],
             ),
