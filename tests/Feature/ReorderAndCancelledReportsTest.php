@@ -61,11 +61,11 @@ test('Reorder Products lists the sizes at or below their Reorder Point, Out of s
         ->where('rows.data.0.product_name', 'STI Polo')
         ->where('counts.all', 3));
     $this->get(route('sales-reports.reorder', ['search' => 'stipolo-m']))->assertInertia(fn (Assert $page) => $page->where('rows.total', 1));
-    $this->get(route('sales-reports.reorder', ['status' => 'ok']))->assertSessionHasErrors(['status' => 'Choose Items to Reorder, Out of Stock, Below Reorder Point or On Order.']);
+    $this->get(route('sales-reports.reorder', ['status' => 'ok']))->assertSessionHasErrors(['status' => 'Choose Items to Reorder, Out of Stock, Below Reorder Point or Awaiting Delivery.']);
 
     // Export to Excel: the list as shown (here, only the items below their reorder point).
     $csv = $this->get(route('sales-reports.reorder.export', ['status' => 'reorder']))->assertOk()->streamedContent();
-    expect($csv)->toContain('Product,"Size / Color","Item Code",Status,"Available Stock (pcs)","Reorder Point (pcs)","On Order (pcs)","Suggested Qty (pcs)","Order By"')
+    expect($csv)->toContain('Product,"Size / Color","Item Code",Status,"Available Stock (pcs)","Reorder Point (pcs)","Awaiting Delivery (pcs)","Suggested Qty (pcs)","Order By"')
         ->toContain('Below Reorder Point')
         ->not->toContain('Out of Stock,');
 });

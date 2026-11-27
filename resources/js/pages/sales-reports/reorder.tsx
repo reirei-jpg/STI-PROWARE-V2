@@ -42,7 +42,7 @@ const statusClasses: Record<string, string> = {
 const statusLabels: Record<string, string> = {
     out_of_stock: 'Out of Stock',
     reorder: 'Below Reorder Point',
-    on_order: 'On Order',
+    on_order: 'Awaiting Delivery',
 };
 
 /**
@@ -122,7 +122,11 @@ export default function ReorderProducts({
             label: 'Below Reorder Point',
             tone: 'text-amber-700',
         },
-        { value: 'on_order', label: 'On Order', tone: 'text-blue-700' },
+        {
+            value: 'on_order',
+            label: 'Awaiting Delivery',
+            tone: 'text-blue-700',
+        },
     ];
 
     return (
@@ -242,7 +246,7 @@ export default function ReorderProducts({
                                             Reorder Point
                                         </TableHeading>
                                         <TableHeading align="right">
-                                            On Order
+                                            Awaiting Delivery
                                         </TableHeading>
                                         <TableHeading align="right">
                                             Suggested Qty
@@ -440,7 +444,7 @@ function ReorderDetailsDialog({
                                 {row.reorder.lead_days}{' '}
                                 {row.reorder.lead_days === 1 ? 'day' : 'days'}
                             </Fact>
-                            <Fact label="On Order (eStore)">
+                            <Fact label="Awaiting Delivery (eStore)">
                                 {formatUnits(row.reorder.on_order, 'Piece')}
                             </Fact>
                             <Fact label="Back Orders">
@@ -449,7 +453,7 @@ function ReorderDetailsDialog({
                             <Fact label="Suggested Qty" strong>
                                 {row.reorder.suggested > 0
                                     ? `${formatUnits(row.reorder.suggested, 'Piece')}${row.sent_by ? ` (by ${row.sent_by})` : ''}`
-                                    : 'None: enough is already on order from the eStore'}
+                                    : 'None: enough is already awaiting delivery from the eStore'}
                             </Fact>
                         </dl>
 

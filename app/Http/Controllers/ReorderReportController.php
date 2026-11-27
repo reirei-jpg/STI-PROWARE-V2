@@ -33,7 +33,7 @@ class ReorderReportController extends Controller
     public function export(ReorderReportRequest $request): StreamedResponse
     {
         $rows = ReorderList::page($request->status(), $request->search(), 1, PHP_INT_MAX)['rows'];
-        $labels = ['out_of_stock' => 'Out of Stock', 'reorder' => 'Below Reorder Point', 'on_order' => 'On Order'];
+        $labels = ['out_of_stock' => 'Out of Stock', 'reorder' => 'Below Reorder Point', 'on_order' => 'Awaiting Delivery'];
 
         return response()->streamDownload(function () use ($rows, $labels): void {
             $file = fopen('php://output', 'w');
@@ -47,7 +47,7 @@ class ReorderReportController extends Controller
             fputcsv($file, ['STI PROWARE Reorder Report'], escape: '');
             fputcsv($file, ['As of', now()->format('M j, Y g:i A')], escape: '');
             fputcsv($file, [], escape: '');
-            fputcsv($file, ['Product', 'Size / Color', 'Item Code', 'Status', 'Available Stock (pcs)', 'Reorder Point (pcs)', 'On Order (pcs)', 'Suggested Qty (pcs)', 'Order By'], escape: '');
+            fputcsv($file, ['Product', 'Size / Color', 'Item Code', 'Status', 'Available Stock (pcs)', 'Reorder Point (pcs)', 'Awaiting Delivery (pcs)', 'Suggested Qty (pcs)', 'Order By'], escape: '');
 
             foreach ($rows as $row) {
                 fputcsv($file, [$row['product_name'], $row['variant_label'] ?? '', $row['item_code'] ?? '', $labels[$row['reorder']['status']] ?? $row['reorder']['status_label'], $row['free_to_sell'], $row['reorder']['reorder_point'], $row['reorder']['on_order'], $row['reorder']['suggested'], $row['sent_by'] ?? ''], escape: '');
