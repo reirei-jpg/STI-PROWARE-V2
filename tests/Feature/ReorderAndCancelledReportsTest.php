@@ -97,12 +97,12 @@ test('Cancelled lists the orders and preorders cancelled in the period, who canc
         ->where('totals.preorder_centavos', 130000)
         ->where('rows.data.0.kind', 'preorder')
         ->where('rows.data.0.items_text', 'STI Varsity Jacket (L)')
-        ->where('rows.data.0.cancelled_by', 'The buyer')
+        ->where('rows.data.0.cancelled_by', 'Buyer')
         ->where('rows.data.1.cancelled_by', 'Expired (not released in time)')
         ->where('rows.data.2.number', $byStaff->number)
         ->where('rows.data.2.cancelled_by', 'Carlo Mendoza')
         ->where('rows.data.2.was_paid', true)
-        ->where('rows.data.3.cancelled_by', 'The buyer')
+        ->where('rows.data.3.cancelled_by', 'Buyer')
         ->where('rows.data.3.reason', 'Ordered by mistake.')
         ->where('rows.data.3.items.0.name', 'STI Lanyard')
         ->where('rows.data.3.items.0.quantity', 2));
@@ -112,7 +112,14 @@ test('Cancelled lists the orders and preorders cancelled in the period, who canc
         ->where('rows.total', 1)
         ->where('rows.data.0.id', $byStaff->id));
     $this->get(route('sales-reports.cancelled', ['period' => 'all']))->assertInertia(fn (Assert $page) => $page->where('counts.order', 4));
-    $this->get(route('sales-reports.cancelled', ['type' => 'refund']))->assertSessionHasErrors(['type' => 'Choose All, Orders or Preorders.']);
+    $this->get(route('sales-reports.cancelled', ['type' => 'refund']))->assertSessionHasErrors(['type' => 'Choose Cancelled Orders or Cancelled Preorders.']);
+
+    // Export to Excel: the cancellations as filtered on the screen.
+    $csv = $this->get(route('sales-reports.cancelled.export', ['period' => 'all', 'type' => 'order']))->assertOk()->streamedContent();
+    expect($csv)->toContain('"Date Cancelled",Reference,Type,Buyer,ID,Items,Pieces,"Cancelled By",Reason')
+        ->not->toContain('Amount')
+        ->toContain(',Order,')
+        ->not->toContain('Back Order');
 });
 
 test('Reorder Products and Cancelled are the Specialist\'s, like the Sales Reports', function () {
