@@ -204,5 +204,7 @@ test('Sales Trend shows each day, week or month with its sales, cost and profit,
     $csv = $this->get(route('sales-reports.sales-trend.export', ['period' => 'custom', 'date_from' => '2026-11-01', 'date_to' => '2026-11-24']))->assertOk()->streamedContent();
     expect($csv)->toContain('Day,Orders,"Pieces Sold","Total Sales (PHP)","Total Cost (PHP)","Gross Profit (PHP)"')
         ->toContain('"Nov 2",2,5,500.00,300.00,200.00')
-        ->toContain('TOTAL,3,10,1000.00,600.00,400.00');
+        ->toContain('TOTAL,3,10,1000.00,600.00,400.00')
+        // Days with no sales are left out, as on the screen.
+        ->not->toContain('"Nov 3"');
 });

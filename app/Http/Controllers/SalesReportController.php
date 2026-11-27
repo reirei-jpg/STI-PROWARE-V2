@@ -249,7 +249,8 @@ class SalesReportController extends Controller
             $row([]);
             $row([['day' => 'Day', 'week' => 'Week', 'month' => 'Month'][$trend['by']], 'Orders', 'Pieces Sold', 'Total Sales (PHP)', 'Total Cost (PHP)', 'Gross Profit (PHP)']);
 
-            foreach ($trend['rows'] as $line) {
+            // As on the screen: only the days (weeks, months) with sales.
+            foreach (array_filter($trend['rows'], fn (array $line): bool => $line['orders'] > 0) as $line) {
                 $row([$line['label'], $line['orders'], $line['pieces'], $money($line['price_total_centavos']), $money($line['cost_total_centavos']), $money($line['profit_centavos'])]);
             }
 

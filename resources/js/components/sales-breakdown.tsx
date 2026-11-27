@@ -740,6 +740,9 @@ export function SalesTrendView({
     exportUrl: string;
 }) {
     const unit = { day: 'Day', week: 'Week', month: 'Month' }[trend.by];
+    // The table lists only the days (weeks, months) with sales; the graph shows them all.
+    const soldRows = trend.rows.filter((row) => row.orders > 0);
+    const unitWords = { day: 'days', week: 'weeks', month: 'months' }[trend.by];
 
     return (
         <div className="space-y-5 p-6">
@@ -822,7 +825,18 @@ export function SalesTrendView({
                         </tr>
                     </thead>
                     <tbody>
-                        {trend.rows.map((row) => (
+                        {soldRows.length === 0 && (
+                            <tr>
+                                <td
+                                    colSpan={6}
+                                    className="px-5 py-10 text-center text-sm text-slate-500"
+                                >
+                                    Nothing was released to buyers in this
+                                    period.
+                                </td>
+                            </tr>
+                        )}
+                        {soldRows.map((row) => (
                             <tr
                                 key={row.from}
                                 className="border-t border-slate-100"
@@ -883,6 +897,17 @@ export function SalesTrendView({
                     </tfoot>
                 </table>
             </TableScroll>
+            {soldRows.length > 0 && soldRows.length < trend.rows.length && (
+                <p className="text-xs text-slate-500">
+                    {unit === 'Day'
+                        ? 'Days'
+                        : unit === 'Week'
+                          ? 'Weeks'
+                          : 'Months'}{' '}
+                    with no sales are not listed; the graph shows all{' '}
+                    {unitWords}.
+                </p>
+            )}
         </div>
     );
 }
