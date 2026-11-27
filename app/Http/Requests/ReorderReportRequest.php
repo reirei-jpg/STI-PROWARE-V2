@@ -32,7 +32,7 @@ class ReorderReportRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'status.in' => 'Choose All, Out of stock, Reorder now or On order.',
+            'status.in' => 'Choose Items to Reorder, Out of Stock, Below Reorder Point or On Order.',
             'search.max' => 'The search may not be longer than 120 characters.',
         ];
     }

@@ -148,6 +148,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('sales-reports/stock-trend/export', [SalesReportController::class, 'exportTrend'])->name('sales-reports.trend.export');
         // Sales Reports' sub-menu (25 Nov 2026).
         Route::get('sales-reports/reorder-products', [ReorderReportController::class, 'index'])->name('sales-reports.reorder');
+        Route::get('sales-reports/reorder-products/export', [ReorderReportController::class, 'export'])->name('sales-reports.reorder.export');
         Route::get('sales-reports/cancelled', [CancelledReportController::class, 'index'])->name('sales-reports.cancelled');
         Route::get('maintenance', [MaintenanceController::class, 'index'])->name('maintenance.index');
         Route::patch('maintenance/follow-up-days', [MaintenanceController::class, 'updateFollowUpDays'])->name('maintenance.follow-up-days');
