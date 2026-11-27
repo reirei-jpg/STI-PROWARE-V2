@@ -40,7 +40,7 @@ class SalesReportRequest extends FormRequest
             'search' => ['nullable', 'string', 'max:120'],
             'tab' => ['nullable', Rule::in(self::TABS)],
             'details' => ['nullable', 'integer'],
-            'only' => ['nullable', Rule::in(['below_cost'])],
+            'only' => ['nullable', Rule::in(['below_cost', 'short'])],
             // Stock Trend of one product; every product when empty.
             'product' => ['nullable', 'integer', Rule::exists('products', 'id')],
             // Fast & Slow Moving: every product, the Fast-moving or the Slow-moving ones.

@@ -49,7 +49,7 @@ final class SalesReport
     /**
      * The numbers at the top.
      *
-     * @return array{spent_centavos: int, not_arrived_centavos: int, short_orders: int, purchase_orders: int, spent_for_preorders_centavos: int, price_centavos: int, cost_centavos: int, costed_price_centavos: int, profit_centavos: int, orders: int, pieces: int, missing_cost_lines: int, below_cost_lines: int, below_cost_loss_centavos: int, free_pieces: int, free_cost_centavos: int, free_price_centavos: int}
+     * @return array{spent_centavos: int, not_arrived_centavos: int, short_orders: int, purchase_orders: int, spent_for_preorders_centavos: int, price_centavos: int, cost_centavos: int, costed_price_centavos: int, profit_centavos: int, orders: int, pieces: int, missing_cost_lines: int, below_cost_lines: int, below_cost_loss_centavos: int, free_pieces: int, free_cost_centavos: int, free_price_centavos: int, received_pieces: int}
      */
     public static function summary(CarbonImmutable $from, CarbonImmutable $to): array
     {
@@ -90,19 +90,23 @@ final class SalesReport
             'free_pieces' => (int) $free->sum(fn (StockMovement $movement): int => -$movement->quantity),
             'free_cost_centavos' => (int) $free->sum('cost_centavos'),
             'free_price_centavos' => (int) $free->sum(fn (StockMovement $movement): int => self::freePriceValue($movement)),
+            // Pieces that arrived from Head Office (Stock In) in the period.
+            'received_pieces' => (int) StockMovement::query()->where('type', StockMovementType::Delivery)->whereBetween('created_at', [$from, $to])->sum('quantity'),
         ];
     }
 
     /**
      * 1. Purchases: the eStore purchase orders ordered in the period, newest
      * first: what was bought (by name), what it cost, and whether it arrived.
-     * An order closed short counts only what arrived.
+     * An order closed short counts only what arrived. $onlyShort keeps only
+     * those (the Not Received card).
      *
      * @return LengthAwarePaginator<int, array{id: int, order_number: string|null, date_ordered: string, items_count: int, items_label: string, total_centavos: int, ordered_centavos: int, not_arrived_centavos: int, uploaded_by: string, delivery_status: string, delivery_status_label: string, quantity_ordered: int, quantity_received: int, preorder_quantity: int|null}>
      */
-    public static function spent(CarbonImmutable $from, CarbonImmutable $to): LengthAwarePaginator
+    public static function spent(CarbonImmutable $from, CarbonImmutable $to, bool $onlyShort = false): LengthAwarePaginator
     {
         return self::purchaseOrders($from, $to)
+            ->when($onlyShort, fn (Builder $orders) => $orders->where('delivery_status', DeliveryStatus::CompletedShort))
             ->with(['uploader', 'items' => fn ($items) => $items->orderBy('row_number')])
             ->withCount('items')
             ->withSum('items', 'amount_centavos')

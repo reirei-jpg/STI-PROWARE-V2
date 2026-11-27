@@ -177,7 +177,7 @@ export default function SalesReportsIndex({
             query.search = merged.search;
         }
 
-        if (merged.tab === 'sold' && merged.only) {
+        if ((merged.tab === 'sold' || merged.tab === 'spent') && merged.only) {
             query.only = merged.only;
         }
 
@@ -251,8 +251,11 @@ export default function SalesReportsIndex({
                 ) : (
                     <InventoryNumbers
                         summary={summary}
-                        onPurchases={() => show({ tab: 'spent' })}
-                        onFree={() => show({ tab: 'free' })}
+                        showingShort={filters.only === 'short'}
+                        onPurchases={() => show({ tab: 'spent', only: null })}
+                        onShort={() => show({ tab: 'spent', only: 'short' })}
+                        onReceived={() => show({ tab: 'trend', only: null })}
+                        onFree={() => show({ tab: 'free', only: null })}
                     />
                 )}
 
@@ -344,6 +347,21 @@ export default function SalesReportsIndex({
                         </div>
                     )}
 
+                    {spent && filters.only === 'short' && (
+                        <div className="flex flex-col gap-2 border-b border-amber-100 bg-amber-50/70 px-6 py-3 sm:flex-row sm:items-center sm:justify-between">
+                            <p className="text-sm font-black text-amber-800">
+                                Showing only the orders not fully received
+                                (closed with items missing)
+                            </p>
+                            <button
+                                type="button"
+                                onClick={() => show({ only: null })}
+                                className="inline-flex h-9 items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
+                            >
+                                Show all orders
+                            </button>
+                        </div>
+                    )}
                     {spent && <SpentTable rows={spent} />}
                     {sold && (
                         <>
@@ -549,15 +567,22 @@ function SalesNumbers({
 /**
  * The Inventory Report's numbers as four small cards, like the Sales
  * Report's (27 Nov 2026): what the eStore orders cost, what was not
- * received, and the free uniforms issued at cost and at selling price.
+ * received (a click shows only those orders), the pieces that arrived from
+ * Head Office, and the free uniforms given (what they cost PROWARE).
  */
 function InventoryNumbers({
     summary,
+    showingShort,
     onPurchases,
+    onShort,
+    onReceived,
     onFree,
 }: {
     summary: SalesSummary;
+    showingShort: boolean;
     onPurchases: () => void;
+    onShort: () => void;
+    onReceived: () => void;
     onFree: () => void;
 }) {
     const numbers: {
@@ -565,7 +590,9 @@ function InventoryNumbers({
         value: string;
         tone: string;
         note: string;
-        onClick?: () => void;
+        hint?: string;
+        active?: boolean;
+        onClick: () => void;
     }[] = [
         {
             label: 'Total Purchases',
@@ -582,20 +609,22 @@ function InventoryNumbers({
                     ? 'text-amber-700'
                     : 'text-slate-400',
             note: `${summary.short_orders} ${summary.short_orders === 1 ? 'order' : 'orders'}`,
-            onClick: onPurchases,
+            active: showingShort,
+            onClick: onShort,
         },
         {
-            label: 'Free Uniforms (at Cost)',
+            label: 'Pieces Received',
+            value: formatUnits(summary.received_pieces, 'Piece'),
+            tone: 'text-slate-900',
+            note: 'from Head Office',
+            onClick: onReceived,
+        },
+        {
+            label: 'Free Uniforms Given',
             value: formatPeso(summary.free_cost_centavos),
             tone: 'text-slate-900',
             note: formatUnits(summary.free_pieces, 'Piece'),
-            onClick: onFree,
-        },
-        {
-            label: 'Free Uniforms (at Price)',
-            value: formatPeso(summary.free_price_centavos),
-            tone: 'text-slate-900',
-            note: formatUnits(summary.free_pieces, 'Piece'),
+            hint: `Cost to PROWARE. Worth ${formatPeso(summary.free_price_centavos)} at selling price.`,
             onClick: onFree,
         },
     ];
@@ -607,7 +636,10 @@ function InventoryNumbers({
                     key={number.label}
                     type="button"
                     onClick={number.onClick}
-                    className="flex flex-col rounded-2xl border border-slate-200 bg-white px-5 py-4 text-left shadow-sm transition hover:bg-slate-50"
+                    className={cn(
+                        'flex flex-col rounded-2xl border border-slate-200 bg-white px-5 py-4 text-left shadow-sm transition hover:bg-slate-50',
+                        number.active && 'border-amber-300 bg-amber-50/60',
+                    )}
                 >
                     <span className="text-xs font-black tracking-wide text-slate-500 uppercase">
                         {number.label}
@@ -615,22 +647,26 @@ function InventoryNumbers({
                     <span className="mt-1 flex items-baseline gap-2">
                         <span
                             className={cn(
-                                'text-xl font-black tracking-tight',
+                                'text-xl font-black tracking-tight whitespace-nowrap',
                                 number.tone,
                             )}
                         >
                             {number.value}
                         </span>
-                        <span className="text-xs font-bold text-slate-500">
+                        <span className="text-xs font-bold whitespace-nowrap text-slate-500">
                             · {number.note}
                         </span>
                     </span>
+                    {number.hint && (
+                        <span className="mt-1 text-xs text-slate-500">
+                            {number.hint}
+                        </span>
+                    )}
                 </button>
             ))}
         </section>
     );
 }
-
 /**
  * Stock Movement (Inventory Report, 27 Nov 2026): one row per product, like
  * the Sales table: the stock at the start of the period, what came in, was

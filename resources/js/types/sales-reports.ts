@@ -179,6 +179,8 @@ export type SalesSummary = {
     free_cost_centavos: number;
     /** Free uniforms at their normal Price. */
     free_price_centavos: number;
+    /** Pieces that arrived from Head Office (Stock In) in the period. */
+    received_pieces: number;
 };
 
 /** One uploaded eStore order. */
@@ -296,7 +298,7 @@ export type SalesReportFilters = {
     date_to: string;
     search: string | null;
     /** Sales showing only the products sold below cost. */
-    only: 'below_cost' | null;
+    only: 'below_cost' | 'short' | null;
     /** Stock Trend of one product; null for every product. */
     product: number | null;
     /** Fast & Slow Moving: every product, only the Fast-moving or only the Slow-moving. */

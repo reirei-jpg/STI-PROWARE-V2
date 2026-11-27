@@ -98,6 +98,13 @@ test('Purchases counts only what arrived on an order closed short, and shows wha
             ->where('spent.data.1.total_centavos', 20000)
             ->where('spent.data.1.not_arrived_centavos', 0));
 
+    // The Not Received card: only the orders closed short.
+    $this->get(route('sales-reports.inventory', ['tab' => 'spent', 'only' => 'short', ...$dates]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('filters.only', 'short')
+            ->has('spent.data', 1)
+            ->where('spent.data.0.id', $short->id));
+
     expect($this->get(route('sales-reports.export', $dates))->streamedContent())
         ->toContain("Purchases\n\"Total purchases\",₱240.00\n\"Not received (not included)\",₱110.00\n");
 });

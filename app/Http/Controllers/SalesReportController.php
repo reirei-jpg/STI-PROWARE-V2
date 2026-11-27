@@ -66,7 +66,8 @@ class SalesReportController extends Controller
         return Inertia::render('sales-reports/index', [
             'section' => $section,
             'summary' => SalesReport::summary($from, $to),
-            'spent' => $tab === 'spent' ? SalesReport::spent($from, $to) : null,
+            // Not Received: only the orders closed short.
+            'spent' => $tab === 'spent' ? SalesReport::spent($from, $to, $request->input('only') === 'short') : null,
             'sold' => $tab === 'sold' ? SalesReport::soldProducts($from, $to, $request->search(), $request->onlyBelowCost()) : null,
             'best' => $tab === 'best' ? SalesReport::bestSellers($from, $to) : null,
             'free' => $tab === 'free' ? SalesReport::free($from, $to) : null,
@@ -92,7 +93,7 @@ class SalesReportController extends Controller
                 'date_from' => $from->toDateString(),
                 'date_to' => $to->toDateString(),
                 'search' => $request->search(),
-                'only' => $request->onlyBelowCost() ? 'below_cost' : null,
+                'only' => in_array($request->input('only'), ['below_cost', 'short'], true) ? $request->input('only') : null,
                 'product' => $request->integer('product') ?: null,
                 'speed' => $request->speed(),
                 'by' => $request->trendBy(),
