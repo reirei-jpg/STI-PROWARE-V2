@@ -280,6 +280,24 @@ export default function SalesReportsIndex({
                                 search: null,
                             })
                         }
+                        actions={
+                            filters.tab === 'fast' || filters.tab === 'slow' ? (
+                                <a
+                                    href={
+                                        SalesReportController.exportMovement({
+                                            query: {
+                                                ...exportQuery,
+                                                tab: filters.tab,
+                                            },
+                                        }).url
+                                    }
+                                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-sm font-black whitespace-nowrap text-slate-700 shadow-sm transition hover:bg-slate-50"
+                                >
+                                    <Download size={15} />
+                                    Export to Excel
+                                </a>
+                            ) : undefined
+                        }
                     />
                     {(filters.tab === 'sold' || filters.tab === 'trend') && (
                         <div className="border-b border-slate-100 px-6 py-4">
@@ -382,14 +400,6 @@ export default function SalesReportsIndex({
                                 movement={movement}
                                 speed={filters.tab}
                                 details={sold_details}
-                                exportUrl={
-                                    SalesReportController.exportMovement({
-                                        query: {
-                                            ...exportQuery,
-                                            tab: filters.tab,
-                                        },
-                                    }).url
-                                }
                             />
                         )}
                     {sales_trend && (
@@ -996,34 +1006,40 @@ function ReportTabs({
     tabs,
     active,
     onChange,
+    actions,
 }: {
     label: string;
     tabs: { value: SalesTab; label: string }[];
     active: SalesTab;
     onChange: (tab: SalesTab) => void;
+    /** A tab's own button (e.g. Export to Excel), on the right of the tabs. */
+    actions?: ReactNode;
 }) {
     return (
-        <nav
-            aria-label={label}
-            className="flex gap-1 overflow-x-auto border-b border-slate-200 px-4"
-        >
-            {tabs.map((tab) => (
-                <button
-                    key={tab.value}
-                    type="button"
-                    onClick={() => onChange(tab.value)}
-                    aria-current={active === tab.value ? 'page' : undefined}
-                    className={cn(
-                        '-mb-px border-b-2 px-3 py-3.5 text-sm font-black whitespace-nowrap transition',
-                        active === tab.value
-                            ? 'border-[#0D6EFD] text-[#0D6EFD]'
-                            : 'border-transparent text-slate-500 hover:text-slate-800',
-                    )}
-                >
-                    {tab.label}
-                </button>
-            ))}
-        </nav>
+        <div className="flex items-center gap-3 border-b border-slate-200 pr-4">
+            <nav
+                aria-label={label}
+                className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto px-3"
+            >
+                {tabs.map((tab) => (
+                    <button
+                        key={tab.value}
+                        type="button"
+                        onClick={() => onChange(tab.value)}
+                        aria-current={active === tab.value ? 'page' : undefined}
+                        className={cn(
+                            '-mb-px border-b-2 px-2.5 py-3.5 text-sm font-black whitespace-nowrap transition',
+                            active === tab.value
+                                ? 'border-[#0D6EFD] text-[#0D6EFD]'
+                                : 'border-transparent text-slate-500 hover:text-slate-800',
+                        )}
+                    >
+                        {tab.label}
+                    </button>
+                ))}
+            </nav>
+            {actions}
+        </div>
     );
 }
 
@@ -1363,7 +1379,6 @@ function MovementTable({
     movement,
     speed,
     details,
-    exportUrl,
 }: {
     movement: {
         rows: Paginated<MovementRow>;
@@ -1372,11 +1387,9 @@ function MovementTable({
     };
     speed: 'fast' | 'slow';
     details: SoldDetails | null | undefined;
-    exportUrl: string;
 }) {
     const [viewingId, setViewingId] = useState<number | null>(null);
     const { rows } = movement;
-    const count = speed === 'fast' ? movement.fast : movement.slow;
 
     const view = (productId: number) => {
         setViewingId(productId);
@@ -1394,19 +1407,6 @@ function MovementTable({
                 }
                 onClose={() => setViewingId(null)}
             />
-            <div className="flex flex-col gap-2 border-b border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-sm font-bold text-slate-600">
-                    {count} {count === 1 ? 'item' : 'items'}
-                    {speed === 'slow' && ' · the slowest first'}
-                </p>
-                <a
-                    href={exportUrl}
-                    className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
-                >
-                    <Download size={16} />
-                    Export to Excel
-                </a>
-            </div>{' '}
             {rows.data.length === 0 ? (
                 <Empty
                     icon={TrendingUp}
