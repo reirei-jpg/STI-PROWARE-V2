@@ -17,7 +17,8 @@ export type SalesTab =
     | 'size'
     | 'color'
     | 'grade'
-    | 'movement'
+    | 'fast'
+    | 'slow'
     | 'trend'
     | 'free';
 
@@ -82,6 +83,40 @@ export type MovementRow = {
     profit_centavos: number | null;
     speed: 'fast' | 'slow';
 };
+/** One product on Stock Movement (Inventory Report): pieces in the period. */
+export type StockMovementProduct = {
+    product_id: number;
+    product_name: string;
+    item_code: string | null;
+    variants_count: number;
+    opening: number;
+    received: number;
+    sold: number;
+    free: number;
+    adjustments: number;
+    closing: number;
+};
+
+/** A product's View Details on Stock Movement. */
+export type StockMovementProductDetails = {
+    product_id: number;
+    product_name: string;
+    item_code: string | null;
+    variants: (Omit<
+        StockMovementProduct,
+        'product_id' | 'product_name' | 'item_code' | 'variants_count'
+    > & { variant_id: number; label: string })[];
+    entries: {
+        at: string;
+        variant: string;
+        type: string;
+        pieces: number;
+        balance_after: number;
+        by: string | null;
+        note: string | null;
+    }[];
+};
+
 /** One day or week on Stock Trend. */
 export type TrendRow = {
     label: string;

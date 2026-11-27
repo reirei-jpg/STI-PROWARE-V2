@@ -52,6 +52,11 @@ class SalesReportController extends Controller
     {
         $tab = $request->tab($section);
 
+        // Fast & Slow Moving was one tab with a filter until 27 Nov 2026.
+        if ($tab === 'movement') {
+            return to_route('sales-reports.inventory', [...$request->except(['tab', 'speed']), 'tab' => $request->speed() === 'slow' ? 'slow' : 'fast']);
+        }
+
         if (! in_array($tab, SalesReportRequest::SECTIONS[$section], true)) {
             return to_route($section === 'sales' ? 'sales-reports.inventory' : 'sales-reports.index', $request->query());
         }
@@ -69,11 +74,14 @@ class SalesReportController extends Controller
             'options' => array_key_exists($tab, SalesBreakdown::GROUPS) ? SalesBreakdown::byOption($from, $to, $tab) : null,
             // Every sale in one size, color or grade level, for its View Details pop-up.
             'option_details' => Inertia::optional(fn (): ?array => $request->filled('option') && array_key_exists($tab, SalesBreakdown::GROUPS) ? SalesBreakdown::optionSales($from, $to, $tab, $request->string('option')->toString()) : null),
-            'movement' => $tab === 'movement' ? SalesBreakdown::movement($from, $to, $request->speed()) : null,
-            'trend' => $tab === 'trend' ? SalesBreakdown::stockTrend($from, $to, $request->integer('product') ?: null) : null,
+            // Fast-Moving Items and Slow-Moving Items, each its own tab (27 Nov 2026).
+            'movement' => in_array($tab, ['fast', 'slow'], true) ? SalesBreakdown::movement($from, $to, $tab) : null,
+            // Stock Movement per product (27 Nov 2026); View Details has each size or color and every entry.
+            'stock_movement' => $tab === 'trend' ? SalesBreakdown::stockMovement($from, $to, $request->search()) : null,
+            'stock_details' => Inertia::optional(fn (): ?array => $request->filled('stock') ? SalesBreakdown::stockMovementDetails($request->integer('stock'), $from, $to) : null),
             // Sales Trend (27 Nov 2026): sales per day, week or month, one product or all.
             'sales_trend' => $tab === 'sales_trend' ? SalesBreakdown::salesTrend($from, $to, $request->integer('product') ?: null, $request->trendBy()) : null,
-            'trend_products' => in_array($tab, ['trend', 'sales_trend'], true) ? Product::query()->orderBy('name')->get(['id', 'name'])->map(fn (Product $product): array => ['id' => $product->id, 'name' => $product->name])->all() : null,
+            'trend_products' => $tab === 'sales_trend' ? Product::query()->orderBy('name')->get(['id', 'name'])->map(fn (Product $product): array => ['id' => $product->id, 'name' => $product->name])->all() : null,
             // A product's sizes and colors and its eStore orders, for its View Details pop-up.
             'sold_details' => Inertia::optional(fn (): ?array => $request->filled('details') ? SalesReport::soldDetails($request->integer('details'), $from, $to) : null),
             // A group's students and pieces, for its View Details pop-up.
@@ -206,26 +214,26 @@ class SalesReportController extends Controller
     }
 
     /**
-     * Fast & Slow Moving as a CSV file for Excel: every product shown (all
-     * pages), Fast or Slow.
+     * Fast-Moving Items or Slow-Moving Items as a CSV file for Excel: every
+     * product of that tab (all pages).
      */
     public function exportMovement(SalesReportRequest $request): StreamedResponse
     {
         [$from, $to] = $request->range();
-        $speed = $request->speed();
+        // Fast-Moving Items or Slow-Moving Items (?tab=), as on the screen.
+        $speed = $request->input('tab') === 'slow' ? 'slow' : 'fast';
         $rows = SalesBreakdown::movement($from, $to, $speed, perPage: null)['rows'];
-        $shown = ['all' => 'All products', 'fast' => 'Fast-moving', 'slow' => 'Slow-moving'][$speed];
+        $title = $speed === 'fast' ? 'Fast-Moving Items' : 'Slow-Moving Items';
 
-        return $this->csv("fast-and-slow-moving-{$from->toDateString()}-to-{$to->toDateString()}.csv", function (\Closure $row) use ($rows, $from, $to, $shown): void {
-            $row(['STI PROWARE Fast and Slow Moving Products']);
+        return $this->csv(strtolower(str_replace(' ', '-', $title))."-{$from->toDateString()}-to-{$to->toDateString()}.csv", function (\Closure $row) use ($rows, $from, $to, $title): void {
+            $row(["STI PROWARE {$title}"]);
             $row(['Period', $from->format('M j, Y').' to '.$to->format('M j, Y')]);
-            $row(['Showing', $shown]);
             $row([]);
-            $row(['Product', 'Item Code', 'Selling Price (PHP)', 'Qty Sold (pcs)', 'Stock Left (pcs)', 'Total Sales (PHP)', 'Gross Profit (PHP)', 'Moving']);
+            $row(['Product', 'Item Code', 'Selling Price (PHP)', 'Qty Sold (pcs)', 'Stock on Hand (pcs)', 'Total Sales (PHP)', 'Gross Profit (PHP)']);
 
             foreach ($rows as $line) {
                 $price = $line['price_from_centavos'] === $line['price_to_centavos'] ? self::peso($line['price_from_centavos']) : self::peso($line['price_from_centavos']).' - '.self::peso($line['price_to_centavos']);
-                $row([$line['product_name'], $line['item_code'] ?? '', $price, $line['pieces'], $line['stock'], self::peso($line['price_total_centavos']), $line['profit_centavos'] === null ? '' : self::peso($line['profit_centavos']), $line['speed'] === 'fast' ? 'Fast' : 'Slow']);
+                $row([$line['product_name'], $line['item_code'] ?? '', $price, $line['pieces'], $line['stock'], self::peso($line['price_total_centavos']), $line['profit_centavos'] === null ? '' : self::peso($line['profit_centavos'])]);
             }
         });
     }
@@ -260,25 +268,22 @@ class SalesReportController extends Controller
     }
 
     /**
-     * Stock Trend as a CSV file for Excel: one row per day or week, for the
-     * product shown or every product.
+     * Stock Movement as a CSV file for Excel: one row per product (all
+     * pages), as on the screen.
      */
     public function exportTrend(SalesReportRequest $request): StreamedResponse
     {
         [$from, $to] = $request->range();
-        $productId = $request->integer('product') ?: null;
-        $trend = SalesBreakdown::stockTrend($from, $to, $productId);
-        $product = $productId === null ? 'All products' : (string) Product::query()->whereKey($productId)->value('name');
+        $rows = SalesBreakdown::stockMovement($from, $to, $request->search(), perPage: null);
 
-        return $this->csv("stock-trend-{$from->toDateString()}-to-{$to->toDateString()}.csv", function (\Closure $row) use ($trend, $from, $to, $product): void {
-            $row(['STI PROWARE Stock Trend']);
+        return $this->csv("stock-movement-{$from->toDateString()}-to-{$to->toDateString()}.csv", function (\Closure $row) use ($rows, $from, $to): void {
+            $row(['STI PROWARE Stock Movement']);
             $row(['Period', $from->format('M j, Y').' to '.$to->format('M j, Y')]);
-            $row(['Product', $product]);
             $row([]);
-            $row([$trend['by'] === 'day' ? 'Day' : 'Week', 'Received', 'Sold', 'Given Free', 'Corrections', 'Stock at the End']);
+            $row(['Product', 'Item Code', 'Opening Stock', 'Received', 'Sold', 'Issued Free', 'Adjustments', 'Closing Stock']);
 
-            foreach ($trend['rows'] as $line) {
-                $row([$line['label'], $line['received'], $line['sold'], $line['free'], $line['corrections'], $line['stock_at_end']]);
+            foreach ($rows as $line) {
+                $row([$line['product_name'], $line['item_code'] ?? '', $line['opening'], $line['received'], $line['sold'], $line['free'], $line['adjustments'], $line['closing']]);
             }
         });
     }
