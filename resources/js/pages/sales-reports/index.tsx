@@ -18,7 +18,6 @@ import FreeUniformGroupDialog from '@/components/free-uniform-group-dialog';
 import PageHeader from '@/components/page-header';
 import PurchaseOrderDetailsDialog from '@/components/purchase-order-details-dialog';
 import ReportPeriodBar from '@/components/report-period-bar';
-import ReportPeriodSelect from '@/components/report-period-select';
 import Pagination from '@/components/pagination';
 import Panel, { TableHeading, TableScroll } from '@/components/panel';
 import { OptionTable, StockTrendTable } from '@/components/sales-breakdown';
@@ -226,16 +225,6 @@ export default function SalesReportsIndex({
                 <PageHeader
                     title={report.title}
                     description={report.description}
-                    actions={
-                        // The Sales Report's period sits by its title (27 Nov 2026).
-                        section === 'sales' ? (
-                            <ReportPeriodSelect
-                                filters={filters}
-                                error={errors.date_from ?? errors.date_to}
-                                onChange={show}
-                            />
-                        ) : undefined
-                    }
                 />
 
                 {section === 'sales' && (
@@ -280,13 +269,21 @@ export default function SalesReportsIndex({
 
                 <Panel>
                     {section === 'sales' ? (
-                        <SalesTabs
-                            tabs={tabs}
-                            active={filters.tab}
-                            onChange={(tab) =>
-                                show({ tab, only: null, speed: 'all' })
-                            }
-                        />
+                        <>
+                            {/* The period between the cards and the tabs (27 Nov 2026). */}
+                            <ReportPeriodBar
+                                filters={filters}
+                                error={errors.date_from ?? errors.date_to}
+                                onChange={show}
+                            />
+                            <SalesTabs
+                                tabs={tabs}
+                                active={filters.tab}
+                                onChange={(tab) =>
+                                    show({ tab, only: null, speed: 'all' })
+                                }
+                            />
+                        </>
                     ) : (
                         <>
                             {/* The period first, between the cards and the tabs. */}
@@ -515,7 +512,7 @@ function SalesNumbers({
     ];
 
     return (
-        <section className="grid divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4 xl:divide-x">
+        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {numbers.map((number) => {
                 const body = (
                     <>
@@ -547,14 +544,17 @@ function SalesNumbers({
                         onClick={number.onClick}
                         title="Show only the products sold below cost"
                         className={cn(
-                            'flex flex-col px-5 py-4 text-left transition hover:bg-red-50/60',
+                            'flex flex-col rounded-2xl border border-slate-200 bg-white px-5 py-4 text-left shadow-sm transition hover:bg-red-50/60',
                             showingBelowCost && 'bg-red-50/60',
                         )}
                     >
                         {body}
                     </button>
                 ) : (
-                    <div key={number.label} className="flex flex-col px-5 py-4">
+                    <div
+                        key={number.label}
+                        className="flex flex-col rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm"
+                    >
                         {body}
                     </div>
                 );
