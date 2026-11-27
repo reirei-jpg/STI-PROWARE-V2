@@ -12,6 +12,7 @@ export type SalesPeriod =
 export type SalesTab =
     | 'spent'
     | 'sold'
+    | 'sales_trend'
     | 'best'
     | 'size'
     | 'color'
@@ -93,6 +94,26 @@ export type TrendRow = {
 };
 
 export type StockTrend = { by: 'day' | 'week'; rows: TrendRow[] };
+
+/** One day, week or month on Sales Trend. */
+export type SalesTrendRow = {
+    label: string;
+    from: string;
+    orders: number;
+    pieces: number;
+    price_total_centavos: number;
+    /** Null while none of its sales has a Cost. */
+    cost_total_centavos: number | null;
+    profit_centavos: number | null;
+};
+
+export type SalesTrendBy = 'day' | 'week' | 'month';
+
+export type SalesTrend = {
+    by: SalesTrendBy;
+    rows: SalesTrendRow[];
+    totals: Omit<SalesTrendRow, 'label' | 'from'>;
+};
 
 /** The numbers at the top for the period. */
 export type SalesSummary = {
@@ -245,6 +266,8 @@ export type SalesReportFilters = {
     product: number | null;
     /** Fast & Slow Moving: every product, only the Fast-moving or only the Slow-moving. */
     speed: 'all' | 'fast' | 'slow';
+    /** Sales Trend per day, week or month; null when the period decides. */
+    by: SalesTrendBy | null;
 };
 
 /** Sales: one product, all its sizes, colors and prices together. */

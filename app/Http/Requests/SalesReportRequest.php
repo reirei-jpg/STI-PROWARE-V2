@@ -20,11 +20,11 @@ class SalesReportRequest extends FormRequest
 {
     public const PERIODS = [...SchoolCalendar::PERIODS, 'custom'];
 
-    public const TABS = ['spent', 'sold', 'best', 'size', 'color', 'grade', 'movement', 'trend', 'free'];
+    public const TABS = ['spent', 'sold', 'sales_trend', 'best', 'size', 'color', 'grade', 'movement', 'trend', 'free'];
 
     /** The tabs of the Sales Report and of the Inventory Report, the first one opening by default. */
     public const SECTIONS = [
-        'sales' => ['sold', 'best', 'size', 'color', 'grade'],
+        'sales' => ['sold', 'sales_trend', 'best', 'size', 'color', 'grade'],
         'inventory' => ['spent', 'trend', 'movement', 'free'],
     ];
 
@@ -45,6 +45,8 @@ class SalesReportRequest extends FormRequest
             'product' => ['nullable', 'integer', Rule::exists('products', 'id')],
             // Fast & Slow Moving: every product, the Fast-moving or the Slow-moving ones.
             'speed' => ['nullable', Rule::in(SalesBreakdown::SPEEDS)],
+            // Sales Trend per day, week or month; chosen from the period when empty.
+            'by' => ['nullable', Rule::in(SalesBreakdown::TREND_BY)],
             // By Size / Color / Grade: the row whose sales View Details lists, e.g. "M".
             'option' => ['nullable', 'string', 'max:120'],
         ];
@@ -82,10 +84,11 @@ class SalesReportRequest extends FormRequest
             'date_from.before_or_equal' => 'The "From" date cannot be after today.',
             'date_to.before_or_equal' => 'The "To" date cannot be after today.',
             // e.g. an old link to the Prices tab, now part of Sales.
-            'tab.in' => 'Choose Sales, Top Sellers, By Size, By Color or By Grade on the Sales Report, or eStore Purchases, Stock Movement, Fast & Slow Moving or Free Uniforms Issued on the Inventory Report. Prices are on Sales.',
+            'tab.in' => 'Choose Sales, Sales Trend, Top Sellers, By Size, By Color or By Grade on the Sales Report, or eStore Purchases, Stock Movement, Fast & Slow Moving or Free Uniforms Issued on the Inventory Report. Prices are on Sales.',
             'product.integer' => 'Choose a product from the list, or All products.',
             'product.exists' => 'That product was not found. Choose one from the list, or All products.',
             'speed.in' => 'Choose All products, Fast-moving or Slow-moving.',
+            'by.in' => 'Choose Day, Week or Month.',
             'only.in' => 'That list does not exist. Sales is shown with all products.',
         ];
     }
@@ -117,6 +120,14 @@ class SalesReportRequest extends FormRequest
     public function speed(): string
     {
         return $this->string('speed')->toString() ?: 'all';
+    }
+
+    /**
+     * Sales Trend per day, week or month; null lets the period decide.
+     */
+    public function trendBy(): ?string
+    {
+        return $this->string('by')->toString() ?: null;
     }
 
     public function period(): string

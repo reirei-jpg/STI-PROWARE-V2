@@ -20,7 +20,11 @@ import PurchaseOrderDetailsDialog from '@/components/purchase-order-details-dial
 import ReportPeriodBar from '@/components/report-period-bar';
 import Pagination from '@/components/pagination';
 import Panel, { TableHeading, TableScroll } from '@/components/panel';
-import { OptionTable, StockTrendTable } from '@/components/sales-breakdown';
+import {
+    OptionTable,
+    SalesTrendView,
+    StockTrendTable,
+} from '@/components/sales-breakdown';
 import {
     Dialog,
     DialogClose,
@@ -35,6 +39,7 @@ import type {
     MovementRow,
     OptionSales,
     SalesByOption,
+    SalesTrend,
     StockTrend,
     BestSellerRow,
     FreeRow,
@@ -68,6 +73,7 @@ const reports: Record<
         url: () => SalesReportController.index().url,
         tabs: [
             { value: 'sold', label: 'Sales' },
+            { value: 'sales_trend', label: 'Sales Trend' },
             { value: 'best', label: 'Top Sellers' },
             { value: 'size', label: 'By Size' },
             { value: 'color', label: 'By Color' },
@@ -106,6 +112,7 @@ export default function SalesReportsIndex({
     option_details,
     movement,
     trend,
+    sales_trend,
     trend_products,
     free,
     free_group,
@@ -130,6 +137,8 @@ export default function SalesReportsIndex({
     } | null;
     /** Stock Trend (panel revision D1). */
     trend: StockTrend | null;
+    /** Sales Trend (27 Nov 2026). */
+    sales_trend: SalesTrend | null;
     trend_products: { id: number; name: string }[] | null;
     free: Paginated<FreeRow> | null;
     /** The group opened with View Details on Free Uniforms; undefined until loaded. */
@@ -171,8 +180,15 @@ export default function SalesReportsIndex({
             query.only = merged.only;
         }
 
-        if (merged.tab === 'trend' && merged.product) {
+        if (
+            (merged.tab === 'trend' || merged.tab === 'sales_trend') &&
+            merged.product
+        ) {
             query.product = String(merged.product);
+        }
+
+        if (merged.tab === 'sales_trend' && merged.by) {
+            query.by = merged.by;
         }
 
         if (merged.tab === 'movement' && merged.speed !== 'all') {
@@ -284,7 +300,13 @@ export default function SalesReportsIndex({
                             tabs={tabs}
                             active={filters.tab}
                             onChange={(tab) =>
-                                show({ tab, only: null, speed: 'all' })
+                                show({
+                                    tab,
+                                    only: null,
+                                    speed: 'all',
+                                    by: null,
+                                    product: null,
+                                })
                             }
                         />
                     ) : (
@@ -418,6 +440,30 @@ export default function SalesReportsIndex({
                                         ...exportQuery,
                                         ...(filters.speed !== 'all'
                                             ? { speed: filters.speed }
+                                            : {}),
+                                    },
+                                }).url
+                            }
+                        />
+                    )}
+                    {sales_trend && (
+                        <SalesTrendView
+                            trend={sales_trend}
+                            products={trend_products ?? []}
+                            product={filters.product}
+                            onProduct={(product) => show({ product })}
+                            onBy={(by) => show({ by })}
+                            exportUrl={
+                                SalesReportController.exportSalesTrend({
+                                    query: {
+                                        ...exportQuery,
+                                        by: sales_trend.by,
+                                        ...(filters.product
+                                            ? {
+                                                  product: String(
+                                                      filters.product,
+                                                  ),
+                                              }
                                             : {}),
                                     },
                                 }).url

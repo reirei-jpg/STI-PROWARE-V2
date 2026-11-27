@@ -170,3 +170,39 @@ test('Reports has a Sales Report and an Inventory Report, each opening its first
     $this->get(route('sales-reports.inventory', ['tab' => 'best']))
         ->assertRedirect(route('sales-reports.index', ['tab' => 'best']));
 });
+
+test('Sales Trend shows each day, week or month with its sales, cost and profit, and the totals match', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-24 15:00', 'Asia/Manila'));
+    $hat = Product::factory()->create(['name' => 'STI Bucket Hat']);
+    $variant = ProductVariant::factory()->for($hat)->create();
+    $line = function (int $pieces, string $releasedAt) use ($hat, $variant): void {
+        OrderItem::factory()
+            ->for(Order::factory()->create(['status' => OrderStatus::PickedUp, 'picked_up_at' => $releasedAt]))
+            ->create(['product_id' => $hat->id, 'product_variant_id' => $variant->id, 'product_name' => 'STI Bucket Hat', 'quantity' => $pieces, 'quantity_short' => 0, 'pieces_per_unit' => 1, 'line_total_centavos' => $pieces * 10000, 'cost_centavos' => $pieces * 6000]);
+    };
+    $line(2, '2026-11-02 10:00');
+    $line(3, '2026-11-02 14:00');
+    $line(5, '2026-11-20 09:00');
+
+    $trend = SalesBreakdown::salesTrend(CarbonImmutable::parse('2026-11-01'), CarbonImmutable::parse('2026-11-24')->endOfDay(), null, null);
+    $byDay = collect($trend['rows'])->keyBy('from');
+
+    expect($trend['by'])->toBe('day')
+        ->and($trend['rows'])->toHaveCount(24)
+        ->and($byDay['2026-11-02'])->toMatchArray(['orders' => 2, 'pieces' => 5, 'price_total_centavos' => 50000, 'cost_total_centavos' => 30000, 'profit_centavos' => 20000])
+        ->and($byDay['2026-11-03'])->toMatchArray(['orders' => 0, 'pieces' => 0, 'price_total_centavos' => 0])
+        ->and($trend['totals'])->toBe(['orders' => 3, 'pieces' => 10, 'price_total_centavos' => 100000, 'cost_total_centavos' => 60000, 'profit_centavos' => 40000])
+        ->and(SalesBreakdown::salesTrend(CarbonImmutable::parse('2026-11-01'), CarbonImmutable::parse('2026-11-24')->endOfDay(), null, 'month')['rows'])->toHaveCount(1)
+        ->and(SalesBreakdown::defaultTrendBy(CarbonImmutable::parse('2026-08-01'), CarbonImmutable::parse('2026-11-24')))->toBe('month');
+
+    $this->actingAs($this->specialist)
+        ->get(route('sales-reports.index', ['tab' => 'sales_trend', 'by' => 'week']))
+        ->assertInertia(fn (Assert $page) => $page->where('sales_trend.by', 'week')->has('trend_products'));
+    $this->get(route('sales-reports.index', ['tab' => 'sales_trend', 'by' => 'year']))
+        ->assertSessionHasErrors(['by' => 'Choose Day, Week or Month.']);
+
+    $csv = $this->get(route('sales-reports.sales-trend.export', ['period' => 'custom', 'date_from' => '2026-11-01', 'date_to' => '2026-11-24']))->assertOk()->streamedContent();
+    expect($csv)->toContain('Day,Orders,"Pieces Sold","Total Sales (PHP)","Total Cost (PHP)","Gross Profit (PHP)"')
+        ->toContain('"Nov 2",2,5,500.00,300.00,200.00')
+        ->toContain('TOTAL,3,10,1000.00,600.00,400.00');
+});

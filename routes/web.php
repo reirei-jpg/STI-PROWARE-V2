@@ -144,6 +144,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('sales-reports/export', [SalesReportController::class, 'export'])->name('sales-reports.export');
         Route::get('sales-reports/by-option/export', [SalesReportController::class, 'exportOptions'])->name('sales-reports.options.export');
         Route::get('sales-reports/fast-and-slow-moving/export', [SalesReportController::class, 'exportMovement'])->name('sales-reports.movement.export');
+        Route::get('sales-reports/sales-trend/export', [SalesReportController::class, 'exportSalesTrend'])->name('sales-reports.sales-trend.export');
         Route::get('sales-reports/stock-trend/export', [SalesReportController::class, 'exportTrend'])->name('sales-reports.trend.export');
         // Sales Reports' sub-menu (25 Nov 2026).
         Route::get('sales-reports/reorder-products', [ReorderReportController::class, 'index'])->name('sales-reports.reorder');

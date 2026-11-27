@@ -71,7 +71,9 @@ class SalesReportController extends Controller
             'option_details' => Inertia::optional(fn (): ?array => $request->filled('option') && array_key_exists($tab, SalesBreakdown::GROUPS) ? SalesBreakdown::optionSales($from, $to, $tab, $request->string('option')->toString()) : null),
             'movement' => $tab === 'movement' ? SalesBreakdown::movement($from, $to, $request->speed()) : null,
             'trend' => $tab === 'trend' ? SalesBreakdown::stockTrend($from, $to, $request->integer('product') ?: null) : null,
-            'trend_products' => $tab === 'trend' ? Product::query()->orderBy('name')->get(['id', 'name'])->map(fn (Product $product): array => ['id' => $product->id, 'name' => $product->name])->all() : null,
+            // Sales Trend (27 Nov 2026): sales per day, week or month, one product or all.
+            'sales_trend' => $tab === 'sales_trend' ? SalesBreakdown::salesTrend($from, $to, $request->integer('product') ?: null, $request->trendBy()) : null,
+            'trend_products' => in_array($tab, ['trend', 'sales_trend'], true) ? Product::query()->orderBy('name')->get(['id', 'name'])->map(fn (Product $product): array => ['id' => $product->id, 'name' => $product->name])->all() : null,
             // A product's sizes and colors and its eStore orders, for its View Details pop-up.
             'sold_details' => Inertia::optional(fn (): ?array => $request->filled('details') ? SalesReport::soldDetails($request->integer('details'), $from, $to) : null),
             // A group's students and pieces, for its View Details pop-up.
@@ -85,6 +87,7 @@ class SalesReportController extends Controller
                 'only' => $request->onlyBelowCost() ? 'below_cost' : null,
                 'product' => $request->integer('product') ?: null,
                 'speed' => $request->speed(),
+                'by' => $request->trendBy(),
             ],
         ]);
     }
@@ -224,6 +227,34 @@ class SalesReportController extends Controller
                 $price = $line['price_from_centavos'] === $line['price_to_centavos'] ? self::peso($line['price_from_centavos']) : self::peso($line['price_from_centavos']).' - '.self::peso($line['price_to_centavos']);
                 $row([$line['product_name'], $line['item_code'] ?? '', $price, $line['pieces'], $line['stock'], self::peso($line['price_total_centavos']), $line['profit_centavos'] === null ? '' : self::peso($line['profit_centavos']), $line['speed'] === 'fast' ? 'Fast' : 'Slow']);
             }
+        });
+    }
+
+    /**
+     * Sales Trend as a CSV file for Excel: one row per day, week or month,
+     * and the TOTAL.
+     */
+    public function exportSalesTrend(SalesReportRequest $request): StreamedResponse
+    {
+        [$from, $to] = $request->range();
+        $productId = $request->integer('product') ?: null;
+        $trend = SalesBreakdown::salesTrend($from, $to, $productId, $request->trendBy());
+        $product = $productId === null ? 'All products' : (string) Product::query()->whereKey($productId)->value('name');
+        $money = fn (?int $centavos): string => $centavos === null ? '' : self::peso($centavos);
+
+        return $this->csv("sales-trend-{$from->toDateString()}-to-{$to->toDateString()}.csv", function (\Closure $row) use ($trend, $from, $to, $product, $money): void {
+            $row(['STI PROWARE Sales Trend']);
+            $row(['Period', $from->format('M j, Y').' to '.$to->format('M j, Y')]);
+            $row(['Product', $product]);
+            $row([]);
+            $row([['day' => 'Day', 'week' => 'Week', 'month' => 'Month'][$trend['by']], 'Orders', 'Pieces Sold', 'Total Sales (PHP)', 'Total Cost (PHP)', 'Gross Profit (PHP)']);
+
+            foreach ($trend['rows'] as $line) {
+                $row([$line['label'], $line['orders'], $line['pieces'], $money($line['price_total_centavos']), $money($line['cost_total_centavos']), $money($line['profit_centavos'])]);
+            }
+
+            $totals = $trend['totals'];
+            $row(['TOTAL', $totals['orders'], $totals['pieces'], $money($totals['price_total_centavos']), $money($totals['cost_total_centavos']), $money($totals['profit_centavos'])]);
         });
     }
 
