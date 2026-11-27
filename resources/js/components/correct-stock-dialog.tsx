@@ -372,7 +372,7 @@ function CorrectionForm({
                         </span>
                         <span className="text-xs text-slate-500">
                             What PROWARE paid Head Office for each piece, as on
-                            the eStore order. Used for the Sales Reports.
+                            the eStore order. Used for the reports.
                         </span>
                         <InputError message={errors.unit_cost} />
                     </label>

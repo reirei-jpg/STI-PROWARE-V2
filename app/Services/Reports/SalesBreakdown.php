@@ -27,6 +27,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
  *
  * @phpstan-type OptionRow array{label: string, products: int, top: string, pieces: int, price_total_centavos: int, cost_total_centavos: int|null, profit_centavos: int|null, share: float}
  * @phpstan-type MovementRow array{product_id: int, product_name: string, item_code: string|null, variants_count: int, price_from_centavos: int, price_to_centavos: int, pieces: int, stock: int, price_total_centavos: int, profit_centavos: int|null, speed: string}
+ * @phpstan-type SalesTrendRow array{label: string, from: string, orders: int, pieces: int, price_total_centavos: int, cost_total_centavos: int|null, profit_centavos: int|null}
  * @phpstan-type TrendRow array{label: string, from: string, received: int, sold: int, free: int, corrections: int, stock_at_end: int}
  */
 final class SalesBreakdown
@@ -284,6 +285,108 @@ final class SalesBreakdown
         usort($rows, fn (array $a, array $b): int => [$b['pieces'], $a['label']] <=> [$a['pieces'], $b['label']]);
 
         return $rows;
+    }
+
+    /** How Sales Trend groups the period: per day, per week (from Monday) or per month. */
+    public const TREND_BY = ['day', 'week', 'month'];
+
+    /**
+     * Day for a month or less, week up to three months, month beyond (This
+     * Semester, This School Year, All Time).
+     */
+    public static function defaultTrendBy(CarbonImmutable $from, CarbonImmutable $to): string
+    {
+        $days = $from->diffInDays($to);
+
+        return $days <= 31 ? 'day' : ($days <= 92 ? 'week' : 'month');
+    }
+
+    /**
+     * Sales Trend (27 Nov 2026): per day, week or month of the period, the
+     * orders released, the pieces, what buyers paid, what those pieces cost
+     * and the gross profit; every day, week or month shown, sold or not.
+     * One product, or all. The totals match the Sales Report's cards.
+     *
+     * @return array{by: string, rows: list<SalesTrendRow>, totals: array{orders: int, pieces: int, price_total_centavos: int, cost_total_centavos: int|null, profit_centavos: int|null}}
+     */
+    public static function salesTrend(CarbonImmutable $from, CarbonImmutable $to, ?int $productId, ?string $by): array
+    {
+        $by ??= self::defaultTrendBy($from, $to);
+        $start = fn (CarbonImmutable $day): CarbonImmutable => match ($by) {
+            'week' => $day->startOfWeek(),
+            'month' => $day->startOfMonth(),
+            default => $day->startOfDay(),
+        };
+
+        $buckets = [];
+
+        for ($day = $start($from); $day <= $to; $day = match ($by) {
+            'week' => $day->addWeek(),
+            'month' => $day->addMonth(),
+            default => $day->addDay(),
+        }) {
+            $buckets[$day->toDateString()] = ['from' => $day, 'orders' => [], 'pieces' => 0, 'price' => 0, 'cost' => 0, 'costed_price' => 0, 'costed' => false];
+        }
+
+        $lines = SalesReport::soldLines($from, $to)
+            ->when($productId !== null, fn ($query) => $query->where('order_items.product_id', $productId))
+            ->get(['orders.picked_up_at', 'order_items.order_id', 'order_items.quantity', 'order_items.quantity_short', 'order_items.pieces_per_unit', 'order_items.line_total_centavos', 'order_items.cost_centavos']);
+
+        foreach ($lines as $line) {
+            $key = $start(CarbonImmutable::parse((string) $line->getAttribute('picked_up_at')))->toDateString();
+
+            if (! isset($buckets[$key])) {
+                continue;
+            }
+
+            $price = (int) $line->getAttribute('line_total_centavos');
+            $cost = $line->getAttribute('cost_centavos');
+            $buckets[$key]['orders'][(int) $line->getAttribute('order_id')] = true;
+            $buckets[$key]['pieces'] += ((int) $line->getAttribute('quantity') - (int) $line->getAttribute('quantity_short')) * (int) $line->getAttribute('pieces_per_unit');
+            $buckets[$key]['price'] += $price;
+
+            if ($cost !== null) {
+                $buckets[$key]['cost'] += (int) $cost;
+                $buckets[$key]['costed_price'] += $price;
+                $buckets[$key]['costed'] = true;
+            }
+        }
+
+        $rows = [];
+        $orders = [];
+        $costed = false;
+
+        foreach ($buckets as $bucket) {
+            $orders += $bucket['orders'];
+            $costed = $costed || $bucket['costed'];
+            $rows[] = [
+                'label' => match ($by) {
+                    'week' => 'Week of '.$bucket['from']->format('M j'),
+                    'month' => $bucket['from']->format('F Y'),
+                    default => $bucket['from']->format('M j'),
+                },
+                'from' => $bucket['from']->toDateString(),
+                'orders' => count($bucket['orders']),
+                'pieces' => $bucket['pieces'],
+                'price_total_centavos' => $bucket['price'],
+                'cost_total_centavos' => $bucket['costed'] ? $bucket['cost'] : null,
+                'profit_centavos' => $bucket['costed'] ? $bucket['costed_price'] - $bucket['cost'] : null,
+            ];
+        }
+
+        $sum = fn (string $key): int => (int) array_sum(array_column($rows, $key));
+
+        return [
+            'by' => $by,
+            'rows' => $rows,
+            'totals' => [
+                'orders' => count($orders),
+                'pieces' => $sum('pieces'),
+                'price_total_centavos' => $sum('price_total_centavos'),
+                'cost_total_centavos' => $costed ? $sum('cost_total_centavos') : null,
+                'profit_centavos' => $costed ? $sum('profit_centavos') : null,
+            ],
+        ];
     }
 
     /**

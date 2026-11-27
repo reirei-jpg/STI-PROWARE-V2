@@ -167,18 +167,25 @@ function useStaffMenuItems(): NavItem[] {
                 icon: Gift,
             },
             {
-                title: 'Sales Reports',
+                title: 'Reports',
                 href: SalesReportController.index(),
                 icon: TrendingUp,
-                // Sub-menu (25 Nov 2026).
+                // Sub-menu (25 Nov 2026; renamed and split 27 Nov 2026).
                 children: [
-                    { title: 'Reports', href: SalesReportController.index() },
                     {
-                        title: 'Reorder Products',
+                        title: 'Sales Report',
+                        href: SalesReportController.index(),
+                    },
+                    {
+                        title: 'Inventory Report',
+                        href: SalesReportController.inventory(),
+                    },
+                    {
+                        title: 'Reorder Report',
                         href: ReorderReportController.index(),
                     },
                     {
-                        title: 'Cancelled',
+                        title: 'Cancelled Orders',
                         href: CancelledReportController.index(),
                     },
                 ],

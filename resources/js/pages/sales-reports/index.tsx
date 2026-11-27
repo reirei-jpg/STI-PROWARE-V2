@@ -7,7 +7,6 @@ import {
     LoaderCircle,
     Search,
     ShoppingCart,
-    Tag,
     TrendingDown,
     TrendingUp,
     Trophy,
@@ -21,7 +20,11 @@ import PurchaseOrderDetailsDialog from '@/components/purchase-order-details-dial
 import ReportPeriodBar from '@/components/report-period-bar';
 import Pagination from '@/components/pagination';
 import Panel, { TableHeading, TableScroll } from '@/components/panel';
-import { OptionTable, StockTrendTable } from '@/components/sales-breakdown';
+import {
+    OptionTable,
+    SalesTrendView,
+    StockTrendTable,
+} from '@/components/sales-breakdown';
 import {
     Dialog,
     DialogClose,
@@ -36,6 +39,7 @@ import type {
     MovementRow,
     OptionSales,
     SalesByOption,
+    SalesTrend,
     StockTrend,
     BestSellerRow,
     FreeRow,
@@ -51,17 +55,44 @@ import type {
     SpentRow,
 } from '@/types';
 
-const tabs: { value: SalesTab; label: string }[] = [
-    { value: 'spent', label: 'Purchases' },
-    { value: 'sold', label: 'Sales' },
-    { value: 'best', label: 'Top Sellers' },
-    { value: 'size', label: 'By Size' },
-    { value: 'color', label: 'By Color' },
-    { value: 'grade', label: 'By Grade' },
-    { value: 'movement', label: 'Fast & Slow Moving' },
-    { value: 'trend', label: 'Stock Trend' },
-    { value: 'free', label: 'Free Uniforms' },
-];
+type ReportSection = 'sales' | 'inventory';
+
+/** The two reports under Reports in the sidebar (27 Nov 2026), each with its tabs; the first opens by default. */
+const reports: Record<
+    ReportSection,
+    {
+        title: string;
+        description: string;
+        url: () => string;
+        tabs: { value: SalesTab; label: string }[];
+    }
+> = {
+    sales: {
+        title: 'Sales Report',
+        description: 'What was sold, our prices and the profit.',
+        url: () => SalesReportController.index().url,
+        tabs: [
+            { value: 'sold', label: 'Sales' },
+            { value: 'sales_trend', label: 'Sales Trend' },
+            { value: 'best', label: 'Top Sellers' },
+            { value: 'size', label: 'By Size' },
+            { value: 'color', label: 'By Color' },
+            { value: 'grade', label: 'By Grade' },
+        ],
+    },
+    inventory: {
+        title: 'Inventory Report',
+        description:
+            'What was bought from the eStore, how the stock moved, the fast and slow moving products, and the free uniforms issued.',
+        url: () => SalesReportController.inventory().url,
+        tabs: [
+            { value: 'spent', label: 'eStore Purchases' },
+            { value: 'trend', label: 'Stock Movement' },
+            { value: 'movement', label: 'Fast & Slow Moving' },
+            { value: 'free', label: 'Free Uniforms Issued' },
+        ],
+    },
+};
 
 /**
  * The Specialist's Sales Reports, in plain words. For a period: what was
@@ -72,6 +103,7 @@ const tabs: { value: SalesTab; label: string }[] = [
  * Cost; and what free uniforms (promo) were worth. Four tabs list the details.
  */
 export default function SalesReportsIndex({
+    section,
     summary,
     spent,
     sold,
@@ -80,12 +112,15 @@ export default function SalesReportsIndex({
     option_details,
     movement,
     trend,
+    sales_trend,
     trend_products,
     free,
     free_group,
     sold_details,
     filters,
 }: {
+    /** The Sales Report or the Inventory Report. */
+    section: ReportSection;
     summary: SalesSummary;
     spent: Paginated<SpentRow> | null;
     sold: Paginated<SoldProduct> | null;
@@ -102,6 +137,8 @@ export default function SalesReportsIndex({
     } | null;
     /** Stock Trend (panel revision D1). */
     trend: StockTrend | null;
+    /** Sales Trend (27 Nov 2026). */
+    sales_trend: SalesTrend | null;
     trend_products: { id: number; name: string }[] | null;
     free: Paginated<FreeRow> | null;
     /** The group opened with View Details on Free Uniforms; undefined until loaded. */
@@ -113,12 +150,15 @@ export default function SalesReportsIndex({
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const [search, setSearch] = useState(filters.search ?? '');
     const firstRender = useRef(true);
+    const report = reports[section];
+    const tabs = report.tabs;
 
     const show = (next: Partial<SalesReportFilters>) => {
         const merged = { ...filters, ...next };
         const query: Record<string, string> = {};
 
-        if (merged.tab !== 'sold') {
+        // Each report's first tab stays out of the address.
+        if (merged.tab !== tabs[0].value) {
             query.tab = merged.tab;
         }
 
@@ -140,15 +180,22 @@ export default function SalesReportsIndex({
             query.only = merged.only;
         }
 
-        if (merged.tab === 'trend' && merged.product) {
+        if (
+            (merged.tab === 'trend' || merged.tab === 'sales_trend') &&
+            merged.product
+        ) {
             query.product = String(merged.product);
+        }
+
+        if (merged.tab === 'sales_trend' && merged.by) {
+            query.by = merged.by;
         }
 
         if (merged.tab === 'movement' && merged.speed !== 'all') {
             query.speed = merged.speed;
         }
 
-        router.get(SalesReportController.index().url, query, {
+        router.get(report.url(), query, {
             preserveState: true,
             preserveScroll: true,
             replace: true,
@@ -188,107 +235,120 @@ export default function SalesReportsIndex({
 
     return (
         <>
-            <Head title="Sales Reports" />
+            <Head title={report.title} />
 
             <div className="space-y-6">
                 <PageHeader
-                    title="Sales Reports"
-                    description="Purchases from the eStore, sales and profit with our prices beside the eStore prices, top sellers, sales below cost, and what free uniforms were worth."
+                    title={report.title}
+                    description={report.description}
                 />
 
-                <section
-                    className={cn(
-                        'grid gap-4 sm:grid-cols-2',
-                        summary.below_cost_lines > 0
-                            ? 'xl:grid-cols-4'
-                            : 'xl:grid-cols-3',
-                    )}
-                >
-                    <Card
-                        icon={ShoppingCart}
-                        tone="blue"
-                        label="Total Purchases"
-                        value={formatPeso(summary.spent_centavos)}
-                        detail={`${summary.purchase_orders} eStore ${summary.purchase_orders === 1 ? 'order' : 'orders'} (by order date)${summary.spent_for_preorders_centavos > 0 ? ` · ${formatPeso(summary.spent_for_preorders_centavos)} for preorders` : ''}`}
-                        note={
-                            summary.not_arrived_centavos > 0
-                                ? `${formatPeso(summary.not_arrived_centavos)} not received (${summary.short_orders} ${summary.short_orders === 1 ? 'order' : 'orders'} closed short) · not included`
-                                : undefined
+                {section === 'sales' && (
+                    <SalesNumbers
+                        summary={summary}
+                        showingBelowCost={filters.only === 'below_cost'}
+                        onBelowCost={() =>
+                            show({ tab: 'sold', only: 'below_cost' })
                         }
-                        onClick={() => show({ tab: 'spent' })}
                     />
-                    <Card
-                        icon={
-                            summary.profit_centavos < 0
-                                ? TrendingDown
-                                : TrendingUp
-                        }
-                        tone={summary.profit_centavos < 0 ? 'red' : 'green'}
-                        label="Gross Profit"
-                        value={formatPeso(summary.profit_centavos)}
-                        detail={`Sales ${formatPeso(summary.costed_price_centavos)} − Cost ${formatPeso(summary.cost_centavos)}`}
-                        onClick={() => show({ tab: 'sold', only: null })}
-                    />
-                    {/* A price set before a dearer eStore order arrived can still sell below Cost. */}
-                    {summary.below_cost_lines > 0 && (
-                        <Card
-                            icon={Tag}
-                            tone="red"
-                            label="Loss on Below-Cost Sales"
-                            value={formatPeso(summary.below_cost_loss_centavos)}
-                            detail={`${summary.below_cost_lines} ${summary.below_cost_lines === 1 ? 'sale' : 'sales'} sold below cost`}
-                            onClick={() =>
-                                show({ tab: 'sold', only: 'below_cost' })
-                            }
+                )}
+
+                {section === 'inventory' && (
+                    <section className="grid gap-4 sm:grid-cols-2">
+                        {section === 'inventory' && (
+                            <Card
+                                icon={ShoppingCart}
+                                tone="blue"
+                                label="Total Purchases"
+                                value={formatPeso(summary.spent_centavos)}
+                                detail={`${summary.purchase_orders} eStore ${summary.purchase_orders === 1 ? 'order' : 'orders'} (by order date)${summary.spent_for_preorders_centavos > 0 ? ` · ${formatPeso(summary.spent_for_preorders_centavos)} for preorders` : ''}`}
+                                note={
+                                    summary.not_arrived_centavos > 0
+                                        ? `${formatPeso(summary.not_arrived_centavos)} not received (${summary.short_orders} ${summary.short_orders === 1 ? 'order' : 'orders'} closed short) · not included`
+                                        : undefined
+                                }
+                                onClick={() => show({ tab: 'spent' })}
+                            />
+                        )}
+                        {section === 'inventory' && (
+                            <Card
+                                icon={Gift}
+                                tone="amber"
+                                label="Free Uniforms"
+                                value={formatPeso(summary.free_cost_centavos)}
+                                detail={`${formatUnits(summary.free_pieces, 'Piece')} at cost · ${formatPeso(summary.free_price_centavos)} at selling price`}
+                                onClick={() => show({ tab: 'free' })}
+                            />
+                        )}
+                    </section>
+                )}
+
+                {/* The period in its own card, between the number cards and the tabs (27 Nov 2026). */}
+                {section === 'sales' && (
+                    <Panel>
+                        <ReportPeriodBar
+                            filters={filters}
+                            error={errors.date_from ?? errors.date_to}
+                            onChange={show}
                         />
-                    )}
-                    <Card
-                        icon={Gift}
-                        tone="amber"
-                        label="Free Uniforms"
-                        value={formatPeso(summary.free_cost_centavos)}
-                        detail={`${formatUnits(summary.free_pieces, 'Piece')} at cost · ${formatPeso(summary.free_price_centavos)} at selling price`}
-                        onClick={() => show({ tab: 'free' })}
-                    />
-                </section>
+                    </Panel>
+                )}
 
                 <Panel>
-                    {/* The period first, between the cards and the tabs. */}
-                    <ReportPeriodBar
-                        filters={filters}
-                        error={errors.date_from ?? errors.date_to}
-                        onChange={show}
-                    />
+                    {section === 'sales' ? (
+                        <SalesTabs
+                            tabs={tabs}
+                            active={filters.tab}
+                            onChange={(tab) =>
+                                show({
+                                    tab,
+                                    only: null,
+                                    speed: 'all',
+                                    by: null,
+                                    product: null,
+                                })
+                            }
+                        />
+                    ) : (
+                        <>
+                            {/* The period first, between the cards and the tabs. */}
+                            <ReportPeriodBar
+                                filters={filters}
+                                error={errors.date_from ?? errors.date_to}
+                                onChange={show}
+                            />
 
-                    <div className="flex justify-center border-b border-slate-100 px-6 py-5">
-                        <div className="inline-flex flex-wrap justify-center rounded-2xl border border-slate-200 bg-slate-50 p-1">
-                            {tabs.map((tab) => (
-                                <button
-                                    key={tab.value}
-                                    type="button"
-                                    onClick={() =>
-                                        show({
-                                            tab: tab.value,
-                                            only: null,
-                                            speed: 'all',
-                                        })
-                                    }
-                                    className={cn(
-                                        'rounded-xl px-3 py-2 text-sm font-black transition',
-                                        filters.tab === tab.value
-                                            ? 'bg-[#0D6EFD] text-white shadow-sm'
-                                            : 'text-slate-600 hover:bg-white',
-                                    )}
-                                >
-                                    {tab.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
+                            <div className="flex justify-center border-b border-slate-100 px-6 py-5">
+                                <div className="inline-flex flex-wrap justify-center rounded-2xl border border-slate-200 bg-slate-50 p-1">
+                                    {tabs.map((tab) => (
+                                        <button
+                                            key={tab.value}
+                                            type="button"
+                                            onClick={() =>
+                                                show({
+                                                    tab: tab.value,
+                                                    only: null,
+                                                    speed: 'all',
+                                                })
+                                            }
+                                            className={cn(
+                                                'rounded-xl px-3 py-2 text-sm font-black transition',
+                                                filters.tab === tab.value
+                                                    ? 'bg-[#0D6EFD] text-white shadow-sm'
+                                                    : 'text-slate-600 hover:bg-white',
+                                            )}
+                                        >
+                                            {tab.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        </>
+                    )}
 
                     {filters.tab === 'sold' && (
                         <div className="border-b border-slate-100 px-6 py-4">
-                            <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                                 <label className="flex h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 sm:w-72">
                                     <Search size={18} className="shrink-0" />
                                     <input
@@ -386,6 +446,30 @@ export default function SalesReportsIndex({
                             }
                         />
                     )}
+                    {sales_trend && (
+                        <SalesTrendView
+                            trend={sales_trend}
+                            products={trend_products ?? []}
+                            product={filters.product}
+                            onProduct={(product) => show({ product })}
+                            onBy={(by) => show({ by })}
+                            exportUrl={
+                                SalesReportController.exportSalesTrend({
+                                    query: {
+                                        ...exportQuery,
+                                        by: sales_trend.by,
+                                        ...(filters.product
+                                            ? {
+                                                  product: String(
+                                                      filters.product,
+                                                  ),
+                                              }
+                                            : {}),
+                                    },
+                                }).url
+                            }
+                        />
+                    )}
                     {trend && (
                         <StockTrendTable
                             trend={trend}
@@ -423,6 +507,145 @@ const toneClasses = {
     red: 'bg-red-50 text-red-600',
     amber: 'bg-amber-50 text-amber-600',
 } as const;
+
+/**
+ * The Sales Report's numbers in one slim row (27 Nov 2026): Total Sales,
+ * Total Cost, Gross Profit and the loss on sales below cost (which shows
+ * only those products when clicked).
+ */
+function SalesNumbers({
+    summary,
+    showingBelowCost,
+    onBelowCost,
+}: {
+    summary: SalesSummary;
+    showingBelowCost: boolean;
+    onBelowCost: () => void;
+}) {
+    const lossLines = summary.below_cost_lines;
+    const numbers: {
+        label: string;
+        value: string;
+        tone: string;
+        note?: string;
+        onClick?: () => void;
+    }[] = [
+        {
+            label: 'Total Sales',
+            value: formatPeso(summary.price_centavos),
+            tone: 'text-slate-900',
+        },
+        {
+            label: 'Total Cost',
+            value: formatPeso(summary.cost_centavos),
+            tone: 'text-slate-900',
+        },
+        {
+            label: 'Gross Profit',
+            value: formatPeso(summary.profit_centavos),
+            tone:
+                summary.profit_centavos < 0
+                    ? 'text-red-600'
+                    : 'text-emerald-700',
+        },
+        {
+            label: 'Below-Cost Loss',
+            value: formatPeso(summary.below_cost_loss_centavos),
+            tone: lossLines > 0 ? 'text-red-600' : 'text-slate-400',
+            note:
+                lossLines > 0
+                    ? `${lossLines} ${lossLines === 1 ? 'sale' : 'sales'}`
+                    : undefined,
+            onClick: lossLines > 0 ? onBelowCost : undefined,
+        },
+    ];
+
+    return (
+        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {numbers.map((number) => {
+                const body = (
+                    <>
+                        <span className="text-xs font-black tracking-wide text-slate-500 uppercase">
+                            {number.label}
+                        </span>
+                        <span className="mt-1 flex items-baseline gap-2">
+                            <span
+                                className={cn(
+                                    'text-xl font-black tracking-tight',
+                                    number.tone,
+                                )}
+                            >
+                                {number.value}
+                            </span>
+                            {number.note && (
+                                <span className="text-xs font-bold text-slate-500">
+                                    · {number.note}
+                                </span>
+                            )}
+                        </span>
+                    </>
+                );
+
+                return number.onClick ? (
+                    <button
+                        key={number.label}
+                        type="button"
+                        onClick={number.onClick}
+                        title="Show only the products sold below cost"
+                        className={cn(
+                            'flex flex-col rounded-2xl border border-slate-200 bg-white px-5 py-4 text-left shadow-sm transition hover:bg-red-50/60',
+                            showingBelowCost && 'bg-red-50/60',
+                        )}
+                    >
+                        {body}
+                    </button>
+                ) : (
+                    <div
+                        key={number.label}
+                        className="flex flex-col rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm"
+                    >
+                        {body}
+                    </div>
+                );
+            })}
+        </section>
+    );
+}
+
+/** The Sales Report's tabs as plain underlined tabs, on the left above the table. */
+function SalesTabs({
+    tabs,
+    active,
+    onChange,
+}: {
+    tabs: { value: SalesTab; label: string }[];
+    active: SalesTab;
+    onChange: (tab: SalesTab) => void;
+}) {
+    return (
+        <nav
+            aria-label="Sales Report"
+            className="flex gap-1 overflow-x-auto border-b border-slate-200 px-4"
+        >
+            {tabs.map((tab) => (
+                <button
+                    key={tab.value}
+                    type="button"
+                    onClick={() => onChange(tab.value)}
+                    aria-current={active === tab.value ? 'page' : undefined}
+                    className={cn(
+                        '-mb-px border-b-2 px-3 py-3.5 text-sm font-black whitespace-nowrap transition',
+                        active === tab.value
+                            ? 'border-[#0D6EFD] text-[#0D6EFD]'
+                            : 'border-transparent text-slate-500 hover:text-slate-800',
+                    )}
+                >
+                    {tab.label}
+                </button>
+            ))}
+        </nav>
+    );
+}
 
 function Card({
     icon: Icon,
@@ -718,8 +941,8 @@ function BestSellersTable({
                     same quantity share a rank.
                 </p>
             </div>
-            <TableScroll>
-                <table className="w-full min-w-220">
+            <TableScroll stickyActions className="[&_th]:px-3">
+                <table className="w-full min-w-180">
                     <thead className="bg-slate-50">
                         <tr>
                             <TableHeading>Rank</TableHeading>
@@ -744,7 +967,7 @@ function BestSellersTable({
                                 onClick={() => view(row.product_id)}
                                 className="cursor-pointer border-t border-slate-100 text-sm transition hover:bg-slate-50"
                             >
-                                <td className="px-5 py-4">
+                                <td className="px-3 py-4">
                                     <span
                                         className={cn(
                                             'inline-flex h-8 min-w-8 items-center justify-center rounded-full px-2 text-sm font-black',
@@ -756,23 +979,23 @@ function BestSellersTable({
                                         #{row.rank}
                                     </span>
                                 </td>
-                                <td className="px-5 py-4 font-black text-slate-900">
+                                <td className="px-3 py-4 font-black text-slate-900">
                                     {row.product_name}
                                 </td>
-                                <td className="px-5 py-4 text-right text-base font-black whitespace-nowrap text-slate-900">
+                                <td className="px-3 py-4 text-right text-base font-black whitespace-nowrap text-slate-900">
                                     {formatUnits(row.pieces, 'Piece')}
                                 </td>
-                                <td className="px-5 py-4 whitespace-nowrap text-slate-700">
+                                <td className="px-3 py-4 whitespace-nowrap text-slate-700">
                                     {row.top_variant_label === null
                                         ? 'One size'
                                         : `${row.top_variant_label} · ${formatUnits(row.top_variant_pieces, 'Piece')}`}
                                 </td>
-                                <td className="px-5 py-4 text-right font-black whitespace-nowrap text-slate-900">
+                                <td className="px-3 py-4 text-right font-black whitespace-nowrap text-slate-900">
                                     {formatPeso(row.price_total_centavos)}
                                 </td>
                                 <td
                                     className={cn(
-                                        'px-5 py-4 text-right font-black whitespace-nowrap',
+                                        'px-3 py-4 text-right font-black whitespace-nowrap',
                                         row.profit_centavos === null
                                             ? 'text-slate-400'
                                             : row.profit_centavos < 0
@@ -784,7 +1007,7 @@ function BestSellersTable({
                                         ? '—'
                                         : formatPeso(row.profit_centavos)}
                                 </td>
-                                <td className="px-5 py-4 text-right">
+                                <td className="px-3 py-4 text-right">
                                     <button
                                         type="button"
                                         onClick={(event) => {
@@ -1066,8 +1289,9 @@ function SoldTable({
                 }
                 onClose={() => setViewingId(null)}
             />
-            <TableScroll>
-                <table className="w-full min-w-260">
+            {/* Fits a laptop screen; View Details stays pinned on the right. */}
+            <TableScroll stickyActions className="[&_th]:px-2">
+                <table className="w-full min-w-180">
                     <thead className="bg-slate-50">
                         <tr>
                             <TableHeading>Product</TableHeading>
@@ -1123,14 +1347,16 @@ function SoldProductRow({
                 row.below_cost && 'bg-red-50/60 hover:bg-red-50',
             )}
         >
-            <td className="min-w-52 px-5 py-4">
+            <td className="min-w-36 px-2.5 py-4">
                 <p className="font-black text-slate-900">{row.product_name}</p>
                 <p className="text-xs text-slate-500">
-                    {row.variants_count === 1
-                        ? '1 variant'
-                        : `${row.variants_count} variants`}
+                    <span className="whitespace-nowrap">
+                        {row.variants_count === 1
+                            ? '1 variant'
+                            : `${row.variants_count} variants`}
+                    </span>
                     {row.item_code && (
-                        <span className="font-mono font-black text-blue-700">
+                        <span className="font-mono font-black whitespace-nowrap text-blue-700">
                             {' '}
                             · {row.item_code}
                         </span>
@@ -1143,7 +1369,7 @@ function SoldProductRow({
                     </p>
                 )}
             </td>
-            <td className="px-5 py-4 text-right">
+            <td className="px-2.5 py-4 text-right">
                 {row.estore_unit_price_centavos === null ? (
                     <span className="text-xs text-slate-400">
                         Not on an eStore order yet
@@ -1152,8 +1378,7 @@ function SoldProductRow({
                     <>
                         <p className="font-black whitespace-nowrap text-slate-900">
                             {formatPeso(row.estore_unit_price_centavos)}
-                            <span className="font-semibold text-slate-500">
-                                {' '}
+                            <span className="block text-xs font-semibold text-slate-500">
                                 {perUnit(
                                     row.estore_unit_name,
                                     row.estore_pieces_per_unit,
@@ -1179,7 +1404,7 @@ function SoldProductRow({
                     </>
                 )}
             </td>
-            <td className="px-5 py-4 text-right whitespace-nowrap">
+            <td className="px-2.5 py-4 text-right">
                 <span className="font-black text-slate-900">
                     {priceRange(row.price_from_centavos, row.price_to_centavos)}
                 </span>
@@ -1197,20 +1422,20 @@ function SoldProductRow({
                     </span>
                 )}
             </td>
-            <td className="px-5 py-4 text-right font-bold whitespace-nowrap text-slate-700">
+            <td className="px-2.5 py-4 text-right font-bold whitespace-nowrap text-slate-700">
                 {formatUnits(row.pieces, 'Piece')}
             </td>
-            <td className="px-5 py-4 text-right font-black whitespace-nowrap text-slate-900">
+            <td className="px-2.5 py-4 text-right font-black whitespace-nowrap text-slate-900">
                 {formatPeso(row.price_total_centavos)}
             </td>
-            <td className="px-5 py-4 text-right whitespace-nowrap text-slate-700">
+            <td className="px-2.5 py-4 text-right whitespace-nowrap text-slate-700">
                 {row.cost_total_centavos === null
                     ? '—'
                     : formatPeso(row.cost_total_centavos)}
             </td>
             <td
                 className={cn(
-                    'px-5 py-4 text-right text-base font-black whitespace-nowrap',
+                    'px-2.5 py-4 text-right font-black whitespace-nowrap',
                     row.profit_centavos === null
                         ? 'text-slate-300'
                         : row.profit_centavos < 0
@@ -1222,14 +1447,14 @@ function SoldProductRow({
                     ? '—'
                     : formatPeso(row.profit_centavos)}
             </td>
-            <td className="px-5 py-4 text-right">
+            <td className="px-2.5 py-4 text-right">
                 <button
                     type="button"
                     onClick={(event) => {
                         event.stopPropagation();
                         onView();
                     }}
-                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
                 >
                     <Eye size={15} />
                     View Details

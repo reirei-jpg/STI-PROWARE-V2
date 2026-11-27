@@ -207,10 +207,10 @@ export default function PurchaseOrdersIndex({
         router.reload({ only: ['itemsOrdered'] });
     };
 
-    // The same dates on Sales Reports; all time when no full date range is chosen.
+    // The same dates on the Inventory Report's eStore Purchases; all time when no full date range is chosen.
     const openWhatWeSpent = () =>
         router.visit(
-            SalesReportController.index({
+            SalesReportController.inventory({
                 query:
                     filters.date_from && filters.date_to
                         ? {

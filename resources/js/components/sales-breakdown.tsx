@@ -14,6 +14,9 @@ import { formatDateTime, formatPeso } from '@/lib/format';
 import { formatUnits } from '@/lib/units';
 import { cn } from '@/lib/utils';
 import type {
+    SalesTrend,
+    SalesTrendBy,
+    SalesTrendRow,
     OptionGroup,
     OptionSales,
     SalesByOption,
@@ -76,8 +79,8 @@ export function OptionTable({
                     Nothing was released to buyers in this period.
                 </p>
             ) : (
-                <TableScroll>
-                    <table className="w-full min-w-240">
+                <TableScroll stickyActions className="[&_th]:px-3">
+                    <table className="w-full min-w-180">
                         <thead className="bg-slate-50">
                             <tr>
                                 <TableHeading>{title}</TableHeading>
@@ -107,7 +110,7 @@ export function OptionTable({
                                     onClick={() => view(row.label)}
                                     className="cursor-pointer border-t border-slate-100 text-sm transition hover:bg-slate-50"
                                 >
-                                    <td className="px-5 py-4 font-black whitespace-nowrap text-slate-900">
+                                    <td className="px-3 py-4 font-black whitespace-nowrap text-slate-900">
                                         {row.label}
                                     </td>
                                     <td className="max-w-80 px-5 py-4">
@@ -117,31 +120,31 @@ export function OptionTable({
                                                 ? 'product'
                                                 : 'products'}
                                         </p>
-                                        <p className="mt-0.5 truncate text-xs text-slate-500">
+                                        <p className="mt-0.5 text-xs text-slate-500">
                                             {row.top}
                                         </p>
                                     </td>
-                                    <td className="px-5 py-4 text-right text-base font-black whitespace-nowrap text-slate-900">
+                                    <td className="px-3 py-4 text-right text-base font-black whitespace-nowrap text-slate-900">
                                         {formatUnits(row.pieces, 'Piece')}
                                     </td>
-                                    <td className="px-5 py-4 text-right font-black whitespace-nowrap text-slate-900">
+                                    <td className="px-3 py-4 text-right font-black whitespace-nowrap text-slate-900">
                                         {formatPeso(row.price_total_centavos)}
                                     </td>
-                                    <td className="px-5 py-4 text-right whitespace-nowrap text-slate-700">
+                                    <td className="px-3 py-4 text-right whitespace-nowrap text-slate-700">
                                         {money(row.cost_total_centavos)}
                                     </td>
                                     <Profit value={row.profit_centavos} />
-                                    <td className="px-5 py-4 text-right whitespace-nowrap text-slate-700">
+                                    <td className="px-3 py-4 text-right whitespace-nowrap text-slate-700">
                                         {row.share}%
                                     </td>
-                                    <td className="px-5 py-4 text-right">
+                                    <td className="px-3 py-4 text-right">
                                         <button
                                             type="button"
                                             onClick={(event) => {
                                                 event.stopPropagation();
                                                 view(row.label);
                                             }}
-                                            className="inline-flex h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
+                                            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
                                         >
                                             <Eye size={15} />
                                             View Details
@@ -152,19 +155,19 @@ export function OptionTable({
                         </tbody>
                         <tfoot className="border-t-2 border-slate-200 bg-slate-50 text-sm font-black text-slate-900">
                             <tr>
-                                <td className="px-5 py-4">Total</td>
+                                <td className="px-3 py-4">Total</td>
                                 <td />
-                                <td className="px-5 py-4 text-right whitespace-nowrap">
+                                <td className="px-3 py-4 text-right whitespace-nowrap">
                                     {formatUnits(data.pieces, 'Piece')}
                                 </td>
-                                <td className="px-5 py-4 text-right whitespace-nowrap">
+                                <td className="px-3 py-4 text-right whitespace-nowrap">
                                     {formatPeso(data.price_total_centavos)}
                                 </td>
-                                <td className="px-5 py-4 text-right whitespace-nowrap">
+                                <td className="px-3 py-4 text-right whitespace-nowrap">
                                     {money(data.cost_total_centavos)}
                                 </td>
                                 <Profit value={data.profit_centavos} />
-                                <td className="px-5 py-4 text-right">100%</td>
+                                <td className="px-3 py-4 text-right">100%</td>
                                 <td />
                             </tr>
                         </tfoot>
@@ -331,7 +334,7 @@ function Profit({
     return (
         <td
             className={cn(
-                'px-5 text-right font-black whitespace-nowrap',
+                'px-3 text-right font-black whitespace-nowrap',
                 compact ? 'py-3' : 'py-4',
                 value === null
                     ? 'text-slate-400'
@@ -539,7 +542,7 @@ function Axes({
     xOf,
 }: {
     ticks: number[];
-    rows: TrendRow[];
+    rows: { label: string; from: string }[];
     xOf: (index: number) => number;
 }) {
     const top = ticks[ticks.length - 1];
@@ -572,7 +575,10 @@ function Axes({
                 );
             })}
             {rows.map((row, index) =>
-                index % every === 0 || index === rows.length - 1 ? (
+                index === rows.length - 1 ||
+                (index % every === 0 &&
+                    // Not so close to the last date that the two overlap.
+                    rows.length - 1 - index > every / 2) ? (
                     <text
                         key={row.from}
                         x={xOf(index)}
@@ -703,5 +709,259 @@ function Count({
                 ? '—'
                 : `${signed && value > 0 ? '+' : ''}${value.toLocaleString('en-PH')}`}
         </td>
+    );
+}
+
+const trendBy: { value: SalesTrendBy; label: string }[] = [
+    { value: 'day', label: 'Day' },
+    { value: 'week', label: 'Week' },
+    { value: 'month', label: 'Month' },
+];
+
+/**
+ * Sales Report, Sales Trend (27 Nov 2026): per day, week or month of the
+ * period, a graph of the sales (bars) and the gross profit (line), then the
+ * table with the orders, pieces, sales, cost and profit, and the TOTAL.
+ * One product or all; Export to Excel downloads the table.
+ */
+export function SalesTrendView({
+    trend,
+    products,
+    product,
+    onProduct,
+    onBy,
+    exportUrl,
+}: {
+    trend: SalesTrend;
+    products: { id: number; name: string }[];
+    product: number | null;
+    onProduct: (product: number | null) => void;
+    onBy: (by: SalesTrendBy) => void;
+    exportUrl: string;
+}) {
+    const unit = { day: 'Day', week: 'Week', month: 'Month' }[trend.by];
+    // The table lists only the days (weeks, months) with sales; the graph shows them all.
+    const soldRows = trend.rows.filter((row) => row.orders > 0);
+    const unitWords = { day: 'days', week: 'weeks', month: 'months' }[trend.by];
+
+    return (
+        <div className="space-y-5 p-6">
+            <Toolbar exportUrl={exportUrl}>
+                <div className="flex flex-wrap items-center gap-3">
+                    <label className="flex items-center gap-2 text-sm font-bold text-slate-700">
+                        Product
+                        <select
+                            value={product ?? ''}
+                            onChange={(event) =>
+                                onProduct(
+                                    event.target.value === ''
+                                        ? null
+                                        : Number(event.target.value),
+                                )
+                            }
+                            className="h-11 w-64 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-900 shadow-sm"
+                        >
+                            <option value="">All products</option>
+                            {products.map((option) => (
+                                <option key={option.id} value={option.id}>
+                                    {option.name}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <div className="flex items-center gap-2 text-sm font-bold text-slate-700">
+                        Show by
+                        <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+                            {trendBy.map((option) => (
+                                <button
+                                    key={option.value}
+                                    type="button"
+                                    onClick={() => onBy(option.value)}
+                                    aria-pressed={trend.by === option.value}
+                                    className={cn(
+                                        'rounded-lg px-3.5 py-1.5 text-sm font-black transition',
+                                        trend.by === option.value
+                                            ? 'bg-[#0D6EFD] text-white shadow-sm'
+                                            : 'text-slate-600 hover:bg-white',
+                                    )}
+                                >
+                                    {option.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            </Toolbar>
+
+            <ChartCard
+                title={`Sales per ${unit.toLowerCase()}`}
+                note="What buyers paid for the items released to them, and the gross profit."
+                legend={[
+                    ['bg-[#0D6EFD]', 'Total Sales'],
+                    ['bg-emerald-500', 'Gross Profit'],
+                ]}
+            >
+                <SalesBars rows={trend.rows} />
+            </ChartCard>
+
+            <TableScroll>
+                <table className="w-full min-w-160 text-sm">
+                    <thead className="bg-slate-50">
+                        <tr>
+                            <TableHeading>{unit}</TableHeading>
+                            <TableHeading align="right">Orders</TableHeading>
+                            <TableHeading align="right">
+                                Pieces Sold
+                            </TableHeading>
+                            <TableHeading align="right">
+                                Total Sales
+                            </TableHeading>
+                            <TableHeading align="right">
+                                Total Cost
+                            </TableHeading>
+                            <TableHeading align="right">
+                                Gross Profit
+                            </TableHeading>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {soldRows.length === 0 && (
+                            <tr>
+                                <td
+                                    colSpan={6}
+                                    className="px-5 py-10 text-center text-sm text-slate-500"
+                                >
+                                    Nothing was released to buyers in this
+                                    period.
+                                </td>
+                            </tr>
+                        )}
+                        {soldRows.map((row) => (
+                            <tr
+                                key={row.from}
+                                className="border-t border-slate-100"
+                            >
+                                <td className="px-5 py-2.5 font-bold whitespace-nowrap text-slate-900">
+                                    {row.label}
+                                </td>
+                                <Count value={row.orders} />
+                                <Count value={row.pieces} />
+                                <td
+                                    className={cn(
+                                        'px-5 py-2.5 text-right font-black whitespace-nowrap',
+                                        row.price_total_centavos === 0
+                                            ? 'text-slate-300'
+                                            : 'text-slate-900',
+                                    )}
+                                >
+                                    {row.price_total_centavos === 0
+                                        ? '—'
+                                        : formatPeso(row.price_total_centavos)}
+                                </td>
+                                <td className="px-5 py-2.5 text-right whitespace-nowrap text-slate-700">
+                                    {row.price_total_centavos === 0
+                                        ? ''
+                                        : money(row.cost_total_centavos)}
+                                </td>
+                                {row.price_total_centavos === 0 ? (
+                                    <td />
+                                ) : (
+                                    <Profit
+                                        value={row.profit_centavos}
+                                        compact
+                                    />
+                                )}
+                            </tr>
+                        ))}
+                    </tbody>
+                    <tfoot className="border-t-2 border-slate-200 bg-slate-50 text-sm font-black text-slate-900">
+                        <tr>
+                            <td className="px-5 py-3">Total</td>
+                            <td className="px-5 py-3 text-right">
+                                {trend.totals.orders.toLocaleString('en-PH')}
+                            </td>
+                            <td className="px-5 py-3 text-right whitespace-nowrap">
+                                {formatUnits(trend.totals.pieces, 'Piece')}
+                            </td>
+                            <td className="px-5 py-3 text-right whitespace-nowrap">
+                                {formatPeso(trend.totals.price_total_centavos)}
+                            </td>
+                            <td className="px-5 py-3 text-right whitespace-nowrap">
+                                {money(trend.totals.cost_total_centavos)}
+                            </td>
+                            <Profit
+                                value={trend.totals.profit_centavos}
+                                compact
+                            />
+                        </tr>
+                    </tfoot>
+                </table>
+            </TableScroll>
+            {soldRows.length > 0 && soldRows.length < trend.rows.length && (
+                <p className="text-xs text-slate-500">
+                    {unit === 'Day'
+                        ? 'Days'
+                        : unit === 'Week'
+                          ? 'Weeks'
+                          : 'Months'}{' '}
+                    with no sales are not listed; the graph shows all{' '}
+                    {unitWords}.
+                </p>
+            )}
+        </div>
+    );
+}
+
+/** Sales as bars and the gross profit as a line, on one scale. */
+function SalesBars({ rows }: { rows: SalesTrendRow[] }) {
+    const ticks = scale(
+        Math.max(...rows.map((row) => row.price_total_centavos / 100)),
+    );
+    const top = ticks[ticks.length - 1];
+    const slot = plotWidth / rows.length;
+    const bar = Math.max(2, Math.min(28, slot * 0.6));
+    const xOf = (index: number) => chart.left + slot * index + slot / 2;
+    const yOf = (pesos: number) =>
+        chart.top + plotHeight - (Math.max(0, pesos) / top) * plotHeight;
+    const bottom = chart.top + plotHeight;
+    const profitPoints = rows
+        .map((row, index) =>
+            row.profit_centavos === null
+                ? null
+                : `${xOf(index)},${yOf(row.profit_centavos / 100)}`,
+        )
+        .filter((point): point is string => point !== null);
+
+    return (
+        <svg
+            viewBox={`0 0 ${chart.width} ${chart.height}`}
+            className="h-auto w-full"
+            role="img"
+            aria-label="Sales and gross profit per day, week or month"
+        >
+            <Axes ticks={ticks} rows={rows} xOf={xOf} />
+            {rows.map((row, index) => (
+                <rect
+                    key={row.from}
+                    x={xOf(index) - bar / 2}
+                    y={yOf(row.price_total_centavos / 100)}
+                    width={bar}
+                    height={bottom - yOf(row.price_total_centavos / 100)}
+                    rx={2}
+                    className="fill-[#0D6EFD]"
+                >
+                    <title>{`${row.label}: sales ${formatPeso(row.price_total_centavos)}${row.profit_centavos === null ? '' : `, profit ${formatPeso(row.profit_centavos)}`}`}</title>
+                </rect>
+            ))}
+            {profitPoints.length > 1 && (
+                <polyline
+                    points={profitPoints.join(' ')}
+                    fill="none"
+                    className="stroke-emerald-500"
+                    strokeWidth={2.5}
+                    strokeLinejoin="round"
+                />
+            )}
+        </svg>
     );
 }

@@ -28,7 +28,7 @@ type Filters = ReportPeriod & {
 };
 
 /**
- * Sales Reports > Cancelled (25 Nov 2026): the orders and preorders
+ * Reports > Cancelled Orders (25 Nov 2026; renamed 27 Nov): the orders and preorders
  * cancelled in a period, newest first, with who cancelled them (the buyer,
  * a staff member, or expired) and why. View Details lists the items.
  */
@@ -107,11 +107,11 @@ export default function CancelledReport({
 
     return (
         <>
-            <Head title="Cancelled" />
+            <Head title="Cancelled Orders" />
 
             <div className="space-y-6">
                 <PageHeader
-                    title="Cancelled"
+                    title="Cancelled Orders"
                     description="Orders and preorders cancelled in the period: who cancelled them and why."
                 />
 

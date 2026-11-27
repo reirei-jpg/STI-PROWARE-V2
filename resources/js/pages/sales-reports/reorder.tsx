@@ -32,7 +32,7 @@ const statusClasses: Record<string, string> = {
 };
 
 /**
- * Sales Reports > Reorder Products (25 Nov 2026): every size or color at
+ * Reports > Reorder Report (25 Nov 2026; renamed 27 Nov): every size or color at
  * or below its Reorder Point, Out of stock first, with what to order on the
  * eStore. View Details shows how the Reorder Point and the suggested order
  * were worked out.
@@ -100,11 +100,11 @@ export default function ReorderProducts({
 
     return (
         <>
-            <Head title="Reorder Products" />
+            <Head title="Reorder Report" />
 
             <div className="space-y-6">
                 <PageHeader
-                    title="Reorder Products"
+                    title="Reorder Report"
                     description="Sizes and colors at or below their Reorder Point, with how many to order on the eStore. Out of stock first."
                 />
 

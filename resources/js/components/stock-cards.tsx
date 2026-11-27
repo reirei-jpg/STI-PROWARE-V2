@@ -391,7 +391,7 @@ function BestSellerList({ data }: { data: StockCardsData }) {
                     })}
                     className={footerLink}
                 >
-                    See Sales Reports
+                    See Sales Report
                     <ArrowRight size={15} />
                 </Link>
             </ListFooter>
