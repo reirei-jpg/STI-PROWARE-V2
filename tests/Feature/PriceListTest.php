@@ -104,7 +104,7 @@ test('What we sold shows each product\'s eStore Unit Price now and how it change
         ->assertInertia(fn (Assert $page) => $page->has('sold.data', 1)->where('sold.data.0.product_name', 'STI Lanyard'));
     // The old Prices tab is part of What we sold now.
     $this->get(route('sales-reports.index', ['tab' => 'prices']))
-        ->assertSessionHasErrors(['tab' => 'Choose Sales, Sales Trend, Top Sellers, By Size, By Color or By Grade on the Sales Report, or eStore Purchases, Stock Movement, Fast & Slow Moving or Free Uniforms Issued on the Inventory Report. Prices are on Sales.']);
+        ->assertSessionHasErrors(['tab' => 'Choose Sales, Sales Trend, Top Sellers, By Size, By Color or By Grade on the Sales Report, or Purchase Orders, Stock Movement, Fast-Moving Items, Slow-Moving Items or Free Uniform Issuance on the Inventory Report. Prices are on Sales.']);
 });
 
 test('a product\'s sizes are one row on What we sold; View Details has each size and what Head Office charged on every eStore order', function () {

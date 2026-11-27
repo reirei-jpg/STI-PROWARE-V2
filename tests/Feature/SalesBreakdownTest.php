@@ -81,42 +81,43 @@ test('grade levels come from the Program option, then the category', function (?
     [null, ProductCategory::ProwareMerchandise, 'Not grade-specific'],
 ]);
 
-test('the stock trend shows what came in and went out each day, and the stock at the end', function () {
+test('Stock Movement shows each product\'s opening stock, what came in and went out, and the closing stock, with each size or color and every entry', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-24 15:00', 'Asia/Manila'));
-    $variant = ProductVariant::factory()->for(Product::factory()->create())->create(['stock_on_hand' => 12]);
+    $variant = ProductVariant::factory()->for(Product::factory()->create(['name' => 'STI Bucket Hat']))->create(['stock_on_hand' => 12]);
     $move = fn (StockMovementType $type, int $quantity, string $at) => StockMovement::factory()->for($variant, 'variant')->create(['type' => $type, 'quantity' => $quantity, 'balance_after' => 0, 'created_at' => $at]);
+    $move(StockMovementType::Delivery, 20, '2026-10-20 09:00');
     $move(StockMovementType::Delivery, 20, '2026-11-02 09:00');
     $move(StockMovementType::Sale, -5, '2026-11-02 10:00');
+    $move(StockMovementType::FreePromo, -2, '2026-11-05 10:00');
     $move(StockMovementType::Correction, -1, '2026-11-10 10:00');
-    $move(StockMovementType::Sale, -2, '2026-11-24 09:00');
 
-    $trend = SalesBreakdown::stockTrend(CarbonImmutable::parse('2026-11-01'), CarbonImmutable::parse('2026-11-24')->endOfDay(), $variant->product_id);
-    $byDay = collect($trend['rows'])->keyBy('from');
+    // November 1 to 9: what the 10th's correction changed comes after the end.
+    $rows = SalesBreakdown::stockMovement(CarbonImmutable::parse('2026-11-01'), CarbonImmutable::parse('2026-11-09')->endOfDay(), null)->items();
 
-    expect($trend['by'])->toBe('day')
-        ->and($byDay['2026-11-02'])->toMatchArray(['received' => 20, 'sold' => 5, 'stock_at_end' => 15])
-        ->and($byDay['2026-11-10'])->toMatchArray(['corrections' => -1, 'stock_at_end' => 14])
-        ->and($byDay['2026-11-24'])->toMatchArray(['sold' => 2, 'stock_at_end' => 12]);
+    expect(collect($rows)->firstWhere('product_name', 'STI Bucket Hat'))->toMatchArray(['opening' => 0, 'received' => 20, 'sold' => 5, 'free' => 2, 'adjustments' => 0, 'closing' => 13]);
+
+    $details = SalesBreakdown::stockMovementDetails($variant->product_id, CarbonImmutable::parse('2026-11-01'), CarbonImmutable::parse('2026-11-24')->endOfDay());
+    expect($details['variants'][0])->toMatchArray(['received' => 20, 'sold' => 5, 'free' => 2, 'adjustments' => -1, 'closing' => 12])
+        ->and(array_column($details['entries'], 'type'))->toBe(['Delivery', 'Sale', 'Free (promo)', 'Correction']);
 });
-
-test('the Sales Reports page has the By Size, By Color, By Grade, Fast & Slow Moving and Stock Trend tabs, and refuses what does not exist', function () {
+test('the reports have the By Size, By Color, By Grade, Fast-Moving Items, Slow-Moving Items and Stock Movement tabs, and refuse what does not exist', function () {
     $this->actingAs($this->specialist);
 
     foreach (['size', 'color', 'grade'] as $group) {
         $this->get(route('sales-reports.index', ['tab' => $group]))
             ->assertInertia(fn (Assert $page) => $page->where('options.group', $group)->where('movement', null));
     }
-    $this->get(route('sales-reports.inventory', ['tab' => 'movement']))
+    $this->get(route('sales-reports.inventory', ['tab' => 'fast']))
         ->assertInertia(fn (Assert $page) => $page->has('movement.rows.data')->where('options', null));
     $this->get(route('sales-reports.inventory', ['tab' => 'trend']))
-        ->assertInertia(fn (Assert $page) => $page->has('trend.rows')->has('trend_products'));
-    $this->get(route('sales-reports.inventory', ['tab' => 'trend', 'product' => 999999]))
+        ->assertInertia(fn (Assert $page) => $page->has('stock_movement.data')->where('movement', null));
+    $this->get(route('sales-reports.index', ['tab' => 'sales_trend', 'product' => 999999]))
         ->assertSessionHasErrors(['product' => 'That product was not found. Choose one from the list, or All products.']);
     $this->get(route('sales-reports.index', ['tab' => 'options']))
         ->assertSessionHasErrors(['tab']);
 });
 
-test('Fast & Slow Moving marks 10 or more pieces sold as Fast, fewer or none as Slow (the slowest first), and refuses another choice', function () {
+test('Fast-Moving Items are 10 or more pieces sold, Slow-Moving Items fewer or none (the slowest first), each on its own tab', function () {
     releasedOptionPieces(Product::factory()->create(['name' => 'STI Bucket Hat']), [['option' => 'Size', 'choice' => 'L/XL']], 12);
     releasedOptionPieces(Product::factory()->create(['name' => 'STI Mug']), [['option' => 'Color', 'choice' => 'White']], 3);
     $umbrella = Product::factory()->create(['name' => 'STI Umbrella', 'status' => ProductStatus::Available]);
@@ -130,15 +131,16 @@ test('Fast & Slow Moving marks 10 or more pieces sold as Fast, fewer or none as 
         ->and(collect(SalesBreakdown::movement($from, $to, 'fast')['rows']->items())->first())->toMatchArray(['product_name' => 'STI Bucket Hat', 'pieces' => 12, 'price_total_centavos' => 120000, 'profit_centavos' => 48000]);
 
     $this->actingAs($this->specialist)
-        ->get(route('sales-reports.inventory', ['tab' => 'movement', 'speed' => 'slow']))
-        ->assertInertia(fn (Assert $page) => $page->where('filters.speed', 'slow')->has('movement.rows.data', 2));
-    $this->get(route('sales-reports.inventory', ['tab' => 'movement', 'speed' => 'medium']))
-        ->assertSessionHasErrors(['speed' => 'Choose All products, Fast-moving or Slow-moving.']);
+        ->get(route('sales-reports.inventory', ['tab' => 'slow']))
+        ->assertInertia(fn (Assert $page) => $page->where('filters.tab', 'slow')->has('movement.rows.data', 2));
+    // The old Fast & Slow Moving tab (one tab with a filter) opens the right one.
+    $this->get(route('sales-reports.inventory', ['tab' => 'movement', 'speed' => 'slow']))
+        ->assertRedirect(route('sales-reports.inventory', ['tab' => 'slow']));
 });
 
-test('By Size, Fast & Slow Moving and Stock Trend download as CSV files for Excel', function () {
+test('By Size, Fast-Moving Items and Stock Movement download as CSV files for Excel', function () {
     $hat = Product::factory()->create(['name' => 'STI Bucket Hat', 'item_code' => 'UBH01-001']);
-    releasedOptionPieces($hat, [['option' => 'Size', 'choice' => 'L/XL']], 12);
+    releasedOptionPieces($hat, [['option' => 'Size', 'choice' => 'L/XL']], 12)->forceFill(['stock_on_hand' => 3])->save();
     $this->actingAs($this->specialist);
 
     $size = $this->get(route('sales-reports.options.export', ['tab' => 'size']))->assertOk()->streamedContent();
@@ -146,11 +148,11 @@ test('By Size, Fast & Slow Moving and Stock Trend download as CSV files for Exce
         ->toContain('L/XL,1,"STI Bucket Hat 12",12,1200.00,720.00,480.00,100')
         ->toContain('TOTAL,,,12,1200.00,720.00,480.00,100');
 
-    $moving = $this->get(route('sales-reports.movement.export', ['speed' => 'fast']))->assertOk()->streamedContent();
-    expect($moving)->toContain('Showing,Fast-moving')->toContain('"STI Bucket Hat",UBH01-001,');
+    $moving = $this->get(route('sales-reports.movement.export', ['tab' => 'fast']))->assertOk()->streamedContent();
+    expect($moving)->toContain('"STI PROWARE Fast-Moving Items"')->toContain('"STI Bucket Hat",UBH01-001,');
 
-    $trend = $this->get(route('sales-reports.trend.export', ['product' => $hat->id]))->assertOk()->streamedContent();
-    expect($trend)->toContain('Product,"STI Bucket Hat"')->toContain('Day,Received,Sold,"Given Free",Corrections,"Stock at the End"');
+    $stock = $this->get(route('sales-reports.trend.export'))->assertOk()->streamedContent();
+    expect($stock)->toContain('Product,"Item Code","Opening Stock",Received,Sold,"Issued Free",Adjustments,"Closing Stock"')->toContain('"STI Bucket Hat",UBH01-001,');
 
     $this->actingAs(User::factory()->schoolAdmin()->create())
         ->get(route('sales-reports.movement.export'))->assertForbidden();

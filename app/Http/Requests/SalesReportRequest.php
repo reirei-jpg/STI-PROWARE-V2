@@ -20,12 +20,12 @@ class SalesReportRequest extends FormRequest
 {
     public const PERIODS = [...SchoolCalendar::PERIODS, 'custom'];
 
-    public const TABS = ['spent', 'sold', 'sales_trend', 'best', 'size', 'color', 'grade', 'movement', 'trend', 'free'];
+    public const TABS = ['spent', 'sold', 'sales_trend', 'best', 'size', 'color', 'grade', 'fast', 'slow', 'movement', 'trend', 'free'];
 
     /** The tabs of the Sales Report and of the Inventory Report, the first one opening by default. */
     public const SECTIONS = [
         'sales' => ['sold', 'sales_trend', 'best', 'size', 'color', 'grade'],
-        'inventory' => ['spent', 'trend', 'movement', 'free'],
+        'inventory' => ['spent', 'trend', 'fast', 'slow', 'free'],
     ];
 
     /**
@@ -40,7 +40,7 @@ class SalesReportRequest extends FormRequest
             'search' => ['nullable', 'string', 'max:120'],
             'tab' => ['nullable', Rule::in(self::TABS)],
             'details' => ['nullable', 'integer'],
-            'only' => ['nullable', Rule::in(['below_cost'])],
+            'only' => ['nullable', Rule::in(['below_cost', 'short'])],
             // Stock Trend of one product; every product when empty.
             'product' => ['nullable', 'integer', Rule::exists('products', 'id')],
             // Fast & Slow Moving: every product, the Fast-moving or the Slow-moving ones.
@@ -84,7 +84,7 @@ class SalesReportRequest extends FormRequest
             'date_from.before_or_equal' => 'The "From" date cannot be after today.',
             'date_to.before_or_equal' => 'The "To" date cannot be after today.',
             // e.g. an old link to the Prices tab, now part of Sales.
-            'tab.in' => 'Choose Sales, Sales Trend, Top Sellers, By Size, By Color or By Grade on the Sales Report, or eStore Purchases, Stock Movement, Fast & Slow Moving or Free Uniforms Issued on the Inventory Report. Prices are on Sales.',
+            'tab.in' => 'Choose Sales, Sales Trend, Top Sellers, By Size, By Color or By Grade on the Sales Report, or Purchase Orders, Stock Movement, Fast-Moving Items, Slow-Moving Items or Free Uniform Issuance on the Inventory Report. Prices are on Sales.',
             'product.integer' => 'Choose a product from the list, or All products.',
             'product.exists' => 'That product was not found. Choose one from the list, or All products.',
             'speed.in' => 'Choose All products, Fast-moving or Slow-moving.',

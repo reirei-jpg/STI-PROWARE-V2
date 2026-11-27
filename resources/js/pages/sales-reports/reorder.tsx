@@ -170,7 +170,7 @@ export default function ReorderProducts({
                             )}
                         </div>
                     ) : (
-                        <TableScroll stickyActions>
+                        <TableScroll stickyActions className="max-h-none">
                             <table className="w-full min-w-220">
                                 <thead className="bg-slate-50">
                                     <tr>

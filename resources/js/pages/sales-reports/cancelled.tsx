@@ -187,7 +187,7 @@ export default function CancelledReport({
                             </p>
                         </div>
                     ) : (
-                        <TableScroll stickyActions>
+                        <TableScroll stickyActions className="max-h-none">
                             <table className="w-full min-w-240">
                                 <thead className="bg-slate-50">
                                     <tr>

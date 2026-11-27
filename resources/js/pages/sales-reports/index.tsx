@@ -20,11 +20,7 @@ import PurchaseOrderDetailsDialog from '@/components/purchase-order-details-dial
 import ReportPeriodBar from '@/components/report-period-bar';
 import Pagination from '@/components/pagination';
 import Panel, { TableHeading, TableScroll } from '@/components/panel';
-import {
-    OptionTable,
-    SalesTrendView,
-    StockTrendTable,
-} from '@/components/sales-breakdown';
+import { OptionTable, SalesTrendView } from '@/components/sales-breakdown';
 import {
     Dialog,
     DialogClose,
@@ -40,7 +36,8 @@ import type {
     OptionSales,
     SalesByOption,
     SalesTrend,
-    StockTrend,
+    StockMovementProductDetails,
+    StockMovementProduct,
     BestSellerRow,
     FreeRow,
     FreeUniformGroupDetails,
@@ -83,13 +80,14 @@ const reports: Record<
     inventory: {
         title: 'Inventory Report',
         description:
-            'What was bought from the eStore, how the stock moved, the fast and slow moving products, and the free uniforms issued.',
+            'Purchases from the eStore, stock movement, fast- and slow-moving items, and free uniforms issued.',
         url: () => SalesReportController.inventory().url,
         tabs: [
-            { value: 'spent', label: 'eStore Purchases' },
+            { value: 'spent', label: 'Purchase Orders' },
             { value: 'trend', label: 'Stock Movement' },
-            { value: 'movement', label: 'Fast & Slow Moving' },
-            { value: 'free', label: 'Free Uniforms Issued' },
+            { value: 'fast', label: 'Fast-Moving Items' },
+            { value: 'slow', label: 'Slow-Moving Items' },
+            { value: 'free', label: 'Free Uniform Issuance' },
         ],
     },
 };
@@ -111,7 +109,8 @@ export default function SalesReportsIndex({
     options,
     option_details,
     movement,
-    trend,
+    stock_movement,
+    stock_details,
     sales_trend,
     trend_products,
     free,
@@ -135,8 +134,10 @@ export default function SalesReportsIndex({
         fast: number;
         slow: number;
     } | null;
-    /** Stock Trend (panel revision D1). */
-    trend: StockTrend | null;
+    /** Stock Movement per product (27 Nov 2026). */
+    stock_movement: Paginated<StockMovementProduct> | null;
+    /** The product opened with View Details on Stock Movement; undefined until loaded. */
+    stock_details?: StockMovementProductDetails | null;
     /** Sales Trend (27 Nov 2026). */
     sales_trend: SalesTrend | null;
     trend_products: { id: number; name: string }[] | null;
@@ -176,7 +177,7 @@ export default function SalesReportsIndex({
             query.search = merged.search;
         }
 
-        if (merged.tab === 'sold' && merged.only) {
+        if ((merged.tab === 'sold' || merged.tab === 'spent') && merged.only) {
             query.only = merged.only;
         }
 
@@ -189,10 +190,6 @@ export default function SalesReportsIndex({
 
         if (merged.tab === 'sales_trend' && merged.by) {
             query.by = merged.by;
-        }
-
-        if (merged.tab === 'movement' && merged.speed !== 'all') {
-            query.speed = merged.speed;
         }
 
         router.get(report.url(), query, {
@@ -243,7 +240,7 @@ export default function SalesReportsIndex({
                     description={report.description}
                 />
 
-                {section === 'sales' && (
+                {section === 'sales' ? (
                     <SalesNumbers
                         summary={summary}
                         showingBelowCost={filters.only === 'below_cost'}
@@ -251,102 +248,61 @@ export default function SalesReportsIndex({
                             show({ tab: 'sold', only: 'below_cost' })
                         }
                     />
-                )}
-
-                {section === 'inventory' && (
-                    <section className="grid gap-4 sm:grid-cols-2">
-                        {section === 'inventory' && (
-                            <Card
-                                icon={ShoppingCart}
-                                tone="blue"
-                                label="Total Purchases"
-                                value={formatPeso(summary.spent_centavos)}
-                                detail={`${summary.purchase_orders} eStore ${summary.purchase_orders === 1 ? 'order' : 'orders'} (by order date)${summary.spent_for_preorders_centavos > 0 ? ` · ${formatPeso(summary.spent_for_preorders_centavos)} for preorders` : ''}`}
-                                note={
-                                    summary.not_arrived_centavos > 0
-                                        ? `${formatPeso(summary.not_arrived_centavos)} not received (${summary.short_orders} ${summary.short_orders === 1 ? 'order' : 'orders'} closed short) · not included`
-                                        : undefined
-                                }
-                                onClick={() => show({ tab: 'spent' })}
-                            />
-                        )}
-                        {section === 'inventory' && (
-                            <Card
-                                icon={Gift}
-                                tone="amber"
-                                label="Free Uniforms"
-                                value={formatPeso(summary.free_cost_centavos)}
-                                detail={`${formatUnits(summary.free_pieces, 'Piece')} at cost · ${formatPeso(summary.free_price_centavos)} at selling price`}
-                                onClick={() => show({ tab: 'free' })}
-                            />
-                        )}
-                    </section>
+                ) : (
+                    <InventoryNumbers
+                        summary={summary}
+                        showingShort={filters.only === 'short'}
+                        onPurchases={() => show({ tab: 'spent', only: null })}
+                        onShort={() => show({ tab: 'spent', only: 'short' })}
+                        onReceived={() => show({ tab: 'trend', only: null })}
+                        onFree={() => show({ tab: 'free', only: null })}
+                    />
                 )}
 
                 {/* The period in its own card, between the number cards and the tabs (27 Nov 2026). */}
-                {section === 'sales' && (
-                    <Panel>
-                        <ReportPeriodBar
-                            filters={filters}
-                            error={errors.date_from ?? errors.date_to}
-                            onChange={show}
-                        />
-                    </Panel>
-                )}
+                <Panel>
+                    <ReportPeriodBar
+                        filters={filters}
+                        error={errors.date_from ?? errors.date_to}
+                        onChange={show}
+                    />
+                </Panel>
 
                 <Panel>
-                    {section === 'sales' ? (
-                        <SalesTabs
-                            tabs={tabs}
-                            active={filters.tab}
-                            onChange={(tab) =>
-                                show({
-                                    tab,
-                                    only: null,
-                                    speed: 'all',
-                                    by: null,
-                                    product: null,
-                                })
-                            }
-                        />
-                    ) : (
-                        <>
-                            {/* The period first, between the cards and the tabs. */}
-                            <ReportPeriodBar
-                                filters={filters}
-                                error={errors.date_from ?? errors.date_to}
-                                onChange={show}
-                            />
-
-                            <div className="flex justify-center border-b border-slate-100 px-6 py-5">
-                                <div className="inline-flex flex-wrap justify-center rounded-2xl border border-slate-200 bg-slate-50 p-1">
-                                    {tabs.map((tab) => (
-                                        <button
-                                            key={tab.value}
-                                            type="button"
-                                            onClick={() =>
-                                                show({
-                                                    tab: tab.value,
-                                                    only: null,
-                                                    speed: 'all',
-                                                })
-                                            }
-                                            className={cn(
-                                                'rounded-xl px-3 py-2 text-sm font-black transition',
-                                                filters.tab === tab.value
-                                                    ? 'bg-[#0D6EFD] text-white shadow-sm'
-                                                    : 'text-slate-600 hover:bg-white',
-                                            )}
-                                        >
-                                            {tab.label}
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-                        </>
-                    )}
-
-                    {filters.tab === 'sold' && (
+                    <ReportTabs
+                        label={report.title}
+                        tabs={tabs}
+                        active={filters.tab}
+                        onChange={(tab) =>
+                            show({
+                                tab,
+                                only: null,
+                                speed: 'all',
+                                by: null,
+                                product: null,
+                                search: null,
+                            })
+                        }
+                        actions={
+                            filters.tab === 'fast' || filters.tab === 'slow' ? (
+                                <a
+                                    href={
+                                        SalesReportController.exportMovement({
+                                            query: {
+                                                ...exportQuery,
+                                                tab: filters.tab,
+                                            },
+                                        }).url
+                                    }
+                                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-sm font-black whitespace-nowrap text-slate-700 shadow-sm transition hover:bg-slate-50"
+                                >
+                                    <Download size={15} />
+                                    Export to Excel
+                                </a>
+                            ) : undefined
+                        }
+                    />
+                    {(filters.tab === 'sold' || filters.tab === 'trend') && (
                         <div className="border-b border-slate-100 px-6 py-4">
                             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                                 <label className="flex h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 sm:w-72">
@@ -365,9 +321,22 @@ export default function SalesReportsIndex({
                                 </label>
                                 <a
                                     href={
-                                        SalesReportController.export({
-                                            query: exportQuery,
-                                        }).url
+                                        filters.tab === 'trend'
+                                            ? SalesReportController.exportTrend(
+                                                  {
+                                                      query: {
+                                                          ...exportQuery,
+                                                          ...(filters.search
+                                                              ? {
+                                                                    search: filters.search,
+                                                                }
+                                                              : {}),
+                                                      },
+                                                  },
+                                              ).url
+                                            : SalesReportController.export({
+                                                  query: exportQuery,
+                                              }).url
                                     }
                                     className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
                                 >
@@ -378,6 +347,21 @@ export default function SalesReportsIndex({
                         </div>
                     )}
 
+                    {spent && filters.only === 'short' && (
+                        <div className="flex flex-col gap-2 border-b border-amber-100 bg-amber-50/70 px-6 py-3 sm:flex-row sm:items-center sm:justify-between">
+                            <p className="text-sm font-black text-amber-800">
+                                Showing only the orders not fully received
+                                (closed with items missing)
+                            </p>
+                            <button
+                                type="button"
+                                onClick={() => show({ only: null })}
+                                className="inline-flex h-9 items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
+                            >
+                                Show all orders
+                            </button>
+                        </div>
+                    )}
                     {spent && <SpentTable rows={spent} />}
                     {sold && (
                         <>
@@ -428,24 +412,14 @@ export default function SalesReportsIndex({
                             }
                         />
                     )}
-                    {movement && (
-                        <MovementTable
-                            movement={movement}
-                            speed={filters.speed}
-                            onSpeed={(speed) => show({ speed })}
-                            details={sold_details}
-                            exportUrl={
-                                SalesReportController.exportMovement({
-                                    query: {
-                                        ...exportQuery,
-                                        ...(filters.speed !== 'all'
-                                            ? { speed: filters.speed }
-                                            : {}),
-                                    },
-                                }).url
-                            }
-                        />
-                    )}
+                    {movement &&
+                        (filters.tab === 'fast' || filters.tab === 'slow') && (
+                            <MovementTable
+                                movement={movement}
+                                speed={filters.tab}
+                                details={sold_details}
+                            />
+                        )}
                     {sales_trend && (
                         <SalesTrendView
                             trend={sales_trend}
@@ -470,26 +444,11 @@ export default function SalesReportsIndex({
                             }
                         />
                     )}
-                    {trend && (
-                        <StockTrendTable
-                            trend={trend}
-                            products={trend_products ?? []}
-                            product={filters.product}
-                            onProduct={(product) => show({ product })}
-                            exportUrl={
-                                SalesReportController.exportTrend({
-                                    query: {
-                                        ...exportQuery,
-                                        ...(filters.product
-                                            ? {
-                                                  product: String(
-                                                      filters.product,
-                                                  ),
-                                              }
-                                            : {}),
-                                    },
-                                }).url
-                            }
+                    {stock_movement && (
+                        <StockMovementTable
+                            rows={stock_movement}
+                            details={stock_details}
+                            search={filters.search}
                         />
                     )}
                     {free && (
@@ -500,13 +459,6 @@ export default function SalesReportsIndex({
         </>
     );
 }
-
-const toneClasses = {
-    blue: 'bg-blue-50 text-blue-600',
-    green: 'bg-emerald-50 text-emerald-600',
-    red: 'bg-red-50 text-red-600',
-    amber: 'bg-amber-50 text-amber-600',
-} as const;
 
 /**
  * The Sales Report's numbers in one slim row (27 Nov 2026): Total Sales,
@@ -612,94 +564,518 @@ function SalesNumbers({
     );
 }
 
-/** The Sales Report's tabs as plain underlined tabs, on the left above the table. */
-function SalesTabs({
-    tabs,
-    active,
-    onChange,
+/**
+ * The Inventory Report's numbers as four small cards, like the Sales
+ * Report's (27 Nov 2026): what the eStore orders cost, what was not
+ * received (a click shows only those orders), the pieces that arrived from
+ * Head Office, and the free uniforms given (what they cost PROWARE).
+ */
+function InventoryNumbers({
+    summary,
+    showingShort,
+    onPurchases,
+    onShort,
+    onReceived,
+    onFree,
 }: {
-    tabs: { value: SalesTab; label: string }[];
-    active: SalesTab;
-    onChange: (tab: SalesTab) => void;
+    summary: SalesSummary;
+    showingShort: boolean;
+    onPurchases: () => void;
+    onShort: () => void;
+    onReceived: () => void;
+    onFree: () => void;
 }) {
+    const numbers: {
+        label: string;
+        value: string;
+        tone: string;
+        note: string;
+        hint?: string;
+        active?: boolean;
+        onClick: () => void;
+    }[] = [
+        {
+            label: 'Total Purchases',
+            value: formatPeso(summary.spent_centavos),
+            tone: 'text-slate-900',
+            note: `${summary.purchase_orders} ${summary.purchase_orders === 1 ? 'order' : 'orders'}`,
+            onClick: onPurchases,
+        },
+        {
+            label: 'Not Received',
+            value: formatPeso(summary.not_arrived_centavos),
+            tone:
+                summary.not_arrived_centavos > 0
+                    ? 'text-amber-700'
+                    : 'text-slate-400',
+            note: `${summary.short_orders} ${summary.short_orders === 1 ? 'order' : 'orders'}`,
+            active: showingShort,
+            onClick: onShort,
+        },
+        {
+            label: 'Pieces Received',
+            value: formatUnits(summary.received_pieces, 'Piece'),
+            tone: 'text-slate-900',
+            note: 'from Head Office',
+            onClick: onReceived,
+        },
+        {
+            label: 'Free Uniforms Given',
+            value: formatPeso(summary.free_cost_centavos),
+            tone: 'text-slate-900',
+            note: formatUnits(summary.free_pieces, 'Piece'),
+            hint: `Cost to PROWARE. Worth ${formatPeso(summary.free_price_centavos)} at selling price.`,
+            onClick: onFree,
+        },
+    ];
+
     return (
-        <nav
-            aria-label="Sales Report"
-            className="flex gap-1 overflow-x-auto border-b border-slate-200 px-4"
-        >
-            {tabs.map((tab) => (
+        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {numbers.map((number) => (
                 <button
-                    key={tab.value}
+                    key={number.label}
                     type="button"
-                    onClick={() => onChange(tab.value)}
-                    aria-current={active === tab.value ? 'page' : undefined}
+                    onClick={number.onClick}
                     className={cn(
-                        '-mb-px border-b-2 px-3 py-3.5 text-sm font-black whitespace-nowrap transition',
-                        active === tab.value
-                            ? 'border-[#0D6EFD] text-[#0D6EFD]'
-                            : 'border-transparent text-slate-500 hover:text-slate-800',
+                        'flex flex-col rounded-2xl border border-slate-200 bg-white px-5 py-4 text-left shadow-sm transition hover:bg-slate-50',
+                        number.active && 'border-amber-300 bg-amber-50/60',
                     )}
                 >
-                    {tab.label}
+                    <span className="text-xs font-black tracking-wide text-slate-500 uppercase">
+                        {number.label}
+                    </span>
+                    <span className="mt-1 flex items-baseline gap-2">
+                        <span
+                            className={cn(
+                                'text-xl font-black tracking-tight whitespace-nowrap',
+                                number.tone,
+                            )}
+                        >
+                            {number.value}
+                        </span>
+                        <span className="text-xs font-bold whitespace-nowrap text-slate-500">
+                            · {number.note}
+                        </span>
+                    </span>
+                    {number.hint && (
+                        <span className="mt-1 text-xs text-slate-500">
+                            {number.hint}
+                        </span>
+                    )}
                 </button>
             ))}
-        </nav>
+        </section>
+    );
+}
+/**
+ * Stock Movement (Inventory Report, 27 Nov 2026): one row per product, like
+ * the Sales table: the stock at the start of the period, what came in, was
+ * sold, issued free or adjusted, and the stock at the end. View Details has
+ * each size or color and every stock entry of the period.
+ */
+function StockMovementTable({
+    rows,
+    details,
+    search,
+}: {
+    rows: Paginated<StockMovementProduct>;
+    details: StockMovementProductDetails | null | undefined;
+    search: string | null;
+}) {
+    const [viewingId, setViewingId] = useState<number | null>(null);
+
+    const view = (productId: number) => {
+        setViewingId(productId);
+        router.reload({ data: { stock: productId }, only: ['stock_details'] });
+    };
+
+    if (rows.data.length === 0) {
+        return (
+            <Empty
+                icon={search ? Search : TrendingUp}
+                text={
+                    search
+                        ? `No item matches "${search}"`
+                        : 'No stock moved in this period'
+                }
+            />
+        );
+    }
+
+    const number = (value: number, tone = 'text-slate-700', signed = false) => (
+        <td
+            className={cn(
+                'px-2.5 py-4 text-right whitespace-nowrap',
+                value === 0 ? 'text-slate-300' : tone,
+            )}
+        >
+            {value === 0
+                ? '—'
+                : `${signed && value > 0 ? '+' : ''}${value.toLocaleString('en-PH')}`}
+        </td>
+    );
+
+    return (
+        <>
+            <StockMovementDialog
+                open={viewingId !== null}
+                details={
+                    details === null || details?.product_id === viewingId
+                        ? details
+                        : undefined
+                }
+                onClose={() => setViewingId(null)}
+            />
+            <TableScroll stickyActions className="max-h-none [&_th]:px-2">
+                <table className="w-full min-w-180">
+                    <thead className="bg-slate-50">
+                        <tr>
+                            <TableHeading>Product</TableHeading>
+                            <TableHeading align="right">
+                                Opening Stock
+                            </TableHeading>
+                            <TableHeading align="right">Received</TableHeading>
+                            <TableHeading align="right">Sold</TableHeading>
+                            <TableHeading align="right">
+                                Issued Free
+                            </TableHeading>
+                            <TableHeading align="right">
+                                Adjustments
+                            </TableHeading>
+                            <TableHeading align="right">
+                                Closing Stock
+                            </TableHeading>
+                            <TableHeading align="right">Actions</TableHeading>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {rows.data.map((row) => (
+                            <tr
+                                key={row.product_id}
+                                onClick={() => view(row.product_id)}
+                                className="cursor-pointer border-t border-slate-100 align-top text-sm transition hover:bg-slate-50"
+                            >
+                                <td className="min-w-36 px-2.5 py-4">
+                                    <p className="font-black text-slate-900">
+                                        {row.product_name}
+                                    </p>
+                                    <p className="text-xs text-slate-500">
+                                        <span className="whitespace-nowrap">
+                                            {row.variants_count === 1
+                                                ? '1 variant'
+                                                : `${row.variants_count} variants`}
+                                        </span>
+                                        {row.item_code && (
+                                            <span className="font-mono font-black whitespace-nowrap text-blue-700">
+                                                {' '}
+                                                · {row.item_code}
+                                            </span>
+                                        )}
+                                    </p>
+                                </td>
+                                {number(row.opening)}
+                                {number(row.received, 'text-emerald-700')}
+                                {number(row.sold, 'text-blue-700')}
+                                {number(row.free, 'text-amber-700')}
+                                {number(
+                                    row.adjustments,
+                                    row.adjustments < 0
+                                        ? 'text-red-600'
+                                        : 'text-slate-700',
+                                    true,
+                                )}
+                                <td className="px-2.5 py-4 text-right font-black whitespace-nowrap text-slate-900">
+                                    {formatUnits(row.closing, 'Piece')}
+                                </td>
+                                <td className="px-2.5 py-4 text-right">
+                                    <button
+                                        type="button"
+                                        onClick={(event) => {
+                                            event.stopPropagation();
+                                            view(row.product_id);
+                                        }}
+                                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
+                                    >
+                                        <Eye size={15} />
+                                        View Details
+                                    </button>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </TableScroll>
+            <Pagination pagination={rows} itemName="products" />
+        </>
     );
 }
 
-function Card({
-    icon: Icon,
-    tone,
-    label,
-    value,
-    detail,
-    note,
-    onClick,
+/** A product's stock movement: each size or color, then every entry. */
+function StockMovementDialog({
+    open,
+    details,
+    onClose,
 }: {
-    icon: LucideIcon;
-    tone: keyof typeof toneClasses;
+    open: boolean;
+    /** Undefined while it loads. */
+    details: StockMovementProductDetails | null | undefined;
+    onClose: () => void;
+}) {
+    const sectionTitle =
+        'text-sm font-black tracking-wide text-slate-700 uppercase';
+    const cell = 'px-4 py-2.5 text-right whitespace-nowrap';
+
+    return (
+        <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
+            <DialogContent className="flex max-h-[92vh] flex-col gap-0 overflow-hidden rounded-3xl border-slate-200 p-0 sm:max-w-5xl">
+                {!details ? (
+                    <div className="flex flex-col items-center gap-3 px-6 py-16 text-sm font-bold text-slate-500">
+                        <DialogTitle className="sr-only">
+                            Stock movement
+                        </DialogTitle>
+                        <DialogDescription className="sr-only">
+                            Loading
+                        </DialogDescription>
+                        {details === null ? (
+                            'This product was not found.'
+                        ) : (
+                            <>
+                                <LoaderCircle
+                                    size={28}
+                                    className="animate-spin text-blue-600"
+                                />
+                                Loading…
+                            </>
+                        )}
+                    </div>
+                ) : (
+                    <>
+                        <div className="border-b border-slate-100 px-6 py-5">
+                            <DialogTitle className="text-lg font-black text-slate-900">
+                                {details.product_name}
+                            </DialogTitle>
+                            <DialogDescription className="text-sm text-slate-500">
+                                {details.item_code ?? 'No Item Code'} · stock
+                                movement in this period
+                            </DialogDescription>
+                        </div>
+                        <div className="space-y-6 overflow-y-auto px-6 py-5">
+                            <section className="space-y-2">
+                                <h3 className={sectionTitle}>
+                                    By Size or Color
+                                </h3>
+                                <TableScroll className="max-h-none">
+                                    <table className="w-full min-w-160 text-sm">
+                                        <thead className="bg-slate-50">
+                                            <tr>
+                                                <TableHeading>
+                                                    Variant
+                                                </TableHeading>
+                                                <TableHeading align="right">
+                                                    Opening
+                                                </TableHeading>
+                                                <TableHeading align="right">
+                                                    Received
+                                                </TableHeading>
+                                                <TableHeading align="right">
+                                                    Sold
+                                                </TableHeading>
+                                                <TableHeading align="right">
+                                                    Issued Free
+                                                </TableHeading>
+                                                <TableHeading align="right">
+                                                    Adjustments
+                                                </TableHeading>
+                                                <TableHeading align="right">
+                                                    Closing
+                                                </TableHeading>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {details.variants.map((variant) => (
+                                                <tr
+                                                    key={variant.variant_id}
+                                                    className="border-t border-slate-100"
+                                                >
+                                                    <td className="px-4 py-2.5 font-bold text-slate-900">
+                                                        {variant.label}
+                                                    </td>
+                                                    <td className={cell}>
+                                                        {variant.opening}
+                                                    </td>
+                                                    <td className={cell}>
+                                                        {variant.received ||
+                                                            '—'}
+                                                    </td>
+                                                    <td className={cell}>
+                                                        {variant.sold || '—'}
+                                                    </td>
+                                                    <td className={cell}>
+                                                        {variant.free || '—'}
+                                                    </td>
+                                                    <td className={cell}>
+                                                        {variant.adjustments ===
+                                                        0
+                                                            ? '—'
+                                                            : `${variant.adjustments > 0 ? '+' : ''}${variant.adjustments}`}
+                                                    </td>
+                                                    <td
+                                                        className={`${cell} font-black text-slate-900`}
+                                                    >
+                                                        {variant.closing}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </TableScroll>
+                            </section>
+                            <section className="space-y-2">
+                                <h3 className={sectionTitle}>Stock Entries</h3>
+                                {details.entries.length === 0 ? (
+                                    <p className="text-sm text-slate-500">
+                                        No stock moved in this period.
+                                    </p>
+                                ) : (
+                                    <TableScroll className="max-h-none">
+                                        <table className="w-full min-w-160 text-sm">
+                                            <thead className="bg-slate-50">
+                                                <tr>
+                                                    <TableHeading>
+                                                        Date
+                                                    </TableHeading>
+                                                    <TableHeading>
+                                                        Variant
+                                                    </TableHeading>
+                                                    <TableHeading>
+                                                        Entry
+                                                    </TableHeading>
+                                                    <TableHeading align="right">
+                                                        Pieces
+                                                    </TableHeading>
+                                                    <TableHeading align="right">
+                                                        Balance
+                                                    </TableHeading>
+                                                    <TableHeading>
+                                                        By
+                                                    </TableHeading>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {details.entries.map(
+                                                    (entry, index) => (
+                                                        <tr
+                                                            key={`${entry.at}-${index}`}
+                                                            className="border-t border-slate-100"
+                                                        >
+                                                            <td className="px-4 py-2.5 whitespace-nowrap text-slate-700">
+                                                                {formatDateTime(
+                                                                    entry.at,
+                                                                )}
+                                                            </td>
+                                                            <td className="px-4 py-2.5 text-slate-700">
+                                                                {entry.variant}
+                                                            </td>
+                                                            <td className="px-4 py-2.5 text-slate-900">
+                                                                <span className="font-bold">
+                                                                    {entry.type}
+                                                                </span>
+                                                                {entry.note && (
+                                                                    <span className="block text-xs text-slate-500">
+                                                                        {
+                                                                            entry.note
+                                                                        }
+                                                                    </span>
+                                                                )}
+                                                            </td>
+                                                            <td
+                                                                className={cn(
+                                                                    cell,
+                                                                    'font-black',
+                                                                    entry.pieces <
+                                                                        0
+                                                                        ? 'text-red-600'
+                                                                        : 'text-emerald-700',
+                                                                )}
+                                                            >
+                                                                {entry.pieces >
+                                                                0
+                                                                    ? '+'
+                                                                    : ''}
+                                                                {entry.pieces}
+                                                            </td>
+                                                            <td
+                                                                className={cell}
+                                                            >
+                                                                {
+                                                                    entry.balance_after
+                                                                }
+                                                            </td>
+                                                            <td className="px-4 py-2.5 text-slate-700">
+                                                                {entry.by ??
+                                                                    '—'}
+                                                            </td>
+                                                        </tr>
+                                                    ),
+                                                )}
+                                            </tbody>
+                                        </table>
+                                    </TableScroll>
+                                )}
+                            </section>
+                        </div>
+                        <footer className="flex justify-end border-t border-slate-200 bg-slate-50/60 px-6 py-3">
+                            <DialogClose className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50">
+                                Close
+                            </DialogClose>
+                        </footer>
+                    </>
+                )}
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** A report's tabs as plain underlined tabs, on the left above the table. */
+function ReportTabs({
+    label,
+    tabs,
+    active,
+    onChange,
+    actions,
+}: {
     label: string;
-    value: string;
-    detail: string;
-    note?: string;
-    onClick: () => void;
+    tabs: { value: SalesTab; label: string }[];
+    active: SalesTab;
+    onChange: (tab: SalesTab) => void;
+    /** A tab's own button (e.g. Export to Excel), on the right of the tabs. */
+    actions?: ReactNode;
 }) {
     return (
-        <button
-            type="button"
-            onClick={onClick}
-            className="flex flex-col rounded-3xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-        >
-            <span
-                className={cn(
-                    'flex size-11 items-center justify-center rounded-2xl',
-                    toneClasses[tone],
-                )}
+        <div className="flex items-center gap-3 border-b border-slate-200 pr-4">
+            <nav
+                aria-label={label}
+                className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto px-3"
             >
-                <Icon size={21} />
-            </span>
-            <span className="mt-4 text-xs font-black tracking-wide text-slate-500 uppercase">
-                {label}
-            </span>
-            <span
-                className={cn(
-                    'mt-0.5 text-2xl font-black tracking-tight',
-                    tone === 'red'
-                        ? 'text-red-600'
-                        : tone === 'green'
-                          ? 'text-emerald-700'
-                          : 'text-slate-900',
-                )}
-            >
-                {value}
-            </span>
-            <span className="text-sm text-slate-500">{detail}</span>
-            {note && (
-                <span className="mt-2 text-xs font-bold text-amber-700">
-                    {note}
-                </span>
-            )}
-        </button>
+                {tabs.map((tab) => (
+                    <button
+                        key={tab.value}
+                        type="button"
+                        onClick={() => onChange(tab.value)}
+                        aria-current={active === tab.value ? 'page' : undefined}
+                        className={cn(
+                            '-mb-px border-b-2 px-2.5 py-3.5 text-sm font-black whitespace-nowrap transition',
+                            active === tab.value
+                                ? 'border-[#0D6EFD] text-[#0D6EFD]'
+                                : 'border-transparent text-slate-500 hover:text-slate-800',
+                        )}
+                    >
+                        {tab.label}
+                    </button>
+                ))}
+            </nav>
+            {actions}
+        </div>
     );
 }
 
@@ -743,20 +1119,18 @@ function SpentTable({ rows }: { rows: Paginated<SpentRow> }) {
                 onClose={() => setViewingId(null)}
                 readOnly
             />
-            <TableScroll>
-                <table className="w-full min-w-240">
+            <TableScroll stickyActions className="max-h-none [&_th]:px-2">
+                <table className="w-full min-w-180">
                     <thead className="bg-slate-50">
                         <tr>
                             <TableHeading>Order #</TableHeading>
-                            <TableHeading>Date ordered</TableHeading>
+                            <TableHeading>Date Ordered</TableHeading>
                             <TableHeading>Items</TableHeading>
                             <TableHeading>Status</TableHeading>
                             <TableHeading align="right">Received</TableHeading>
-                            <TableHeading align="right">
-                                For preorders
-                            </TableHeading>
+                            <TableHeading align="right">Preorders</TableHeading>
                             <TableHeading align="right">Amount</TableHeading>
-                            <TableHeading>Uploaded by</TableHeading>
+                            <TableHeading>Uploaded By</TableHeading>
                             <TableHeading align="right">
                                 <span className="sr-only">Actions</span>
                             </TableHeading>
@@ -769,21 +1143,21 @@ function SpentTable({ rows }: { rows: Paginated<SpentRow> }) {
                                 onClick={() => setViewingId(row.id)}
                                 className="cursor-pointer border-t border-slate-100 text-sm transition hover:bg-slate-50"
                             >
-                                <td className="px-5 py-4 font-mono font-black text-blue-700">
+                                <td className="px-2.5 py-4 font-mono font-black text-blue-700">
                                     {row.order_number
                                         ? `#${row.order_number}`
                                         : 'No order #'}
                                 </td>
-                                <td className="px-5 py-4 text-slate-700">
+                                <td className="px-2.5 py-4 whitespace-nowrap text-slate-700">
                                     {formatDateOrdered(row.date_ordered)}
                                 </td>
-                                <td className="max-w-64 px-5 py-4 font-semibold text-slate-800">
+                                <td className="max-w-36 px-2.5 py-4 font-semibold text-slate-800">
                                     {row.items_label}
                                 </td>
-                                <td className="px-5 py-4">
+                                <td className="px-2.5 py-4">
                                     <span
                                         className={cn(
-                                            'inline-flex rounded-full px-2.5 py-1 text-xs font-black whitespace-nowrap',
+                                            'inline-flex rounded-full px-2.5 py-1 text-xs font-black',
                                             spentStatusClasses[
                                                 row.delivery_status
                                             ],
@@ -793,7 +1167,7 @@ function SpentTable({ rows }: { rows: Paginated<SpentRow> }) {
                                     </span>
                                 </td>
                                 {/* How much of the order arrived: green all, amber some, red closed short. */}
-                                <td className="px-5 py-4 text-right whitespace-nowrap">
+                                <td className="px-2.5 py-4 text-right whitespace-nowrap">
                                     <span
                                         className={cn(
                                             'font-black',
@@ -819,7 +1193,7 @@ function SpentTable({ rows }: { rows: Paginated<SpentRow> }) {
                                     </span>
                                 </td>
                                 {/* How many of the ordered items were for buyers' preorders. */}
-                                <td className="px-5 py-4 text-right whitespace-nowrap">
+                                <td className="px-2.5 py-4 text-right whitespace-nowrap">
                                     {row.preorder_quantity === null ? (
                                         <span
                                             className="font-black text-slate-300"
@@ -839,8 +1213,8 @@ function SpentTable({ rows }: { rows: Paginated<SpentRow> }) {
                                         </span>
                                     )}
                                 </td>
-                                <td className="px-5 py-4 text-right whitespace-nowrap">
-                                    <p className="text-base font-black text-slate-900">
+                                <td className="px-2.5 py-4 text-right">
+                                    <p className="font-black whitespace-nowrap text-slate-900">
                                         {formatPeso(row.total_centavos)}
                                     </p>
                                     {/* Closed short: only what arrived counts. */}
@@ -862,17 +1236,17 @@ function SpentTable({ rows }: { rows: Paginated<SpentRow> }) {
                                         </>
                                     )}
                                 </td>
-                                <td className="px-5 py-4 text-slate-700">
+                                <td className="px-2.5 py-4 text-slate-700">
                                     {row.uploaded_by}
                                 </td>
-                                <td className="px-5 py-4 text-right">
+                                <td className="px-2.5 py-4 text-right">
                                     <button
                                         type="button"
                                         onClick={(event) => {
                                             event.stopPropagation();
                                             setViewingId(row.id);
                                         }}
-                                        className="inline-flex h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
+                                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
                                     >
                                         <Eye size={15} />
                                         View Details
@@ -892,7 +1266,7 @@ function SpentTable({ rows }: { rows: Paginated<SpentRow> }) {
             )}
             {rows.data.some((row) => row.preorder_quantity === null) && (
                 <p className="border-t border-slate-100 px-6 py-3 text-xs text-slate-500">
-                    For preorders "—": ordered before preorders were counted.
+                    Preorders "—": ordered before preorders were counted.
                 </p>
             )}
             <Pagination pagination={rows} itemName="orders" />
@@ -941,7 +1315,7 @@ function BestSellersTable({
                     same quantity share a rank.
                 </p>
             </div>
-            <TableScroll stickyActions className="[&_th]:px-3">
+            <TableScroll stickyActions className="max-h-none [&_th]:px-3">
                 <table className="w-full min-w-180">
                     <thead className="bg-slate-50">
                         <tr>
@@ -1031,43 +1405,27 @@ function BestSellersTable({
 }
 
 /**
- * Fast & Slow Moving: every product sold in the period or for sale with
- * stock, Fast or Slow, with its pieces sold and the stock left. Show keeps
- * every product, the Fast-moving or the Slow-moving (the slowest first). View
- * Details is the same as on Sales: each size or color and every eStore order.
+ * Fast-Moving Items and Slow-Moving Items (Inventory Report, each its own
+ * tab since 27 Nov 2026): every product sold in the period or for sale with
+ * stock, with its pieces sold and the stock on hand; the slow-moving show the
+ * slowest first. View Details is the same as on Sales: each size or color and
+ * every eStore order.
  */
 function MovementTable({
     movement,
     speed,
-    onSpeed,
     details,
-    exportUrl,
 }: {
     movement: {
         rows: Paginated<MovementRow>;
         fast: number;
         slow: number;
     };
-    speed: SalesReportFilters['speed'];
-    onSpeed: (speed: SalesReportFilters['speed']) => void;
+    speed: 'fast' | 'slow';
     details: SoldDetails | null | undefined;
-    exportUrl: string;
 }) {
     const [viewingId, setViewingId] = useState<number | null>(null);
     const { rows } = movement;
-    const choices: {
-        value: SalesReportFilters['speed'];
-        label: string;
-        count: number;
-    }[] = [
-        {
-            value: 'all',
-            label: 'All products',
-            count: movement.fast + movement.slow,
-        },
-        { value: 'fast', label: 'Fast-moving', count: movement.fast },
-        { value: 'slow', label: 'Slow-moving', count: movement.slow },
-    ];
 
     const view = (productId: number) => {
         setViewingId(productId);
@@ -1085,47 +1443,18 @@ function MovementTable({
                 }
                 onClose={() => setViewingId(null)}
             />
-            <div className="flex flex-col gap-2 border-b border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-1">
-                    {choices.map((choice) => (
-                        <button
-                            key={choice.value}
-                            type="button"
-                            onClick={() => onSpeed(choice.value)}
-                            aria-pressed={speed === choice.value}
-                            className={cn(
-                                'rounded-lg px-3.5 py-2 text-sm font-black transition',
-                                speed === choice.value
-                                    ? 'bg-[#0D6EFD] text-white shadow-sm'
-                                    : 'text-slate-600 hover:bg-white',
-                            )}
-                        >
-                            {choice.label} ({choice.count})
-                        </button>
-                    ))}
-                </div>
-                <a
-                    href={exportUrl}
-                    className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
-                >
-                    <Download size={16} />
-                    Export to Excel
-                </a>
-            </div>
             {rows.data.length === 0 ? (
                 <Empty
                     icon={TrendingUp}
                     text={
                         speed === 'fast'
-                            ? 'No product is fast-moving in this period'
-                            : speed === 'slow'
-                              ? 'No product is slow-moving in this period'
-                              : 'No product was sold or is in stock'
+                            ? 'No item is fast-moving in this period'
+                            : 'No item is slow-moving in this period'
                     }
                 />
             ) : (
-                <TableScroll>
-                    <table className="w-full min-w-220">
+                <TableScroll stickyActions className="max-h-none [&_th]:px-3">
+                    <table className="w-full min-w-180">
                         <thead className="bg-slate-50">
                             <tr>
                                 <TableHeading>Product</TableHeading>
@@ -1136,7 +1465,7 @@ function MovementTable({
                                     Qty Sold
                                 </TableHeading>
                                 <TableHeading align="right">
-                                    Stock Left
+                                    Stock on Hand
                                 </TableHeading>
                                 <TableHeading align="right">
                                     Total Sales
@@ -1161,26 +1490,19 @@ function MovementTable({
                                             {row.product_name}
                                         </p>
                                         <p className="mt-0.5 text-xs text-slate-500">
-                                            {row.variants_count}{' '}
-                                            {row.variants_count === 1
-                                                ? 'variant'
-                                                : 'variants'}
-                                            {row.item_code
-                                                ? ` · ${row.item_code}`
-                                                : ''}
-                                        </p>
-                                        <span
-                                            className={cn(
-                                                'mt-1.5 inline-flex rounded-full px-2.5 py-1 text-xs font-black whitespace-nowrap',
-                                                row.speed === 'fast'
-                                                    ? 'bg-emerald-100 text-emerald-800'
-                                                    : 'bg-amber-100 text-amber-800',
+                                            <span className="whitespace-nowrap">
+                                                {row.variants_count}{' '}
+                                                {row.variants_count === 1
+                                                    ? 'variant'
+                                                    : 'variants'}
+                                            </span>
+                                            {row.item_code && (
+                                                <span className="font-mono font-black whitespace-nowrap text-blue-700">
+                                                    {' '}
+                                                    · {row.item_code}
+                                                </span>
                                             )}
-                                        >
-                                            {row.speed === 'fast'
-                                                ? 'Fast-moving'
-                                                : 'Slow-moving'}
-                                        </span>
+                                        </p>
                                     </td>
                                     <td className="px-3 py-4 text-right font-bold whitespace-nowrap text-slate-900">
                                         {priceRange(
@@ -1290,7 +1612,7 @@ function SoldTable({
                 onClose={() => setViewingId(null)}
             />
             {/* Fits a laptop screen; View Details stays pinned on the right. */}
-            <TableScroll stickyActions className="[&_th]:px-2">
+            <TableScroll stickyActions className="max-h-none [&_th]:px-2">
                 <table className="w-full min-w-180">
                     <thead className="bg-slate-50">
                         <tr>
@@ -1638,8 +1960,8 @@ function FreeTable({
                     selling price.
                 </p>
             </div>
-            <TableScroll>
-                <table className="w-full min-w-240">
+            <TableScroll stickyActions className="max-h-none [&_th]:px-2.5">
+                <table className="w-full min-w-180">
                     <thead className="bg-slate-50">
                         <tr>
                             <TableHeading>Group</TableHeading>
@@ -1663,7 +1985,7 @@ function FreeTable({
                                 onClick={() => view(row)}
                                 className="cursor-pointer border-t border-slate-100 align-top text-sm transition hover:bg-slate-50"
                             >
-                                <td className="px-5 py-4 whitespace-nowrap">
+                                <td className="px-2.5 py-4 whitespace-nowrap">
                                     <p className="font-black text-slate-900">
                                         {row.group_id === null
                                             ? 'Not in a group'
@@ -1678,7 +2000,7 @@ function FreeTable({
                                         </p>
                                     )}
                                 </td>
-                                <td className="px-5 py-4">
+                                <td className="px-2.5 py-4">
                                     <p className="font-bold text-slate-800">
                                         {row.students_count}{' '}
                                         {row.students_count === 1
@@ -1692,7 +2014,7 @@ function FreeTable({
                                         </p>
                                     )}
                                 </td>
-                                <td className="px-5 py-4 text-right whitespace-nowrap">
+                                <td className="px-2.5 py-4 text-right whitespace-nowrap">
                                     <p className="font-black text-slate-800">
                                         {formatUnits(row.pieces, 'Piece')}
                                     </p>
@@ -1702,7 +2024,7 @@ function FreeTable({
                                         </p>
                                     )}
                                 </td>
-                                <td className="px-5 py-4 text-right whitespace-nowrap">
+                                <td className="px-2.5 py-4 text-right whitespace-nowrap">
                                     <p className="font-black text-slate-900">
                                         {formatPeso(row.cost_centavos)}
                                     </p>
@@ -1713,17 +2035,17 @@ function FreeTable({
                                         </p>
                                     )}
                                 </td>
-                                <td className="px-5 py-4 text-right whitespace-nowrap text-slate-700">
+                                <td className="px-2.5 py-4 text-right whitespace-nowrap text-slate-700">
                                     {formatPeso(row.price_centavos)}
                                 </td>
-                                <td className="px-5 py-4 text-right">
+                                <td className="px-2.5 py-4 text-right">
                                     <button
                                         type="button"
                                         onClick={(event) => {
                                             event.stopPropagation();
                                             view(row);
                                         }}
-                                        className="inline-flex h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
+                                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
                                     >
                                         <Eye size={15} />
                                         View Details
@@ -1766,7 +2088,7 @@ function FreePiecesDialog({
                     </DialogDescription>
                 </div>
                 <div className="overflow-y-auto px-6 py-4">
-                    <TableScroll>
+                    <TableScroll className="max-h-none">
                         <table className="w-full min-w-180 text-sm">
                             <thead className="bg-slate-50">
                                 <tr>
@@ -1966,7 +2288,7 @@ function SoldDetailsDialog({
                         <div className="space-y-6 overflow-y-auto px-6 py-5">
                             <section className="space-y-2">
                                 <h3 className={sectionTitle}>Variants Sold</h3>
-                                <TableScroll>
+                                <TableScroll className="max-h-none">
                                     <table className="w-full min-w-240">
                                         <thead className="bg-slate-50">
                                             <tr>
@@ -2037,7 +2359,7 @@ function SoldDetailsDialog({
  */
 function EstoreOrders({ history }: { history: PriceHistory }) {
     return (
-        <TableScroll>
+        <TableScroll className="max-h-none">
             <table className="w-full min-w-180 text-sm">
                 <thead className="bg-slate-50">
                     <tr>

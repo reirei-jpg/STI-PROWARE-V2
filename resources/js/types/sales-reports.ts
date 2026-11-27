@@ -17,7 +17,8 @@ export type SalesTab =
     | 'size'
     | 'color'
     | 'grade'
-    | 'movement'
+    | 'fast'
+    | 'slow'
     | 'trend'
     | 'free';
 
@@ -82,6 +83,40 @@ export type MovementRow = {
     profit_centavos: number | null;
     speed: 'fast' | 'slow';
 };
+/** One product on Stock Movement (Inventory Report): pieces in the period. */
+export type StockMovementProduct = {
+    product_id: number;
+    product_name: string;
+    item_code: string | null;
+    variants_count: number;
+    opening: number;
+    received: number;
+    sold: number;
+    free: number;
+    adjustments: number;
+    closing: number;
+};
+
+/** A product's View Details on Stock Movement. */
+export type StockMovementProductDetails = {
+    product_id: number;
+    product_name: string;
+    item_code: string | null;
+    variants: (Omit<
+        StockMovementProduct,
+        'product_id' | 'product_name' | 'item_code' | 'variants_count'
+    > & { variant_id: number; label: string })[];
+    entries: {
+        at: string;
+        variant: string;
+        type: string;
+        pieces: number;
+        balance_after: number;
+        by: string | null;
+        note: string | null;
+    }[];
+};
+
 /** One day or week on Stock Trend. */
 export type TrendRow = {
     label: string;
@@ -144,6 +179,8 @@ export type SalesSummary = {
     free_cost_centavos: number;
     /** Free uniforms at their normal Price. */
     free_price_centavos: number;
+    /** Pieces that arrived from Head Office (Stock In) in the period. */
+    received_pieces: number;
 };
 
 /** One uploaded eStore order. */
@@ -261,7 +298,7 @@ export type SalesReportFilters = {
     date_to: string;
     search: string | null;
     /** Sales showing only the products sold below cost. */
-    only: 'below_cost' | null;
+    only: 'below_cost' | 'short' | null;
     /** Stock Trend of one product; null for every product. */
     product: number | null;
     /** Fast & Slow Moving: every product, only the Fast-moving or only the Slow-moving. */

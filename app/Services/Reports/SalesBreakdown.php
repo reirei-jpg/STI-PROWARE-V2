@@ -27,8 +27,8 @@ use Illuminate\Pagination\LengthAwarePaginator;
  *
  * @phpstan-type OptionRow array{label: string, products: int, top: string, pieces: int, price_total_centavos: int, cost_total_centavos: int|null, profit_centavos: int|null, share: float}
  * @phpstan-type MovementRow array{product_id: int, product_name: string, item_code: string|null, variants_count: int, price_from_centavos: int, price_to_centavos: int, pieces: int, stock: int, price_total_centavos: int, profit_centavos: int|null, speed: string}
+ * @phpstan-type StockMovementRow array{product_id: int, product_name: string, item_code: string|null, variants_count: int, opening: int, received: int, sold: int, free: int, adjustments: int, closing: int}
  * @phpstan-type SalesTrendRow array{label: string, from: string, orders: int, pieces: int, price_total_centavos: int, cost_total_centavos: int|null, profit_centavos: int|null}
- * @phpstan-type TrendRow array{label: string, from: string, received: int, sold: int, free: int, corrections: int, stock_at_end: int}
  */
 final class SalesBreakdown
 {
@@ -287,6 +287,158 @@ final class SalesBreakdown
         return $rows;
     }
 
+    /**
+     * Stock Movement (Inventory Report, 27 Nov 2026): per product, the
+     * pieces on the shelf at the start of the period, what came in, what was
+     * sold (net of cancellations), given free, adjusted, and what was left at
+     * the end, worked back from the stock now. Products that moved or still
+     * have stock, by name; search by name or Item Code. 20 a page; every row
+     * on one page when $perPage is null (the CSV).
+     *
+     * @return LengthAwarePaginator<int, StockMovementRow>
+     */
+    public static function stockMovement(CarbonImmutable $from, CarbonImmutable $to, ?string $search, ?int $perPage = 20): LengthAwarePaginator
+    {
+        $variants = self::movementByVariant($from, $to);
+        $products = Product::query()
+            ->with('variants:id,product_id')
+            ->when($search !== null, fn ($query) => $query->where(fn ($matches) => $matches
+                ->whereLike('name', "%{$search}%")
+                ->orWhereLike('item_code', "%{$search}%")))
+            ->orderBy('name')
+            ->get(['id', 'name', 'item_code']);
+
+        $rows = $products
+            ->map(function (Product $product) use ($variants): array {
+                $sum = self::emptyMovement();
+
+                foreach ($product->variants as $variant) {
+                    foreach ($variants[$variant->id] ?? [] as $key => $pieces) {
+                        $sum[$key] += $pieces;
+                    }
+                }
+
+                return [
+                    'product_id' => $product->id,
+                    'product_name' => $product->name,
+                    'item_code' => $product->item_code,
+                    'variants_count' => $product->variants->count(),
+                    ...$sum,
+                ];
+            })
+            ->filter(fn (array $row): bool => $row['closing'] !== 0 || $row['opening'] !== 0 || $row['received'] !== 0 || $row['sold'] !== 0 || $row['free'] !== 0 || $row['adjustments'] !== 0)
+            ->values();
+
+        $perPage ??= max(1, $rows->count());
+        $page = min(LengthAwarePaginator::resolveCurrentPage(), max(1, (int) ceil($rows->count() / $perPage)));
+
+        return new LengthAwarePaginator($rows->forPage($page, $perPage)->values(), $rows->count(), $perPage, $page, [
+            'path' => LengthAwarePaginator::resolveCurrentPath(),
+            'query' => request()->query(),
+        ]);
+    }
+
+    /**
+     * A product's View Details on Stock Movement: each size or color with the
+     * same columns, and every stock entry of the period, the oldest first.
+     *
+     * @return array{product_id: int, product_name: string, item_code: string|null, variants: list<array{variant_id: int, label: string, opening: int, received: int, sold: int, free: int, adjustments: int, closing: int}>, entries: list<array{at: string, variant: string, type: string, pieces: int, balance_after: int, by: string|null, note: string|null}>}|null
+     */
+    public static function stockMovementDetails(int $productId, CarbonImmutable $from, CarbonImmutable $to): ?array
+    {
+        $product = Product::query()->with('variants')->find($productId);
+
+        if ($product === null) {
+            return null;
+        }
+
+        $movement = self::movementByVariant($from, $to);
+        $labels = $product->variants->mapWithKeys(fn (ProductVariant $variant): array => [$variant->id => $variant->combination !== '' ? $variant->combination : 'One size']);
+
+        $entries = StockMovement::query()
+            ->with('recorder:id,name')
+            ->whereIn('product_variant_id', $product->variants->pluck('id'))
+            ->whereBetween('created_at', [$from, $to])
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (StockMovement $entry): array => [
+                'at' => $entry->created_at?->toIso8601String() ?? '',
+                'variant' => (string) ($labels[$entry->product_variant_id] ?? ''),
+                'type' => $entry->type->label(),
+                'pieces' => $entry->quantity,
+                'balance_after' => $entry->balance_after,
+                'by' => $entry->recorder?->name,
+                'note' => $entry->reason?->label() ?? $entry->note,
+            ]);
+
+        return [
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'item_code' => $product->item_code,
+            'variants' => array_values($product->variants->map(fn (ProductVariant $variant): array => [
+                'variant_id' => $variant->id,
+                'label' => (string) $labels[$variant->id],
+                ...($movement[$variant->id] ?? self::emptyMovement()),
+            ])->all()),
+            'entries' => array_values($entries->all()),
+        ];
+    }
+
+    /**
+     * @return array{opening: int, received: int, sold: int, free: int, adjustments: int, closing: int}
+     */
+    private static function emptyMovement(): array
+    {
+        return ['opening' => 0, 'received' => 0, 'sold' => 0, 'free' => 0, 'adjustments' => 0, 'closing' => 0];
+    }
+
+    /**
+     * Every size or color's movement in the period: the stock at its end is
+     * today's stock less what changed after it; the stock at its start is
+     * that less what changed during it.
+     *
+     * @return array<int, array{opening: int, received: int, sold: int, free: int, adjustments: int, closing: int}>
+     */
+    private static function movementByVariant(CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $during = StockMovement::query()
+            ->whereBetween('created_at', [$from, $to])
+            ->groupBy('product_variant_id', 'type')
+            ->selectRaw('product_variant_id, type, sum(quantity) as pieces')
+            ->get();
+        $after = StockMovement::query()
+            ->where('created_at', '>', $to)
+            ->groupBy('product_variant_id')
+            ->selectRaw('product_variant_id, sum(quantity) as pieces')
+            ->pluck('pieces', 'product_variant_id');
+
+        $rows = [];
+
+        foreach (ProductVariant::query()->pluck('stock_on_hand', 'id') as $id => $stock) {
+            $rows[$id] = [...self::emptyMovement(), 'closing' => (int) $stock - (int) ($after[$id] ?? 0)];
+        }
+
+        foreach ($during as $line) {
+            $id = (int) $line->getAttribute('product_variant_id');
+            $pieces = (int) $line->getAttribute('pieces');
+            $rows[$id] ??= self::emptyMovement();
+
+            match ($line->type) {
+                StockMovementType::Delivery => $rows[$id]['received'] += $pieces,
+                StockMovementType::FreePromo => $rows[$id]['free'] -= $pieces,
+                StockMovementType::Correction => $rows[$id]['adjustments'] += $pieces,
+                default => $rows[$id]['sold'] -= $pieces,
+            };
+        }
+
+        foreach ($rows as $id => $row) {
+            $rows[$id]['opening'] = $row['closing'] - $row['received'] + $row['sold'] + $row['free'] - $row['adjustments'];
+        }
+
+        return $rows;
+    }
+
     /** How Sales Trend groups the period: per day, per week (from Monday) or per month. */
     public const TREND_BY = ['day', 'week', 'month'];
 
@@ -387,76 +539,5 @@ final class SalesBreakdown
                 'profit_centavos' => $costed ? $sum('profit_centavos') : null,
             ],
         ];
-    }
-
-    /**
-     * Per day (a period of 31 days or less) or per week (from Monday): pieces
-     * received, sold, given free and corrected, and the stock at the end,
-     * worked back from the stock on the shelf now. One product, or all.
-     *
-     * @return array{by: string, rows: list<TrendRow>}
-     */
-    public static function stockTrend(CarbonImmutable $from, CarbonImmutable $to, ?int $productId = null): array
-    {
-        $byDay = $from->diffInDays($to) <= 31;
-        $variantIds = $productId === null ? null : ProductVariant::query()->where('product_id', $productId)->pluck('id')->all();
-
-        $movements = StockMovement::query()
-            ->where('created_at', '>=', $from)
-            ->when($variantIds !== null, fn ($query) => $query->whereIn('product_variant_id', $variantIds))
-            ->get(['type', 'quantity', 'created_at']);
-
-        $stockNow = (int) ProductVariant::query()
-            ->when($variantIds !== null, fn ($query) => $query->whereIn('id', $variantIds))
-            ->sum('stock_on_hand');
-
-        // Changes after the period are taken off today's stock to find the stock at its end.
-        $afterPeriod = (int) $movements->filter(fn (StockMovement $movement): bool => $movement->created_at > $to)->sum('quantity');
-        $stock = $stockNow - $afterPeriod;
-
-        $buckets = [];
-
-        for ($day = $byDay ? $from->startOfDay() : $from->startOfWeek(); $day <= $to; $day = $byDay ? $day->addDay() : $day->addWeek()) {
-            $buckets[$day->toDateString()] = ['from' => $day, 'received' => 0, 'sold' => 0, 'free' => 0, 'corrections' => 0, 'change' => 0];
-        }
-
-        foreach ($movements as $movement) {
-            if ($movement->created_at > $to) {
-                continue;
-            }
-
-            $key = ($byDay ? CarbonImmutable::parse($movement->created_at)->startOfDay() : CarbonImmutable::parse($movement->created_at)->startOfWeek())->toDateString();
-
-            if (! isset($buckets[$key])) {
-                continue;
-            }
-
-            $quantity = (int) $movement->quantity;
-            $buckets[$key]['change'] += $quantity;
-
-            match ($movement->type) {
-                StockMovementType::Delivery => $buckets[$key]['received'] += $quantity,
-                StockMovementType::FreePromo => $buckets[$key]['free'] -= $quantity,
-                StockMovementType::Correction => $buckets[$key]['corrections'] += $quantity,
-                default => $buckets[$key]['sold'] -= $quantity,
-            };
-        }
-
-        $rows = [];
-
-        foreach (array_reverse($buckets, true) as $bucket) {
-            $rows[] = [
-                'label' => $byDay ? $bucket['from']->format('M j') : 'Week of '.$bucket['from']->format('M j'),
-                'from' => $bucket['from']->toDateString(),
-                'received' => $bucket['received'],
-                'sold' => $bucket['sold'],
-                'free' => $bucket['free'],
-                'corrections' => $bucket['corrections'],
-                'stock_at_end' => $stock,
-            ];
-            $stock -= $bucket['change'];
-        }
-
-        return ['by' => $byDay ? 'day' : 'week', 'rows' => array_reverse($rows)];
     }
 }
