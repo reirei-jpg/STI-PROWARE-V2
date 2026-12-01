@@ -81,7 +81,7 @@ test('Stock Movements downloads as a CSV file for Excel, and only the Specialist
     $this->actingAs(User::factory()->cashier()->create())->get(route('products.movements.index'))->assertForbidden();
 });
 
-test('Stock In > Stock History lists the products to choose from, and a product\'s page has every product in its picker', function () {
+test('Stock In > Stock History lists the products, and a link naming one opens its pop-up', function () {
     $this->actingAs($this->specialist)
         ->get(route('products.stock-history', ['search' => 'bucket']))
         ->assertInertia(fn (Assert $page) => $page
@@ -90,8 +90,9 @@ test('Stock In > Stock History lists the products to choose from, and a product\
             ->where('products.data.0.name', 'STI Bucket Hat')
             ->where('products.data.0.stock', 12));
 
-    $this->get(route('products.stock', $this->variant->product_id))
-        ->assertInertia(fn (Assert $page) => $page->has('product_options', 1)->where('product_options.0.name', 'STI Bucket Hat'));
+    // A link naming a product (notices, Products, reports) opens its pop-up at once.
+    $this->get(route('products.stock-history', ['product' => $this->variant->product_id]))
+        ->assertInertia(fn (Assert $page) => $page->where('history.row.name', 'STI Bucket Hat')->where('history.row.stock', 12));
 
     $this->actingAs(User::factory()->cashier()->create())->get(route('products.stock-history'))->assertForbidden();
 });
@@ -102,7 +103,7 @@ test('Stock History > View loads the product\'s sizes and every stock entry, for
     StockMovement::factory()->for($other, 'variant')->create(['type' => StockMovementType::Delivery, 'quantity' => 2, 'balance_after' => 2]);
     $this->actingAs($this->specialist);
 
-    $this->get(route('products.stock-history'))->assertInertia(fn (Assert $page) => $page->missing('history'));
+    $this->get(route('products.stock-history'))->assertInertia(fn (Assert $page) => $page->where('history', null));
     $this->get(route('products.stock-history', ['product' => $product->id]))->assertInertia(fn (Assert $page) => $page
         ->reloadOnly('history', fn (Assert $reload) => $reload
             ->where('history.product.name', 'STI Bucket Hat')

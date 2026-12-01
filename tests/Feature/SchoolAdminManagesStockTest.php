@@ -32,7 +32,7 @@ test('the School Admin opens the stock and product pages', function () {
         route('products.index', ['stock' => 'low']),
         route('products.create'),
         route('products.edit', $product),
-        route('products.stock', $product),
+        route('products.stock-history', ['product' => $product->id]),
         route('purchase-orders.scan'),
         route('deliveries.create'),
         route('item-links.index'),

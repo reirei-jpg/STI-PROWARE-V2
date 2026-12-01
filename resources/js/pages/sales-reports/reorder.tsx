@@ -469,10 +469,12 @@ function ReorderDetailsDialog({
                                 Close
                             </DialogClose>
                             <Link
-                                href={ProductStockController.index(
-                                    row.product_id,
-                                    { query: { variant: row.variant_id } },
-                                )}
+                                href={ProductStockController.choose({
+                                    query: {
+                                        product: row.product_id,
+                                        variant: row.variant_id,
+                                    },
+                                })}
                                 className="inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-5 py-3 text-sm font-black text-white shadow-sm transition hover:bg-blue-700"
                             >
                                 Open Stock History

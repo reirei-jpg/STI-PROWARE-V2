@@ -1117,9 +1117,9 @@ export default function ProductForm({
                             </Link>
                             {product && (
                                 <Link
-                                    href={ProductStockController.index(
-                                        product.id,
-                                    )}
+                                    href={ProductStockController.choose({
+                                        query: { product: product.id },
+                                    })}
                                     className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
                                 >
                                     <Boxes size={18} />

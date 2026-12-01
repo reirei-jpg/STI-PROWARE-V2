@@ -145,7 +145,7 @@ final class SpecialistTasks
                 title: ($low->isEmpty() ? 'Out of stock: ' : 'Reorder now: ').$product->name,
                 detail: $detail.'. Order more in the eStore.',
                 label: 'See stock',
-                url: route('products.stock', $productId),
+                url: route('products.stock-history', ['product' => $productId]),
                 target: ['screen' => 'stock', 'id' => $productId],
             );
         }

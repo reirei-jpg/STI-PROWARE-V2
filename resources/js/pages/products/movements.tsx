@@ -528,9 +528,9 @@ function EntryDialog({
                                 Close
                             </DialogClose>
                             <Link
-                                href={ProductStockController.index(
-                                    row.product_id,
-                                )}
+                                href={ProductStockController.choose({
+                                    query: { product: row.product_id },
+                                })}
                                 className={primaryButtonClassName}
                             >
                                 Open Stock History

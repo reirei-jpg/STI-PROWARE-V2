@@ -20,28 +20,56 @@ final class StockProductList
      */
     public static function page(?string $search, int $perPage = 20): LengthAwarePaginator
     {
-        return Product::query()
+        return self::query()
             ->when($search, fn (Builder $query, string $term) => $query->where(fn (Builder $matches) => $matches
                 ->whereLike('name', "%{$term}%")
                 ->orWhereLike('item_code', "%{$term}%")
                 ->orWhereHas('variants', fn (Builder $variants) => $variants->whereLike('estore_item_code', "%{$term}%"))))
-            ->withCount('variants')
-            ->withSum('variants', 'stock_on_hand')
-            ->withCount(['variants as out_of_stock_count' => fn (Builder $variants) => $variants->where('stock_on_hand', '<=', 0)])
-            ->withCount(['variants as reorder_count' => fn (Builder $variants) => $variants->where('stock_on_hand', '>', 0)->whereColumn('stock_on_hand', '<=', 'reorder_point')])
             ->orderBy('name')
             ->paginate($perPage)
             ->withQueryString()
-            ->through(fn (Product $product): array => [
-                'id' => $product->id,
-                'name' => $product->name,
-                'item_code' => $product->item_code,
-                'status' => $product->status->value,
-                'status_label' => $product->status->label(),
-                'variants_count' => (int) $product->getAttribute('variants_count'),
-                'stock' => (int) $product->getAttribute('variants_sum_stock_on_hand'),
-                'out_of_stock' => (int) $product->getAttribute('out_of_stock_count'),
-                'reorder' => (int) $product->getAttribute('reorder_count'),
-            ]);
+            ->through(self::row(...));
+    }
+
+    /**
+     * One product's row, e.g. for the Stock History pop-up opened from a link.
+     *
+     * @return StockProductRow|null
+     */
+    public static function find(int $productId): ?array
+    {
+        $product = self::query()->whereKey($productId)->first();
+
+        return $product === null ? null : self::row($product);
+    }
+
+    /**
+     * @return Builder<Product>
+     */
+    private static function query(): Builder
+    {
+        return Product::query()
+            ->withCount('variants')
+            ->withSum('variants', 'stock_on_hand')
+            ->withCount(['variants as out_of_stock_count' => fn (Builder $variants) => $variants->where('stock_on_hand', '<=', 0)])
+            ->withCount(['variants as reorder_count' => fn (Builder $variants) => $variants->where('stock_on_hand', '>', 0)->whereColumn('stock_on_hand', '<=', 'reorder_point')]);
+    }
+
+    /**
+     * @return StockProductRow
+     */
+    private static function row(Product $product): array
+    {
+        return [
+            'id' => $product->id,
+            'name' => $product->name,
+            'item_code' => $product->item_code,
+            'status' => $product->status->value,
+            'status_label' => $product->status->label(),
+            'variants_count' => (int) $product->getAttribute('variants_count'),
+            'stock' => (int) $product->getAttribute('variants_sum_stock_on_hand'),
+            'out_of_stock' => (int) $product->getAttribute('out_of_stock_count'),
+            'reorder' => (int) $product->getAttribute('reorder_count'),
+        ];
     }
 }

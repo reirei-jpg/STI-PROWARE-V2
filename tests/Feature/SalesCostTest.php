@@ -474,7 +474,7 @@ test('free uniforms are no longer a reason in Correct Stock, but old ones still 
 
     $this->post(route('products.stock.correct', $variant->product), ['product_variant_id' => $variant->id, 'reason' => 'given_free', 'pieces_to_remove' => 1])
         ->assertSessionHasErrors(['reason' => 'Choose one of the reasons. Free uniforms are recorded on the Free Uniforms page.']);
-    $this->get(route('products.stock', $variant->product))
+    $this->get(route('products.corrections.index'))
         ->assertInertia(fn (Assert $page) => $page->where('reasons', fn ($reasons) => ! collect($reasons)->contains('value', 'given_free')));
     $this->get(route('sales-reports.inventory', ['tab' => 'free']))
         ->assertInertia(fn (Assert $page) => $page->where('summary.free_pieces', 1)->where('free.data.0.group_id', null)->where('free.data.0.items.0.recipient_name', 'Juan Dela Cruz'));

@@ -225,7 +225,7 @@ test('opening a low-stock notice shows the product\'s stock history', function (
     $notice = $this->specialist->notifications()->sole();
 
     $this->post(route('notifications.open', $notice->id))
-        ->assertRedirect(route('products.stock', $variant->product_id));
+        ->assertRedirect(route('products.stock-history', ['product' => $variant->product_id]));
 
     expect($notice->fresh()->read_at)->not->toBeNull();
 });

@@ -29,6 +29,8 @@ import type {
 } from '@/types';
 
 type ProductHistory = {
+    /** The product's row in the list (for the pop-up's top). */
+    row: StockProductRow | null;
     product: StockProduct;
     variants: StockVariant[];
     /** The size shown; null for every size. */
@@ -63,7 +65,10 @@ export default function StockHistoryProducts({
     history?: ProductHistory | null;
 }) {
     const [search, setSearch] = useState(filters.search ?? '');
-    const [opened, setOpened] = useState<StockProductRow | null>(null);
+    // A link naming a product (notices, Products, reports) opens its pop-up at once.
+    const [opened, setOpened] = useState<StockProductRow | null>(
+        history?.row ?? null,
+    );
     const firstRender = useRef(true);
 
     // Search as the user types, after a short pause.
@@ -110,6 +115,19 @@ export default function StockHistoryProducts({
     const open = (product: StockProductRow) => {
         setOpened(product);
         load(product.id, null, 1);
+    };
+
+    // Closing drops the product from the address, so a reload shows the list only.
+    const close = () => {
+        setOpened(null);
+        router.reload({
+            data: {
+                product: undefined,
+                variant: undefined,
+                history_page: undefined,
+            },
+            only: ['history'],
+        });
     };
 
     // Another product's history (from before) counts as loading.
@@ -211,7 +229,7 @@ export default function StockHistoryProducts({
 
             <Dialog
                 open={opened !== null}
-                onOpenChange={(isOpen) => !isOpen && setOpened(null)}
+                onOpenChange={(isOpen) => !isOpen && close()}
             >
                 <DialogContent className={stockDialogClassName}>
                     {opened && (

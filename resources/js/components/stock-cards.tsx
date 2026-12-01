@@ -326,9 +326,9 @@ function LowStockList({ data }: { data: StockCardsData }) {
                                     </p>
                                 </div>
                                 <Link
-                                    href={ProductStockController.index(
-                                        item.product_id,
-                                    )}
+                                    href={ProductStockController.choose({
+                                        query: { product: item.product_id },
+                                    })}
                                     className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-sm font-black text-blue-700 transition hover:bg-blue-100"
                                 >
                                     See stock
