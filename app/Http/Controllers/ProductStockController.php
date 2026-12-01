@@ -8,6 +8,7 @@ use App\Http\Requests\CorrectStockRequest;
 use App\Http\Requests\FilterStockHistoryRequest;
 use App\Models\Product;
 use App\Services\Stock\ProductStock;
+use App\Services\Stock\StockProductList;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -33,31 +34,8 @@ class ProductStockController extends Controller
             ['search.max' => 'The search may not be longer than 120 characters.'],
         )['search'] ?? ''));
 
-        $products = Product::query()
-            ->when($search !== '', fn ($query) => $query->where(fn ($matches) => $matches
-                ->whereLike('name', "%{$search}%")
-                ->orWhereLike('item_code', "%{$search}%")
-                ->orWhereHas('variants', fn ($variants) => $variants->whereLike('estore_item_code', "%{$search}%"))))
-            ->withCount('variants')
-            ->withSum('variants', 'stock_on_hand')
-            ->withCount(['variants as out_of_stock_count' => fn ($variants) => $variants->where('stock_on_hand', '<=', 0)])
-            ->withCount(['variants as reorder_count' => fn ($variants) => $variants->where('stock_on_hand', '>', 0)->whereColumn('stock_on_hand', '<=', 'reorder_point')])
-            ->orderBy('name')
-            ->paginate(20)
-            ->withQueryString()
-            ->through(fn (Product $product): array => [
-                'id' => $product->id,
-                'name' => $product->name,
-                'item_code' => $product->item_code,
-                'status_label' => $product->status->label(),
-                'variants_count' => (int) $product->getAttribute('variants_count'),
-                'stock' => (int) $product->getAttribute('variants_sum_stock_on_hand'),
-                'out_of_stock' => (int) $product->getAttribute('out_of_stock_count'),
-                'reorder' => (int) $product->getAttribute('reorder_count'),
-            ]);
-
         return Inertia::render('products/stock-history', [
-            'products' => $products,
+            'products' => StockProductList::page($search === '' ? null : $search),
             'filters' => ['search' => $search === '' ? null : $search],
         ]);
     }

@@ -4,6 +4,7 @@ namespace App\Actions\Stock;
 
 use App\Enums\StockCorrectionReason;
 use App\Enums\StockMovementType;
+use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\StockMovement;
 use App\Models\User;
@@ -85,5 +86,25 @@ class CorrectStock
         $change = ($correction->quantity > 0 ? '+' : '−').Units::count(abs($correction->quantity), 'Piece');
 
         return "Stock of {$variant->displayName()} corrected: ".number_format($before).' → '.Units::count($correction->balance_after, 'Piece')." ({$change}). Reason: {$correction->reason?->label()}.";
+    }
+
+    /**
+     * Stock Adjustments > Edit, several sizes at once: "Stock of STI Polo
+     * adjusted (Lost): M 10 → 7 pcs (−3 pcs); L 5 → 4 pcs (−1 pc)."
+     *
+     * @param  list<array{0: ProductVariant, 1: StockMovement}>  $corrections
+     */
+    public static function productMessage(Product $product, StockCorrectionReason $reason, array $corrections): string
+    {
+        $lines = array_map(function (array $pair): string {
+            [$variant, $correction] = $pair;
+            $before = $correction->balance_after - $correction->quantity;
+            $change = ($correction->quantity > 0 ? '+' : '−').Units::count(abs($correction->quantity), 'Piece');
+            $label = $variant->choices === [] ? '' : $variant->label().' ';
+
+            return $label.number_format($before).' → '.Units::count($correction->balance_after, 'Piece')." ({$change})";
+        }, $corrections);
+
+        return "Stock of {$product->name} adjusted ({$reason->label()}): ".implode('; ', $lines).'.';
     }
 }
