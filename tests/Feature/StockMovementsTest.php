@@ -61,3 +61,18 @@ test('Stock Movements downloads as a CSV file for Excel, and only the Specialist
     $this->actingAs(User::factory()->schoolAdmin()->create())->get(route('products.movements.index'))->assertOk();
     $this->actingAs(User::factory()->cashier()->create())->get(route('products.movements.index'))->assertForbidden();
 });
+
+test('Stock In > Stock History lists the products to choose from, and a product\'s page has every product in its picker', function () {
+    $this->actingAs($this->specialist)
+        ->get(route('products.stock-history', ['search' => 'bucket']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('products/stock-history')
+            ->where('products.total', 1)
+            ->where('products.data.0.name', 'STI Bucket Hat')
+            ->where('products.data.0.stock', 12));
+
+    $this->get(route('products.stock', $this->variant->product_id))
+        ->assertInertia(fn (Assert $page) => $page->has('product_options', 1)->where('product_options.0.name', 'STI Bucket Hat'));
+
+    $this->actingAs(User::factory()->cashier()->create())->get(route('products.stock-history'))->assertForbidden();
+});

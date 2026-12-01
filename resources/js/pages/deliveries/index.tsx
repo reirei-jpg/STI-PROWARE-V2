@@ -161,11 +161,11 @@ export default function DeliveriesIndex({
 
     return (
         <>
-            <Head title="Stock In" />
+            <Head title="Receive Stock" />
 
             <div className="space-y-6">
                 <PageHeader
-                    title="Stock In"
+                    title="Receive Stock"
                     description={
                         canRecord
                             ? 'What arrived from Head Office and what is still to come. Recording a delivery adds its items to stock and updates their purchase orders.'

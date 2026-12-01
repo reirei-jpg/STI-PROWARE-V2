@@ -125,6 +125,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('products/{product}/sale', [ProductSaleController::class, 'show'])->name('products.sale.show');
         Route::post('products/{product}/sale', [ProductSaleController::class, 'store'])->name('products.sale.store');
         Route::delete('products/{product}/sale', [ProductSaleController::class, 'destroy'])->name('products.sale.destroy');
+        Route::get('products/stock-history', [ProductStockController::class, 'choose'])->name('products.stock-history');
         Route::get('products/{product}/stock', [ProductStockController::class, 'index'])->name('products.stock');
         Route::post('products/{product}/stock-corrections', [ProductStockController::class, 'store'])->name('products.stock.correct');
         // Products > Corrections: every stock correction, Add / Edit (kind and reason only) / View (25 Nov 2026).
