@@ -1,106 +1,85 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
-    ArrowRight,
     ClipboardCheck,
     Eye,
     LoaderCircle,
     Pencil,
-    Plus,
     Search,
-    X,
+    SearchX,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
-import ProductStockController from '@/actions/App/Http/Controllers/ProductStockController';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import StockCorrectionController from '@/actions/App/Http/Controllers/StockCorrectionController';
-import CorrectStockDialog from '@/components/correct-stock-dialog';
+import ConfirmDialog from '@/components/confirm-dialog';
 import InputError from '@/components/input-error';
 import PageHeader from '@/components/page-header';
+import {
+    primaryButtonClassName,
+    secondaryButtonClassName,
+    StockDialogFooter,
+    StockDialogHeader,
+    StockDialogLoading,
+    stockDialogClassName,
+} from '@/components/stock-dialog';
+import {
+    StockPill,
+    StockProductCells,
+    stockTone,
+} from '@/components/stock-product-cells';
 import Pagination from '@/components/pagination';
 import Panel, { TableHeading, TableScroll } from '@/components/panel';
-import {
-    Dialog,
-    DialogClose,
-    DialogContent,
-    DialogDescription,
-    DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
 import { useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 import { confirmLeave } from '@/lib/back-guard';
-import { formatDateTime, formatPeso } from '@/lib/format';
+import { priceInput, wholeNumberInput } from '@/lib/number-input';
 import { formatUnits } from '@/lib/units';
 import { cn, isSameSearch } from '@/lib/utils';
+import { groupVariants } from '@/lib/variant-groups';
 import type {
     Paginated,
     StockCorrectionReasonOption,
-    StockCorrectionRow,
     StockProduct,
+    StockProductRow,
     StockVariant,
 } from '@/types';
 
-type Filters = { search: string | null; reason: string | null };
-
-/** V1's colors: red pieces lost, blue a count, slate the rest. */
-const kindClasses: Record<string, string> = {
-    damaged: 'bg-red-100 text-red-700',
-    lost: 'bg-red-100 text-red-700',
-    returned_to_head_office: 'bg-amber-100 text-amber-800',
-    recount: 'bg-blue-100 text-blue-700',
-    given_free: 'bg-emerald-100 text-emerald-700',
-    other: 'bg-slate-100 text-slate-700',
+/** A size with what one piece last cost on the eStore (null: never delivered). */
+type AdjustVariant = StockVariant & {
+    last_piece_cost_centavos?: number | null;
 };
 
+type ProductStockDetails = {
+    product: StockProduct;
+    variants: AdjustVariant[];
+};
+
+type Opened = { product: StockProductRow; mode: 'view' | 'edit' };
+
+const inputClasses =
+    'h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50';
+
 /**
- * Products > Corrections (25 Nov 2026): every stock correction of every
- * product, newest first. Add Correction (choose the product, then the same
- * pop-up as Correct stock, with the reason typed), Edit (only the kind and
- * the reason; the pieces never change, a wrong count gets a new
- * correction) and View.
+ * Stock In > Stock Adjustments (redone 1 Dec 2026): the products with their
+ * stock. View shows a product's sizes or colors and their pieces; Edit
+ * adjusts several of them at once with one Reason (Other: what happened, typed). Every
+ * adjustment shows in the Stock History and in Stock Movements.
  */
-export default function StockCorrections({
-    corrections,
+export default function StockAdjustments({
+    products,
     filters,
     reasons,
-    kinds,
-    products,
-    add_stock,
+    product_stock,
 }: {
-    corrections: Paginated<StockCorrectionRow>;
-    filters: Filters;
+    products: Paginated<StockProductRow>;
+    filters: { search: string | null };
     reasons: StockCorrectionReasonOption[];
-    kinds: { value: string; label: string }[];
-    /** Loaded when Add Correction opens. */
-    products?: { id: number; name: string }[];
-    /** The product chosen in Add Correction: its sizes and stock. */
-    add_stock?: { product: StockProduct; variants: StockVariant[] } | null;
+    product_stock?: ProductStockDetails | null;
 }) {
+    const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const [search, setSearch] = useState(filters.search ?? '');
-    const [viewing, setViewing] = useState<StockCorrectionRow | null>(null);
-    const [editing, setEditing] = useState<StockCorrectionRow | null>(null);
-    const [choosing, setChoosing] = useState(false);
-    const [addingId, setAddingId] = useState<number | null>(null);
+    const [opened, setOpened] = useState<Opened | null>(null);
     const firstRender = useRef(true);
 
-    const show = (next: Partial<Filters>) => {
-        const merged = { ...filters, ...next };
-        const query: Record<string, string> = {};
-
-        if (merged.search) {
-            query.search = merged.search;
-        }
-
-        if (merged.reason) {
-            query.reason = merged.reason;
-        }
-
-        router.get(StockCorrectionController.index().url, query, {
-            preserveState: true,
-            preserveScroll: true,
-            replace: true,
-        });
-    };
-
-    // Search as the Specialist types, after a short pause.
+    // Search as the user types, after a short pause.
     useEffect(() => {
         if (firstRender.current) {
             firstRender.current = false;
@@ -113,7 +92,16 @@ export default function StockCorrections({
         }
 
         const timer = window.setTimeout(
-            () => show({ search: search.trim() === '' ? null : search.trim() }),
+            () =>
+                router.get(
+                    StockCorrectionController.index().url,
+                    search.trim() === '' ? {} : { search: search.trim() },
+                    {
+                        preserveState: true,
+                        preserveScroll: true,
+                        replace: true,
+                    },
+                ),
             400,
         );
 
@@ -122,23 +110,18 @@ export default function StockCorrections({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search]);
 
-    const openAdd = () => {
-        setChoosing(true);
-
-        if (products === undefined) {
-            router.reload({ only: ['products'] });
-        }
+    const open = (product: StockProductRow, mode: Opened['mode']) => {
+        setOpened({ product, mode });
+        router.reload({
+            data: { product: product.id },
+            only: ['product_stock'],
+        });
     };
 
-    const chooseProduct = (productId: number) => {
-        setChoosing(false);
-        setAddingId(productId);
-        router.reload({ only: ['add_stock'], data: { add: productId } });
-    };
-
-    const adding =
-        addingId !== null && add_stock?.product.id === addingId
-            ? add_stock
+    // Another product's sizes (from before) count as loading.
+    const details =
+        opened && product_stock?.product.id === opened.product.id
+            ? product_stock
             : null;
 
     return (
@@ -148,44 +131,12 @@ export default function StockCorrections({
             <div className="space-y-6">
                 <PageHeader
                     title="Stock Adjustments"
-                    description="Every stock adjustment: damaged, lost or returned pieces, and shelf counts, with the reason and who made it."
-                    actions={
-                        <button
-                            type="button"
-                            onClick={openAdd}
-                            className="inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-blue-700"
-                        >
-                            <Plus size={17} />
-                            Add Adjustment
-                        </button>
-                    }
+                    description="Correct a product's stock when something goes wrong: damaged, lost or returned pieces, or a shelf count. Every adjustment is kept in the Stock History."
                 />
 
                 <Panel>
-                    <div className="flex flex-col gap-3 border-b border-slate-100 px-6 py-4 lg:flex-row lg:items-center lg:justify-between">
-                        <label className="flex items-center gap-2 text-sm font-black text-slate-700">
-                            Kind
-                            <select
-                                value={filters.reason ?? ''}
-                                onChange={(event) =>
-                                    show({
-                                        reason:
-                                            event.target.value === ''
-                                                ? null
-                                                : event.target.value,
-                                    })
-                                }
-                                className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                            >
-                                <option value="">All kinds</option>
-                                {kinds.map((kind) => (
-                                    <option key={kind.value} value={kind.value}>
-                                        {kind.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
-                        <label className="flex h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 lg:w-80">
+                    <div className="border-b border-slate-100 px-6 py-4">
+                        <label className="flex h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 sm:w-80">
                             <Search size={18} className="shrink-0" />
                             <input
                                 type="search"
@@ -194,136 +145,84 @@ export default function StockCorrections({
                                 onChange={(event) =>
                                     setSearch(event.target.value)
                                 }
-                                placeholder="Search product, item code or reason"
+                                placeholder="Search product or item code"
                                 className="w-full min-w-0 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
-                                aria-label="Search product, item code or reason"
+                                aria-label="Search product or item code"
                             />
                         </label>
+                        <InputError className="mt-2" message={errors.search} />
                     </div>
 
-                    {corrections.data.length === 0 ? (
+                    {products.data.length === 0 ? (
                         <div className="px-6 py-16 text-center">
-                            <ClipboardCheck
+                            <SearchX
                                 size={44}
                                 className="mx-auto text-slate-300"
                             />
                             <p className="mt-4 text-lg font-black text-slate-800">
-                                {filters.search || filters.reason
-                                    ? 'No adjustment matches'
-                                    : 'No stock has been adjusted yet'}
+                                {filters.search
+                                    ? 'No product matches the search'
+                                    : 'No product yet'}
                             </p>
                         </div>
                     ) : (
-                        <TableScroll stickyActions>
-                            <table className="w-full min-w-240">
+                        <TableScroll
+                            stickyActions
+                            className="max-h-none [&_th]:px-4 [&_th:first-child]:px-2.5"
+                        >
+                            <table className="w-full min-w-180">
                                 <thead className="bg-slate-50">
                                     <tr>
-                                        <TableHeading>Date</TableHeading>
-                                        <TableHeading>Item</TableHeading>
-                                        <TableHeading>Kind</TableHeading>
+                                        <TableHeading>Product</TableHeading>
+                                        <TableHeading>Status</TableHeading>
                                         <TableHeading align="right">
-                                            Change
+                                            Variants
                                         </TableHeading>
                                         <TableHeading align="right">
-                                            Stock
+                                            Stock on Hand
                                         </TableHeading>
-                                        <TableHeading>Reason</TableHeading>
-                                        <TableHeading>Recorded By</TableHeading>
                                         <TableHeading align="right">
                                             Actions
                                         </TableHeading>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {corrections.data.map((row) => (
+                                    {products.data.map((product) => (
                                         <tr
-                                            key={row.id}
-                                            onClick={() => setViewing(row)}
-                                            className="cursor-pointer border-t border-slate-100 text-sm transition hover:bg-slate-50"
+                                            key={product.id}
+                                            className="border-t border-slate-100 text-sm transition hover:bg-blue-50/40"
                                         >
-                                            <td className="px-5 py-4 whitespace-nowrap text-slate-700">
-                                                {formatDateTime(row.created_at)}
-                                            </td>
-                                            <td className="px-5 py-4">
-                                                <p className="min-w-40 font-black text-slate-900">
-                                                    {row.product_name}
-                                                    {row.variant_label && (
-                                                        <span className="font-bold text-slate-600">
-                                                            {' '}
-                                                            ·{' '}
-                                                            {row.variant_label}
-                                                        </span>
-                                                    )}
-                                                </p>
-                                                {row.item_code && (
-                                                    <p className="mt-0.5 font-mono text-xs text-slate-500">
-                                                        {row.item_code}
-                                                    </p>
-                                                )}
-                                            </td>
-                                            <td className="px-5 py-4">
-                                                <KindPill row={row} />
-                                            </td>
-                                            <td
-                                                className={cn(
-                                                    'px-5 py-4 text-right text-base font-black whitespace-nowrap',
-                                                    row.quantity < 0
-                                                        ? 'text-red-600'
-                                                        : 'text-emerald-700',
-                                                )}
-                                            >
-                                                {change(row.quantity)}
-                                            </td>
-                                            <td className="px-5 py-4 text-right whitespace-nowrap text-slate-700">
-                                                {row.balance_before} →{' '}
-                                                <span className="font-black text-slate-900">
-                                                    {formatUnits(
-                                                        row.balance_after,
-                                                        'Piece',
-                                                    )}
-                                                </span>
-                                            </td>
-                                            <td className="px-5 py-4 text-slate-600">
-                                                <p className="line-clamp-2 min-w-44">
-                                                    {row.note ?? '—'}
-                                                </p>
-                                                {row.edited_at && (
-                                                    <p className="text-xs text-slate-400">
-                                                        Edited
-                                                    </p>
-                                                )}
-                                            </td>
-                                            <td className="px-5 py-4 whitespace-nowrap text-slate-700">
-                                                {row.recorded_by ?? '—'}
-                                            </td>
-                                            <td className="px-5 py-4 text-right">
+                                            <StockProductCells
+                                                product={product}
+                                            />
+                                            <td className="px-2.5 py-4 text-right">
                                                 <div className="flex justify-end gap-2">
                                                     <button
                                                         type="button"
-                                                        onClick={(event) => {
-                                                            event.stopPropagation();
-                                                            setViewing(row);
-                                                        }}
-                                                        className="inline-flex h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 text-sm font-black text-blue-700 transition hover:bg-blue-100"
+                                                        onClick={() =>
+                                                            open(
+                                                                product,
+                                                                'view',
+                                                            )
+                                                        }
+                                                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
                                                     >
                                                         <Eye size={15} />
                                                         View
                                                     </button>
-                                                    {row.can_edit && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={(
-                                                                event,
-                                                            ) => {
-                                                                event.stopPropagation();
-                                                                setEditing(row);
-                                                            }}
-                                                            className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-black text-slate-700 transition hover:bg-slate-50"
-                                                        >
-                                                            <Pencil size={15} />
-                                                            Edit
-                                                        </button>
-                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            open(
+                                                                product,
+                                                                'edit',
+                                                            )
+                                                        }
+                                                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0D6EFD] px-3 text-sm font-black whitespace-nowrap text-white transition hover:bg-blue-700"
+                                                    >
+                                                        <Pencil size={15} />
+                                                        Edit
+                                                    </button>
                                                 </div>
                                             </td>
                                         </tr>
@@ -332,462 +231,655 @@ export default function StockCorrections({
                             </table>
                         </TableScroll>
                     )}
-                    <Pagination
-                        pagination={corrections}
-                        itemName="corrections"
-                    />
+                    <Pagination pagination={products} itemName="products" />
                 </Panel>
             </div>
 
-            <ViewCorrectionDialog
-                row={viewing}
-                onClose={() => setViewing(null)}
-                onEdit={(row) => {
-                    setViewing(null);
-                    setEditing(row);
-                }}
+            <ViewDialog
+                opened={opened?.mode === 'view' ? opened : null}
+                details={details}
+                onEdit={() => opened && setOpened({ ...opened, mode: 'edit' })}
+                onClose={() => setOpened(null)}
             />
-            <EditCorrectionDialog
-                row={editing}
+            <EditDialog
+                opened={opened?.mode === 'edit' ? opened : null}
+                details={details}
                 reasons={reasons}
-                onClose={() => setEditing(null)}
+                onClose={() => setOpened(null)}
             />
-            <ChooseProductDialog
-                open={choosing}
-                products={products}
-                onChoose={chooseProduct}
-                onClose={() => setChoosing(false)}
-            />
-            {addingId !== null && adding === null && (
-                <LoadingOverlay onClose={() => setAddingId(null)} />
-            )}
-            {adding && (
-                <CorrectStockDialog
-                    open
-                    product={adding.product}
-                    variants={adding.variants}
-                    reasons={reasons}
-                    initialVariantId={null}
-                    saveUrl={StockCorrectionController.store().url}
-                    reasonRequired
-                    onClose={() => setAddingId(null)}
-                />
-            )}
         </>
     );
 }
 
-/** "+3 pcs" or "−5 pcs". */
-function change(quantity: number): string {
-    return `${quantity > 0 ? '+' : '−'}${formatUnits(Math.abs(quantity), 'Piece')}`;
-}
-
-function KindPill({ row }: { row: StockCorrectionRow }) {
+/** A group's heading row in the View and Edit tables, e.g. "Grade 12 (Senior High)". */
+function GroupHeading({ name, colSpan }: { name: string; colSpan: number }) {
     return (
-        <span
-            className={cn(
-                'inline-flex rounded-full px-2.5 py-1 text-xs font-black whitespace-nowrap',
-                kindClasses[row.reason ?? 'other'] ??
-                    'bg-slate-100 text-slate-700',
-            )}
-        >
-            {row.reason_label ?? 'Adjustment'}
-        </span>
+        <tr className="border-t-2 border-blue-100 bg-blue-50">
+            <td
+                colSpan={colSpan}
+                className="px-5 py-3 text-base font-black text-blue-800"
+            >
+                {name}
+            </td>
+        </tr>
     );
 }
 
-/** While the chosen product's sizes load. */
-function LoadingOverlay({ onClose }: { onClose: () => void }) {
-    return (
-        <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="max-w-sm rounded-3xl border-slate-200">
-                <DialogTitle className="sr-only">Add Adjustment</DialogTitle>
-                <DialogDescription className="flex flex-col items-center gap-3 py-6 text-sm font-bold text-slate-500">
-                    <LoaderCircle
-                        size={28}
-                        className="animate-spin text-blue-600"
-                    />
-                    Loading the product's sizes…
-                </DialogDescription>
-            </DialogContent>
-        </Dialog>
-    );
+/** A size or color's name; the product's name when it has none. */
+function variantName(details: ProductStockDetails, variant: StockVariant) {
+    return details.product.has_options ? variant.label : details.product.name;
 }
 
-/** Add Correction, step 1: which product (search by name). */
-function ChooseProductDialog({
-    open,
-    products,
-    onChoose,
+/** View: the product's sizes or colors with their pieces. */
+function ViewDialog({
+    opened,
+    details,
+    onEdit,
     onClose,
 }: {
-    open: boolean;
-    products: { id: number; name: string }[] | undefined;
-    onChoose: (productId: number) => void;
+    opened: Opened | null;
+    details: ProductStockDetails | null;
+    onEdit: () => void;
     onClose: () => void;
 }) {
-    const [query, setQuery] = useState('');
-    const matches = useMemo(
-        () =>
-            (products ?? []).filter((product) =>
-                product.name.toLowerCase().includes(query.trim().toLowerCase()),
-            ),
-        [products, query],
-    );
-
     return (
         <Dialog
-            open={open}
-            onOpenChange={(isOpen) => {
-                if (!isOpen) {
-                    setQuery('');
-                    onClose();
-                }
-            }}
+            open={opened !== null}
+            onOpenChange={(isOpen) => !isOpen && onClose()}
         >
-            <DialogContent className="flex max-h-[85vh] max-w-lg flex-col gap-0 overflow-hidden rounded-3xl border-slate-200 p-0 [&>button:last-child]:hidden">
-                <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
-                    <div>
-                        <DialogTitle className="text-lg font-black text-slate-900">
-                            Add Adjustment
-                        </DialogTitle>
-                        <DialogDescription className="text-sm text-slate-500">
-                            Choose the product whose stock to correct.
-                        </DialogDescription>
+            <DialogContent className={stockDialogClassName}>
+                {opened && (
+                    <StockDialogHeader
+                        icon={Eye}
+                        label="Stock on Hand"
+                        product={opened.product}
+                    />
+                )}
+                {details === null ? (
+                    <StockDialogLoading text="Loading the variants…" />
+                ) : (
+                    <div className="min-h-0 overflow-y-auto">
+                        <table className="w-full text-sm">
+                            <thead className="sticky top-0 bg-slate-50">
+                                <tr>
+                                    <TableHeading>Variant</TableHeading>
+                                    <TableHeading>Item Code</TableHeading>
+                                    <TableHeading align="right">
+                                        Stock on Hand
+                                    </TableHeading>
+                                    <TableHeading>Status</TableHeading>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {groupVariants(details.variants).map(
+                                    (group) => (
+                                        <Fragment key={group.name ?? 'all'}>
+                                            {group.name && (
+                                                <GroupHeading
+                                                    name={group.name}
+                                                    colSpan={4}
+                                                />
+                                            )}
+                                            {group.items.map(
+                                                ({ variant, label }) => (
+                                                    <tr
+                                                        key={variant.id}
+                                                        className="border-t border-slate-100"
+                                                    >
+                                                        <td
+                                                            className={cn(
+                                                                'py-3 pr-5 font-bold text-slate-900',
+                                                                group.name
+                                                                    ? 'pl-10'
+                                                                    : 'pl-5',
+                                                            )}
+                                                        >
+                                                            {details.product
+                                                                .has_options
+                                                                ? label
+                                                                : details
+                                                                      .product
+                                                                      .name}
+                                                        </td>
+                                                        <td className="px-5 py-3 font-mono text-xs text-slate-600">
+                                                            {variant.estore_item_code ??
+                                                                '—'}
+                                                        </td>
+                                                        <td
+                                                            className={cn(
+                                                                'px-5 py-3 text-right font-black whitespace-nowrap',
+                                                                stockTone(
+                                                                    variant,
+                                                                ),
+                                                            )}
+                                                        >
+                                                            {formatUnits(
+                                                                variant.stock_on_hand,
+                                                                'Piece',
+                                                            )}
+                                                        </td>
+                                                        <td className="px-5 py-3">
+                                                            <StockPill
+                                                                variant={
+                                                                    variant
+                                                                }
+                                                            />
+                                                        </td>
+                                                    </tr>
+                                                ),
+                                            )}
+                                        </Fragment>
+                                    ),
+                                )}
+                            </tbody>
+                        </table>
                     </div>
-                    <DialogClose className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
-                        <X size={20} />
-                        <span className="sr-only">Close</span>
+                )}
+                <StockDialogFooter info="Each variant's stock and reorder status">
+                    <DialogClose className={secondaryButtonClassName}>
+                        Close
                     </DialogClose>
-                </div>
-                <div className="border-b border-slate-100 px-6 py-3">
-                    <label className="flex h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100">
-                        <Search size={18} className="shrink-0" />
-                        <input
-                            type="search"
-                            value={query}
-                            onChange={(event) => setQuery(event.target.value)}
-                            maxLength={120}
-                            placeholder="Search product"
-                            autoFocus
-                            className="w-full min-w-0 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
-                            aria-label="Search product"
-                        />
-                    </label>
-                </div>
-                <div className="min-h-0 overflow-y-auto px-3 py-2">
-                    {products === undefined ? (
-                        <p className="flex items-center justify-center gap-2 py-10 text-sm font-bold text-slate-500">
-                            <LoaderCircle
-                                size={20}
-                                className="animate-spin text-blue-600"
-                            />
-                            Loading the products…
-                        </p>
-                    ) : matches.length === 0 ? (
-                        <p className="py-10 text-center text-sm font-bold text-slate-500">
-                            No product matches “{query.trim()}”.
-                        </p>
-                    ) : (
-                        matches.map((product) => (
-                            <button
-                                key={product.id}
-                                type="button"
-                                onClick={() => {
-                                    setQuery('');
-                                    onChoose(product.id);
-                                }}
-                                className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold text-slate-800 transition hover:bg-blue-50 hover:text-blue-800"
-                            >
-                                {product.name}
-                                <ArrowRight
-                                    size={16}
-                                    className="shrink-0 text-slate-400"
-                                />
-                            </button>
-                        ))
-                    )}
-                </div>
+                    <button
+                        type="button"
+                        disabled={details === null}
+                        onClick={onEdit}
+                        className={primaryButtonClassName}
+                    >
+                        <Pencil size={16} />
+                        Edit
+                    </button>
+                </StockDialogFooter>
             </DialogContent>
         </Dialog>
     );
 }
 
-/** One correction in full. */
-function ViewCorrectionDialog({
-    row,
+/** Edit: one Reason, a number for each size or color to adjust. */
+function EditDialog({
+    opened,
+    details,
+    reasons,
     onClose,
-    onEdit,
 }: {
-    row: StockCorrectionRow | null;
+    opened: Opened | null;
+    details: ProductStockDetails | null;
+    reasons: StockCorrectionReasonOption[];
     onClose: () => void;
-    onEdit: (row: StockCorrectionRow) => void;
 }) {
     return (
-        <Dialog open={row !== null} onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="max-w-lg gap-0 rounded-3xl border-slate-200 p-0 [&>button:last-child]:hidden">
-                {row && (
+        <Dialog
+            open={opened !== null}
+            onOpenChange={(isOpen) => !isOpen && confirmLeave(onClose)}
+        >
+            <DialogContent className={stockDialogClassName}>
+                {opened && details === null && (
                     <>
-                        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
-                            <div>
-                                <DialogTitle className="text-lg font-black text-slate-900">
-                                    {row.product_name}
-                                    {row.variant_label
-                                        ? ` · ${row.variant_label}`
-                                        : ''}
-                                </DialogTitle>
-                                <DialogDescription className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
-                                    <KindPill row={row} />
-                                    {formatDateTime(row.created_at)}
-                                </DialogDescription>
-                            </div>
-                            <DialogClose className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
-                                <X size={20} />
-                                <span className="sr-only">Close</span>
-                            </DialogClose>
-                        </div>
-
-                        <dl className="divide-y divide-slate-100 px-6 py-2 text-sm">
-                            {row.item_code && (
-                                <Fact label="Item code">
-                                    <span className="font-mono">
-                                        {row.item_code}
-                                    </span>
-                                </Fact>
-                            )}
-                            <Fact label="Change">{change(row.quantity)}</Fact>
-                            <Fact label="Stock">
-                                {formatUnits(row.balance_before, 'Piece')} →{' '}
-                                {formatUnits(row.balance_after, 'Piece')}
-                            </Fact>
-                            {row.cost_centavos !== null && (
-                                <Fact label="eStore cost of the added pieces">
-                                    {formatPeso(row.cost_centavos)}
-                                </Fact>
-                            )}
-                            <Fact label="Reason">{row.note ?? '—'}</Fact>
-                            <Fact label="Recorded by">
-                                {row.recorded_by ?? '—'}
-                            </Fact>
-                            {row.edited_at && (
-                                <Fact label="Last edited">
-                                    {row.edited_by ?? '—'} ·{' '}
-                                    {formatDateTime(row.edited_at)}
-                                </Fact>
-                            )}
-                        </dl>
-
-                        <div className="flex flex-wrap justify-end gap-3 border-t border-slate-100 px-6 py-4">
-                            <Link
-                                href={ProductStockController.index(
-                                    row.product_id,
-                                )}
-                                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-black text-slate-700 transition hover:bg-slate-50"
-                            >
-                                Open Stock History
-                            </Link>
-                            {row.can_edit && (
-                                <button
-                                    type="button"
-                                    onClick={() => onEdit(row)}
-                                    className="inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-5 py-3 text-sm font-black text-white shadow-sm transition hover:bg-blue-700"
-                                >
-                                    <Pencil size={16} />
-                                    Edit
-                                </button>
-                            )}
-                        </div>
+                        <StockDialogHeader
+                            icon={ClipboardCheck}
+                            label="Adjust Stock"
+                            product={opened.product}
+                        />
+                        <StockDialogLoading text="Loading the variants…" />
                     </>
                 )}
-            </DialogContent>
-        </Dialog>
-    );
-}
-
-/**
- * Edit: the kind and the typed reason only. One that added pieces can
- * only be a Recount or Other.
- */
-function EditCorrectionDialog({
-    row,
-    reasons,
-    onClose,
-}: {
-    row: StockCorrectionRow | null;
-    reasons: StockCorrectionReasonOption[];
-    onClose: () => void;
-}) {
-    return (
-        <Dialog
-            open={row !== null}
-            onOpenChange={(open) => !open && confirmLeave(onClose)}
-        >
-            <DialogContent className="max-w-lg gap-0 rounded-3xl border-slate-200 p-0 [&>button:last-child]:hidden">
-                {row && (
-                    <EditForm row={row} reasons={reasons} onClose={onClose} />
+                {opened && details && (
+                    <AdjustForm
+                        key={details.product.id}
+                        row={opened.product}
+                        details={details}
+                        reasons={reasons}
+                        onClose={onClose}
+                    />
                 )}
             </DialogContent>
         </Dialog>
     );
 }
 
-function EditForm({
+type AdjustFormData = {
+    reason: string;
+    note: string;
+    /** By size or color id: pieces to take out, or the count on the shelf. */
+    amounts: Record<number, string>;
+    /** By size or color id: pesos per piece, for a count that adds pieces. */
+    costs: Record<number, string>;
+};
+
+function AdjustForm({
     row,
+    details,
     reasons,
     onClose,
 }: {
-    row: StockCorrectionRow;
+    /** The product's row in the list, for the pop-up's top. */
+    row: StockProductRow;
+    details: ProductStockDetails;
     reasons: StockCorrectionReasonOption[];
     onClose: () => void;
 }) {
-    const form = useForm({ reason: row.reason ?? '', note: row.note ?? '' });
-    const { data, setData, processing, errors } = form;
-    // Pieces added can only be a count (Recount or Other).
-    const kinds = reasons.filter(
-        (reason) => row.quantity < 0 || !reason.removes_pieces,
-    );
-    const note = data.note.trim();
-    const noteProblem =
-        note === ''
-            ? null
-            : note.length < 5
-              ? 'Write at least 5 characters.'
-              : null;
+    const form = useForm<AdjustFormData>({
+        reason: '',
+        note: '',
+        amounts: {},
+        costs: {},
+    });
+    const { data, setData, processing } = form;
+    const errors = form.errors as Record<string, string | undefined>;
+    const reason = reasons.find((option) => option.value === data.reason);
+    const [confirming, setConfirming] = useState(false);
     const unsaved = useUnsavedChanges(form.isDirty && !processing);
 
-    const save = () =>
-        form.patch(StockCorrectionController.update(row.id).url, {
+    // The sizes with a number, in the order they are sent (errors come back by that order).
+    const typed = details.variants.filter(
+        (variant) => (data.amounts[variant.id] ?? '') !== '',
+    );
+
+    const rows = details.variants.map((variant) => {
+        const text = data.amounts[variant.id] ?? '';
+        const index = typed.indexOf(variant);
+        let after: number | null = null;
+        let problem: string | null = null;
+
+        if (reason && text !== '') {
+            const amount = Number(text);
+
+            if (reason.removes_pieces) {
+                if (amount < 1) {
+                    problem = 'Take out at least 1 piece.';
+                } else if (amount > variant.stock_on_hand) {
+                    problem = `Only ${formatUnits(variant.stock_on_hand, 'Piece')} ${variant.stock_on_hand === 1 ? 'is' : 'are'} in stock.`;
+                } else {
+                    after = variant.stock_on_hand - amount;
+                }
+            } else if (amount === variant.stock_on_hand) {
+                problem = `The stock is already ${formatUnits(amount, 'Piece')}, so nothing would change.`;
+            } else {
+                after = amount;
+            }
+        }
+
+        const addsPieces = after !== null && after > variant.stock_on_hand;
+        // Added pieces take the size's last eStore price; one never delivered asks for it.
+        const asksCost = addsPieces && variant.last_piece_cost_centavos == null;
+        const costMissing = asksCost && !(Number(data.costs[variant.id]) > 0);
+
+        return {
+            variant,
+            text,
+            after,
+            asksCost,
+            costMissing,
+            problem:
+                problem ??
+                (index >= 0 ? errors[`items.${index}.amount`] : undefined) ??
+                null,
+            costError:
+                index >= 0 ? errors[`items.${index}.unit_cost`] : undefined,
+        };
+    });
+
+    const toAdjust = rows.filter((row) => row.after !== null);
+    // Other asks what happened; a count that goes up asks why there are more
+    // pieces (at least 5 characters either way).
+    const isOther = data.reason === 'other';
+    const goesUp = toAdjust.some(
+        (row) => (row.after ?? 0) > row.variant.stock_on_hand,
+    );
+    const asksNote = isOther || goesUp;
+    const noteTooShort =
+        asksNote && data.note.trim() !== '' && data.note.trim().length < 5;
+    const canSave =
+        reason !== undefined &&
+        (!asksNote || data.note.trim().length >= 5) &&
+        typed.length > 0 &&
+        rows.every((row) => row.text === '' || row.after !== null) &&
+        rows.every((row) => !row.costMissing);
+
+    const save = () => {
+        form.transform((values) => ({
+            reason: values.reason,
+            note: asksNote ? values.note : null,
+            items: typed.map((variant) => ({
+                product_variant_id: variant.id,
+                amount: values.amounts[variant.id],
+                unit_cost: values.costs[variant.id] ?? null,
+            })),
+        }));
+        form.post(StockCorrectionController.store(details.product.id).url, {
             preserveScroll: true,
             onSuccess: onClose,
+            onFinish: () => setConfirming(false),
         });
+    };
+
+    const summary = toAdjust
+        .map(
+            (row) =>
+                `${variantName(details, row.variant)}: ${formatUnits(row.variant.stock_on_hand, 'Piece')} → ${formatUnits(row.after ?? 0, 'Piece')}`,
+        )
+        .join('; ');
 
     return (
         <form
             onSubmit={(event) => {
                 event.preventDefault();
-                save();
+                setConfirming(true);
             }}
+            className="flex min-h-0 flex-col"
         >
             {unsaved.prompt}
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
-                <div>
-                    <DialogTitle className="text-lg font-black text-slate-900">
-                        Edit Adjustment
-                    </DialogTitle>
-                    <DialogDescription className="text-sm text-slate-500">
-                        {row.product_name}
-                        {row.variant_label
-                            ? ` · ${row.variant_label}`
-                            : ''} ·{' '}
-                        {change(row.quantity)} on{' '}
-                        {formatDateTime(row.created_at)}
-                    </DialogDescription>
-                </div>
-                <DialogClose className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
-                    <X size={20} />
-                    <span className="sr-only">Close</span>
-                </DialogClose>
-            </div>
+            {reason && (
+                <ConfirmDialog
+                    open={confirming}
+                    title={`Adjust the stock of ${details.product.name}?`}
+                    description={`${summary}. Reason: ${reason.label}${asksNote ? ` (${data.note.trim()})` : ''}. It is kept in the Stock History with your name. This cannot be undone.`}
+                    cancelLabel="Check again"
+                    confirmLabel="Save Adjustment"
+                    busy={processing}
+                    onConfirm={save}
+                    onClose={() => setConfirming(false)}
+                />
+            )}
+            <StockDialogHeader
+                icon={ClipboardCheck}
+                label="Adjust Stock"
+                product={row}
+            />
 
-            <div className="space-y-5 px-6 py-5">
-                <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
-                    The pieces cannot be changed. If the count was wrong, add a
-                    new adjustment.
-                </p>
+            <div className="space-y-5 overflow-y-auto px-6 py-5">
+                <div className="grid gap-4">
+                    <fieldset className="grid gap-2">
+                        <legend className="mb-2 text-sm font-black text-slate-700">
+                            Reason <span className="text-red-600">*</span>
+                        </legend>
+                        <div className="grid gap-2 sm:grid-cols-3">
+                            {reasons.map((option) => (
+                                <label
+                                    key={option.value}
+                                    className={cn(
+                                        'flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-bold transition',
+                                        data.reason === option.value
+                                            ? 'border-[#0D6EFD] bg-blue-50 text-blue-800'
+                                            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300',
+                                    )}
+                                >
+                                    <input
+                                        type="radio"
+                                        name="reason"
+                                        checked={data.reason === option.value}
+                                        onChange={() =>
+                                            setData('reason', option.value)
+                                        }
+                                        className="h-4 w-4 shrink-0 accent-[#0D6EFD]"
+                                    />
+                                    {option.label}
+                                </label>
+                            ))}
+                        </div>
+                        <InputError message={errors.reason} />
+                    </fieldset>
+                </div>
 
                 <section className="space-y-2">
                     <p className="text-sm font-black text-slate-700">
-                        Kind <span className="text-red-600">*</span>
+                        {reason === undefined
+                            ? 'Variants (choose the reason first)'
+                            : reason.removes_pieces
+                              ? 'Pieces to take out, only for the variants to adjust'
+                              : 'The count on the shelf, only for the variants to adjust'}
                     </p>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                        {kinds.map((option) => (
-                            <label
-                                key={option.value}
-                                className={cn(
-                                    'flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-bold transition',
-                                    data.reason === option.value
-                                        ? 'border-[#0D6EFD] bg-blue-50 text-blue-800'
-                                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300',
-                                )}
-                            >
-                                <input
-                                    type="radio"
-                                    name="reason"
-                                    checked={data.reason === option.value}
-                                    onChange={() =>
-                                        setData('reason', option.value)
-                                    }
-                                    className="h-4 w-4 shrink-0 accent-[#0D6EFD]"
-                                />
-                                {option.label}
-                            </label>
-                        ))}
+                    <div className="overflow-hidden rounded-2xl border border-slate-200">
+                        <table className="w-full text-sm">
+                            <thead className="bg-slate-50">
+                                <tr>
+                                    <TableHeading>Variant</TableHeading>
+                                    <TableHeading align="right">
+                                        Stock on Hand
+                                    </TableHeading>
+                                    <TableHeading align="right">
+                                        {reason?.removes_pieces === false
+                                            ? 'Count on Shelf'
+                                            : 'Take Out'}
+                                    </TableHeading>
+                                    <TableHeading align="right">
+                                        After
+                                    </TableHeading>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {groupVariants(
+                                    rows.map((row) => ({
+                                        label: row.variant.label,
+                                        choices: row.variant.choices,
+                                        row,
+                                    })),
+                                ).map((group) => (
+                                    <Fragment key={group.name ?? 'all'}>
+                                        {group.name && (
+                                            <GroupHeading
+                                                name={group.name}
+                                                colSpan={4}
+                                            />
+                                        )}
+                                        {group.items.map(
+                                            ({ variant: { row }, label }) => (
+                                                <tr
+                                                    key={row.variant.id}
+                                                    className="border-t border-slate-100 align-top"
+                                                >
+                                                    <td
+                                                        className={cn(
+                                                            'py-3 pr-5',
+                                                            group.name
+                                                                ? 'pl-10'
+                                                                : 'pl-5',
+                                                        )}
+                                                    >
+                                                        <p className="font-bold text-slate-900">
+                                                            {details.product
+                                                                .has_options
+                                                                ? label
+                                                                : details
+                                                                      .product
+                                                                      .name}
+                                                        </p>
+                                                        {row.variant
+                                                            .estore_item_code && (
+                                                            <p className="font-mono text-xs text-slate-500">
+                                                                {
+                                                                    row.variant
+                                                                        .estore_item_code
+                                                                }
+                                                            </p>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-5 py-3 text-right font-bold whitespace-nowrap text-slate-700">
+                                                        {formatUnits(
+                                                            row.variant
+                                                                .stock_on_hand,
+                                                            'Piece',
+                                                        )}
+                                                    </td>
+                                                    <td className="w-40 px-5 py-2">
+                                                        <input
+                                                            value={row.text}
+                                                            disabled={
+                                                                reason ===
+                                                                undefined
+                                                            }
+                                                            onChange={(event) =>
+                                                                setData(
+                                                                    'amounts',
+                                                                    {
+                                                                        ...data.amounts,
+                                                                        [row
+                                                                            .variant
+                                                                            .id]:
+                                                                            wholeNumberInput(
+                                                                                event
+                                                                                    .target
+                                                                                    .value,
+                                                                                1000000,
+                                                                            ),
+                                                                    },
+                                                                )
+                                                            }
+                                                            inputMode="numeric"
+                                                            placeholder="—"
+                                                            aria-label={`${reason?.removes_pieces === false ? 'Count on shelf' : 'Pieces to take out'} of ${variantName(details, row.variant)}`}
+                                                            className={cn(
+                                                                inputClasses,
+                                                                'h-10 text-right',
+                                                                row.problem &&
+                                                                    'border-red-300',
+                                                            )}
+                                                        />
+                                                        {row.asksCost && (
+                                                            <label className="mt-2 grid gap-1">
+                                                                <span className="text-xs font-bold text-slate-600">
+                                                                    Never
+                                                                    delivered:
+                                                                    eStore price
+                                                                    per piece
+                                                                </span>
+                                                                <input
+                                                                    value={
+                                                                        data
+                                                                            .costs[
+                                                                            row
+                                                                                .variant
+                                                                                .id
+                                                                        ] ?? ''
+                                                                    }
+                                                                    onChange={(
+                                                                        event,
+                                                                    ) =>
+                                                                        setData(
+                                                                            'costs',
+                                                                            {
+                                                                                ...data.costs,
+                                                                                [row
+                                                                                    .variant
+                                                                                    .id]:
+                                                                                    priceInput(
+                                                                                        event
+                                                                                            .target
+                                                                                            .value,
+                                                                                    ),
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                    inputMode="decimal"
+                                                                    placeholder="₱0.00"
+                                                                    className={cn(
+                                                                        inputClasses,
+                                                                        'h-10 text-right',
+                                                                        row.costError &&
+                                                                            'border-red-300',
+                                                                    )}
+                                                                />
+                                                            </label>
+                                                        )}
+                                                        <InputError
+                                                            className="mt-1 text-right"
+                                                            message={
+                                                                row.problem ??
+                                                                row.costError
+                                                            }
+                                                        />
+                                                    </td>
+                                                    <td className="px-5 py-3 text-right font-black whitespace-nowrap">
+                                                        {row.after === null ? (
+                                                            <span className="text-slate-300">
+                                                                —
+                                                            </span>
+                                                        ) : (
+                                                            <span
+                                                                className={
+                                                                    row.after >
+                                                                    row.variant
+                                                                        .stock_on_hand
+                                                                        ? 'text-emerald-700'
+                                                                        : 'text-red-600'
+                                                                }
+                                                            >
+                                                                {formatUnits(
+                                                                    row.after,
+                                                                    'Piece',
+                                                                )}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ),
+                                        )}
+                                    </Fragment>
+                                ))}
+                            </tbody>
+                        </table>
                     </div>
-                    {row.quantity > 0 && (
-                        <p className="text-xs text-slate-500">
-                            Pieces were added, so it can only be Recount or
-                            Other.
-                        </p>
-                    )}
-                    <InputError message={errors.reason} />
+                    <InputError message={errors.items} />
                 </section>
 
-                <label className="grid gap-1.5">
-                    <span className="text-sm font-black text-slate-700">
-                        Reason <span className="text-red-600">*</span>
-                    </span>
-                    <textarea
-                        value={data.note}
-                        onChange={(event) =>
-                            setData('note', event.target.value)
-                        }
-                        maxLength={200}
-                        rows={3}
-                        placeholder="Write what happened"
-                        className={cn(
-                            'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800 shadow-sm outline-none placeholder:font-normal placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100',
-                            (noteProblem || errors.note) && 'border-red-300',
-                        )}
-                    />
-                    <span className="text-xs text-slate-500">
-                        {data.note.length} / 200
-                    </span>
-                    <InputError message={noteProblem ?? errors.note} />
-                </label>
+                {asksNote && (
+                    <label className="grid gap-1.5">
+                        <span className="text-sm font-black text-slate-700">
+                            {goesUp
+                                ? 'Why are there more pieces?'
+                                : 'Describe what happened'}{' '}
+                            <span className="text-red-600">*</span>
+                        </span>
+                        <input
+                            value={data.note}
+                            onChange={(event) =>
+                                setData('note', event.target.value)
+                            }
+                            maxLength={200}
+                            placeholder={
+                                goesUp
+                                    ? 'e.g. Found 1 in the back room'
+                                    : 'e.g. Found 2 mixed up with another size'
+                            }
+                            className={cn(
+                                inputClasses,
+                                (noteTooShort || errors.note) &&
+                                    'border-red-300',
+                            )}
+                        />
+                        <InputError
+                            message={
+                                noteTooShort
+                                    ? 'Write at least 5 characters.'
+                                    : errors.note
+                            }
+                        />
+                    </label>
+                )}
             </div>
 
-            <div className="flex justify-end gap-3 border-t border-slate-100 px-6 py-4">
-                <DialogClose className="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-black text-slate-700 transition hover:bg-slate-50">
+            <StockDialogFooter
+                info={
+                    toAdjust.length === 0
+                        ? 'Nothing to adjust yet'
+                        : `${toAdjust.length} ${toAdjust.length === 1 ? 'variant' : 'variants'} to adjust`
+                }
+            >
+                <DialogClose className={secondaryButtonClassName}>
                     Cancel
                 </DialogClose>
                 <button
                     type="submit"
-                    disabled={
-                        processing ||
-                        !form.isDirty ||
-                        data.reason === '' ||
-                        note === '' ||
-                        noteProblem !== null
-                    }
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-5 py-3 text-sm font-black text-white shadow-lg shadow-blue-500/20 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={processing || !canSave}
+                    className={primaryButtonClassName}
                 >
                     {processing ? (
-                        <LoaderCircle size={17} className="animate-spin" />
+                        <LoaderCircle size={16} className="animate-spin" />
                     ) : (
-                        <ClipboardCheck size={17} />
+                        <ClipboardCheck size={16} />
                     )}
-                    Save Changes
+                    Save Adjustment
                 </button>
-            </div>
+            </StockDialogFooter>
         </form>
-    );
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-    return (
-        <div className="flex items-start justify-between gap-4 py-2.5">
-            <dt className="text-slate-500">{label}</dt>
-            <dd className="text-right font-bold text-slate-900">{children}</dd>
-        </div>
     );
 }

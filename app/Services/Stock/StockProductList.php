@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Services\Stock;
+
+use App\Models\Product;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
+
+/**
+ * The products with their stock, A to Z, searchable by name or item code
+ * (the product's or a size's): Stock In > Stock History and Stock
+ * Adjustments (1 Dec 2026).
+ *
+ * @phpstan-type StockProductRow array{id: int, name: string, item_code: string|null, status: string, status_label: string, variants_count: int, stock: int, out_of_stock: int, reorder: int}
+ */
+final class StockProductList
+{
+    /**
+     * @return LengthAwarePaginator<int, StockProductRow>
+     */
+    public static function page(?string $search, int $perPage = 20): LengthAwarePaginator
+    {
+        return Product::query()
+            ->when($search, fn (Builder $query, string $term) => $query->where(fn (Builder $matches) => $matches
+                ->whereLike('name', "%{$term}%")
+                ->orWhereLike('item_code', "%{$term}%")
+                ->orWhereHas('variants', fn (Builder $variants) => $variants->whereLike('estore_item_code', "%{$term}%"))))
+            ->withCount('variants')
+            ->withSum('variants', 'stock_on_hand')
+            ->withCount(['variants as out_of_stock_count' => fn (Builder $variants) => $variants->where('stock_on_hand', '<=', 0)])
+            ->withCount(['variants as reorder_count' => fn (Builder $variants) => $variants->where('stock_on_hand', '>', 0)->whereColumn('stock_on_hand', '<=', 'reorder_point')])
+            ->orderBy('name')
+            ->paginate($perPage)
+            ->withQueryString()
+            ->through(fn (Product $product): array => [
+                'id' => $product->id,
+                'name' => $product->name,
+                'item_code' => $product->item_code,
+                'status' => $product->status->value,
+                'status_label' => $product->status->label(),
+                'variants_count' => (int) $product->getAttribute('variants_count'),
+                'stock' => (int) $product->getAttribute('variants_sum_stock_on_hand'),
+                'out_of_stock' => (int) $product->getAttribute('out_of_stock_count'),
+                'reorder' => (int) $product->getAttribute('reorder_count'),
+            ]);
+    }
+}

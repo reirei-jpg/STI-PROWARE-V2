@@ -276,6 +276,8 @@ export type StockProduct = {
 export type StockVariant = {
     id: number;
     label: string;
+    /** Each option's choice, e.g. Size: S, Program: BSIT, Color: Navy Blue. */
+    choices?: { option: string; choice: string }[];
     /** Hidden from buyers (not sold yet), so never low or out of stock. */
     is_draft: boolean;
     stock_on_hand: number;
@@ -339,29 +341,17 @@ export type LinkableProduct = {
     packs: { id: number; name: string; pieces: number }[];
 };
 
-/** Products > Corrections: one stock correction. */
-export type StockCorrectionRow = {
+/** Stock History and Stock Adjustments: a product with its stock. */
+export type StockProductRow = {
     id: number;
-    created_at: string | null;
-    product_id: number;
-    product_name: string;
-    variant_label: string | null;
+    name: string;
     item_code: string | null;
-    reason: string | null;
-    reason_label: string | null;
-    /** True when pieces were taken out (the change is negative). */
-    removes_pieces: boolean;
-    /** + added, − taken out, in pieces. Never edited. */
-    quantity: number;
-    balance_before: number;
-    balance_after: number;
-    /** eStore cost of the pieces a recount added. */
-    cost_centavos: number | null;
-    /** The typed reason. */
-    note: string | null;
-    recorded_by: string | null;
-    edited_by: string | null;
-    edited_at: string | null;
-    /** Old free-uniform corrections stay as they were. */
-    can_edit: boolean;
+    status: ProductStatus;
+    status_label: string;
+    variants_count: number;
+    stock: number;
+    /** Sizes or colors with no stock. */
+    out_of_stock: number;
+    /** Sizes or colors at or below their Reorder Point. */
+    reorder: number;
 };

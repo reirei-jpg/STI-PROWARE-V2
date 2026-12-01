@@ -111,16 +111,16 @@ function useStaffMenuItems(): NavItem[] {
         children: [
             { title: 'Receive Stock', href: DeliveryController.index() },
             {
-                title: 'Stock History',
-                href: ProductStockController.choose(),
+                title: 'Stock Adjustments',
+                href: StockCorrectionController.index(),
             },
             {
                 title: 'Stock Movements',
                 href: StockMovementController.index(),
             },
             {
-                title: 'Stock Adjustments',
-                href: StockCorrectionController.index(),
+                title: 'Stock History',
+                href: ProductStockController.choose(),
             },
         ],
     };

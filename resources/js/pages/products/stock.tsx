@@ -362,7 +362,10 @@ function WhatHappened({ movement }: { movement: StockMovementRow }) {
     return (
         <div>
             <p className="font-black text-slate-900">
-                {movement.type_label}
+                {/* Called Adjustment on the website, as in Stock In > Stock Adjustments (1 Dec 2026). */}
+                {movement.type === 'correction'
+                    ? 'Adjustment'
+                    : movement.type_label}
                 {movement.reason_label && ` · ${movement.reason_label}`}
                 {movement.order && ` · ${movement.order.number}`}
             </p>
