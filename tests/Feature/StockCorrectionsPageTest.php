@@ -41,7 +41,7 @@ test('Stock Adjustments lists the products with their stock, and View or Edit lo
             ->has('product_stock.variants', 2)));
 });
 
-test('Edit adjusts several sizes at once with one Kind and a typed Reason, all or none', function () {
+test('Edit adjusts several sizes at once with one Reason, all or none', function () {
     $this->actingAs($this->specialist);
     $adjust = fn (array $data) => $this->post(route('products.corrections.store', $this->product), $data);
     $lost = ['reason' => 'lost', 'items' => [
@@ -49,21 +49,21 @@ test('Edit adjusts several sizes at once with one Kind and a typed Reason, all o
         ['product_variant_id' => $this->large->id, 'amount' => '1'],
     ]];
 
-    $adjust([...$lost, 'note' => ''])->assertSessionHasErrors(['note' => 'Type the reason for the adjustment.']);
-    $adjust([...$lost, 'note' => 'gone'])->assertSessionHasErrors(['note' => 'Write at least 5 characters.']);
-    $adjust(['reason' => 'lost', 'note' => 'Missing after the fair', 'items' => []])->assertSessionHasErrors(['items' => 'Enter a number for at least one size or color.']);
-    $adjust(['reason' => 'lost', 'note' => 'Missing after the fair', 'items' => [...$lost['items'], ['product_variant_id' => $this->large->id, 'amount' => '6']]])
+    $adjust([...$lost, 'reason' => ''])->assertSessionHasErrors(['reason' => 'Choose the reason for the adjustment.']);
+    $adjust(['reason' => 'lost', 'items' => []])->assertSessionHasErrors(['items' => 'Enter a number for at least one size or color.']);
+    $adjust(['reason' => 'lost', 'items' => [...$lost['items'], ['product_variant_id' => $this->large->id, 'amount' => '6']]])
         ->assertSessionHasErrors(['items.2.product_variant_id' => 'Each size or color can be adjusted once.']);
     // One size wrong: nothing is saved.
-    $adjust(['reason' => 'lost', 'note' => 'Missing after the fair', 'items' => [$lost['items'][0], ['product_variant_id' => $this->large->id, 'amount' => '6']]])
+    $adjust(['reason' => 'lost', 'items' => [$lost['items'][0], ['product_variant_id' => $this->large->id, 'amount' => '6']]])
         ->assertSessionHasErrors(['items.1.amount' => 'Only 5 pcs are in stock.']);
     // Another product's size cannot be adjusted here.
     $other = ProductVariant::factory()->create(['stock_on_hand' => 3]);
-    $adjust(['reason' => 'lost', 'note' => 'Missing after the fair', 'items' => [['product_variant_id' => $other->id, 'amount' => '1']]])
+    $adjust(['reason' => 'lost', 'items' => [['product_variant_id' => $other->id, 'amount' => '1']]])
         ->assertSessionHasErrors(['items.0.product_variant_id' => 'Choose one of this product\'s sizes or colors.']);
     expect(StockMovement::count())->toBe(0);
 
-    $adjust([...$lost, 'note' => '  Missing after the fair  '])
+    // No description needed for Lost.
+    $adjust($lost)
         ->assertSessionHasNoErrors()
         ->assertInertiaFlash('toast.message', 'Stock of STI Polo adjusted (Lost): M 10 → 7 pcs (−3 pcs); L 5 → 4 pcs (−1 pc).');
 
@@ -71,12 +71,25 @@ test('Edit adjusts several sizes at once with one Kind and a typed Reason, all o
         ->and($this->large->refresh()->stock_on_hand)->toBe(4);
     expect(StockMovement::query()->where('type', StockMovementType::Correction)->get())
         ->toHaveCount(2)
-        ->each(fn ($movement) => $movement->reason->toBe(StockCorrectionReason::Lost)->note->toBe('Missing after the fair')->recorded_by->toBe($this->specialist->id));
+        ->each(fn ($movement) => $movement->reason->toBe(StockCorrectionReason::Lost)->note->toBeNull()->recorded_by->toBe($this->specialist->id));
+});
+
+test('Other needs a description of what happened, at least 5 characters', function () {
+    $this->actingAs($this->specialist);
+    $other = fn (?string $note) => $this->post(route('products.corrections.store', $this->product), ['reason' => 'other', 'note' => $note, 'items' => [['product_variant_id' => $this->medium->id, 'amount' => '9']]]);
+
+    $other('')->assertSessionHasErrors(['note' => 'Describe what happened, since the reason is Other.']);
+    $other('mix')->assertSessionHasErrors(['note' => 'Write at least 5 characters.']);
+    expect($this->medium->refresh()->stock_on_hand)->toBe(10);
+
+    $other('  One was mixed up with the L pile  ')->assertSessionHasNoErrors();
+    expect(StockMovement::sole())->reason->toBe(StockCorrectionReason::Other)->note->toBe('One was mixed up with the L pile')
+        ->and($this->medium->refresh()->stock_on_hand)->toBe(9);
 });
 
 test('a Recount sets the count on the shelf; added pieces need their eStore price per piece', function () {
     $this->actingAs($this->specialist);
-    $recount = fn (array $items) => $this->post(route('products.corrections.store', $this->product), ['reason' => 'recount', 'note' => 'Counted the shelf', 'items' => $items]);
+    $recount = fn (array $items) => $this->post(route('products.corrections.store', $this->product), ['reason' => 'recount', 'items' => $items]);
 
     $recount([['product_variant_id' => $this->medium->id, 'amount' => '10']])
         ->assertSessionHasErrors(['items.0.amount' => 'The stock is already 10 pcs, so nothing would change.']);
@@ -96,7 +109,7 @@ test('Stock Adjustments are the Specialist\'s and the School Admin\'s only', fun
 
     foreach ([User::factory()->cashier()->create(), User::factory()->student()->create()] as $other) {
         $this->actingAs($other)->get(route('products.corrections.index'))->assertForbidden();
-        $this->post(route('products.corrections.store', $this->product), ['reason' => 'lost', 'note' => 'Lost one', 'items' => [['product_variant_id' => $this->medium->id, 'amount' => 1]]])->assertForbidden();
+        $this->post(route('products.corrections.store', $this->product), ['reason' => 'lost', 'items' => [['product_variant_id' => $this->medium->id, 'amount' => 1]]])->assertForbidden();
     }
 
     expect($this->medium->refresh()->stock_on_hand)->toBe(10);

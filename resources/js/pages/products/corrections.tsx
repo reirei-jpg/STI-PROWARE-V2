@@ -45,7 +45,7 @@ const inputClasses =
 /**
  * Stock In > Stock Adjustments (redone 1 Dec 2026): the products with their
  * stock. View shows a product's sizes or colors and their pieces; Edit
- * adjusts several of them at once with one Kind and a typed Reason. Every
+ * adjusts several of them at once with one Reason (Other: what happened, typed). Every
  * adjustment shows in the Stock History and in Stock Movements.
  */
 export default function StockAdjustments({
@@ -395,7 +395,7 @@ function ViewDialog({
     );
 }
 
-/** Edit: one Kind and Reason, a number for each size or color to adjust. */
+/** Edit: one Reason, a number for each size or color to adjust. */
 function EditDialog({
     opened,
     details,
@@ -513,10 +513,13 @@ function AdjustForm({
     });
 
     const toAdjust = rows.filter((row) => row.after !== null);
-    const noteTooShort = data.note.trim() !== '' && data.note.trim().length < 5;
+    // Only Other asks what happened (at least 5 characters).
+    const isOther = data.reason === 'other';
+    const noteTooShort =
+        isOther && data.note.trim() !== '' && data.note.trim().length < 5;
     const canSave =
         reason !== undefined &&
-        data.note.trim().length >= 5 &&
+        (!isOther || data.note.trim().length >= 5) &&
         typed.length > 0 &&
         rows.every((row) => row.text === '' || row.after !== null) &&
         rows.every((row) => !row.costMissing);
@@ -524,7 +527,7 @@ function AdjustForm({
     const save = () => {
         form.transform((values) => ({
             reason: values.reason,
-            note: values.note,
+            note: values.reason === 'other' ? values.note : null,
             items: typed.map((variant) => ({
                 product_variant_id: variant.id,
                 amount: values.amounts[variant.id],
@@ -558,7 +561,7 @@ function AdjustForm({
                 <ConfirmDialog
                     open={confirming}
                     title={`Adjust the stock of ${details.product.name}?`}
-                    description={`${summary}. Kind: ${reason.label}. It is kept in the Stock History with your name. This cannot be undone.`}
+                    description={`${summary}. Reason: ${isOther ? data.note.trim() : reason.label}. It is kept in the Stock History with your name. This cannot be undone.`}
                     cancelLabel="Check again"
                     confirmLabel="Save Adjustment"
                     busy={processing}
@@ -572,63 +575,72 @@ function AdjustForm({
             />
 
             <div className="space-y-5 overflow-y-auto px-6 py-5">
-                <div className="grid gap-4 sm:grid-cols-2">
-                    <label className="grid gap-1.5">
-                        <span className="text-sm font-black text-slate-700">
-                            Kind <span className="text-red-600">*</span>
-                        </span>
-                        <select
-                            value={data.reason}
-                            onChange={(event) =>
-                                setData('reason', event.target.value)
-                            }
-                            className={cn(
-                                inputClasses,
-                                errors.reason && 'border-red-300',
-                            )}
-                        >
-                            <option value="" disabled>
-                                Choose the kind
-                            </option>
-                            {reasons.map((option) => (
-                                <option key={option.value} value={option.value}>
-                                    {option.label}
-                                </option>
-                            ))}
-                        </select>
-                        <InputError message={errors.reason} />
-                    </label>
-                    <label className="grid gap-1.5">
-                        <span className="text-sm font-black text-slate-700">
+                <div className="grid gap-4">
+                    <fieldset className="grid gap-2">
+                        <legend className="mb-2 text-sm font-black text-slate-700">
                             Reason <span className="text-red-600">*</span>
-                        </span>
-                        <input
-                            value={data.note}
-                            onChange={(event) =>
-                                setData('note', event.target.value)
-                            }
-                            maxLength={200}
-                            placeholder="e.g. Found 2 torn at the seams"
-                            className={cn(
-                                inputClasses,
-                                (noteTooShort || errors.note) &&
-                                    'border-red-300',
-                            )}
-                        />
-                        <InputError
-                            message={
-                                noteTooShort
-                                    ? 'Write at least 5 characters.'
-                                    : errors.note
-                            }
-                        />
-                    </label>
+                        </legend>
+                        <div className="grid gap-2 sm:grid-cols-3">
+                            {reasons.map((option) => (
+                                <label
+                                    key={option.value}
+                                    className={cn(
+                                        'flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-bold transition',
+                                        data.reason === option.value
+                                            ? 'border-[#0D6EFD] bg-blue-50 text-blue-800'
+                                            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300',
+                                    )}
+                                >
+                                    <input
+                                        type="radio"
+                                        name="reason"
+                                        checked={data.reason === option.value}
+                                        onChange={() =>
+                                            setData('reason', option.value)
+                                        }
+                                        className="h-4 w-4 shrink-0 accent-[#0D6EFD]"
+                                    />
+                                    {option.label}
+                                </label>
+                            ))}
+                        </div>
+                        <InputError message={errors.reason} />
+                    </fieldset>
+                    {isOther && (
+                        <label className="grid gap-1.5">
+                            <span className="text-sm font-black text-slate-700">
+                                Describe what happened{' '}
+                                <span className="text-red-600">*</span>
+                            </span>
+                            <input
+                                value={data.note}
+                                onChange={(event) =>
+                                    setData('note', event.target.value)
+                                }
+                                maxLength={200}
+                                placeholder="e.g. Found 2 mixed up with another size"
+                                autoFocus
+                                className={cn(
+                                    inputClasses,
+                                    (noteTooShort || errors.note) &&
+                                        'border-red-300',
+                                )}
+                            />
+                            <InputError
+                                message={
+                                    noteTooShort
+                                        ? 'Write at least 5 characters.'
+                                        : errors.note
+                                }
+                            />
+                        </label>
+                    )}
                 </div>
 
                 <section className="space-y-2">
                     <p className="text-sm font-black text-slate-700">
                         {reason === undefined
-                            ? 'Sizes and colors (choose the kind first)'
+                            ? 'Sizes and colors (choose the reason first)'
                             : reason.removes_pieces
                               ? 'Pieces to take out, only for the sizes or colors to adjust'
                               : 'The count on the shelf, only for the sizes or colors to adjust'}

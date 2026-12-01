@@ -13,7 +13,7 @@ use Illuminate\Validation\Validator;
 
 /**
  * Stock Adjustments > Edit (1 Dec 2026): one product's sizes or colors
- * adjusted at once, with one Kind and a typed Reason. For Damaged, Lost and
+ * adjusted at once, with one Reason (Other: what happened, typed). For Damaged, Lost and
  * Returned to Head Office each size gets the pieces to take out; for Recount
  * and Other, the count on the shelf (a count that adds pieces needs their
  * eStore price per piece). Only the sizes with a number are sent.
@@ -30,7 +30,14 @@ class StoreStockCorrectionRequest extends FormRequest
         return [
             // Free uniforms are recorded on the Free Uniforms page.
             'reason' => ['required', Rule::enum(StockCorrectionReason::class)->except([StockCorrectionReason::GivenFree])],
-            'note' => ['required', 'string', 'min:5', 'max:200'],
+            // Only Other asks what happened (as on V1).
+            'note' => [
+                Rule::requiredIf($this->input('reason') === StockCorrectionReason::Other->value),
+                'nullable',
+                'string',
+                Rule::when($this->input('reason') === StockCorrectionReason::Other->value, ['min:5']),
+                'max:200',
+            ],
             'items' => ['required', 'array', 'min:1', 'max:200'],
             'items.*.product_variant_id' => [
                 'required',
@@ -50,11 +57,11 @@ class StoreStockCorrectionRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'reason.required' => 'Choose the kind of adjustment.',
-            'reason.enum' => 'Choose one of the kinds. Free uniforms are recorded on the Free Uniforms page.',
-            'note.required' => 'Type the reason for the adjustment.',
+            'reason.required' => 'Choose the reason for the adjustment.',
+            'reason.enum' => 'Choose one of the reasons. Free uniforms are recorded on the Free Uniforms page.',
+            'note.required' => 'Describe what happened, since the reason is Other.',
             'note.min' => 'Write at least 5 characters.',
-            'note.max' => 'The reason can have at most 200 characters.',
+            'note.max' => 'The description can have at most 200 characters.',
             'items.required' => 'Enter a number for at least one size or color.',
             'items.min' => 'Enter a number for at least one size or color.',
             'items.*.product_variant_id.exists' => 'Choose one of this product\'s sizes or colors.',
@@ -118,11 +125,13 @@ class StoreStockCorrectionRequest extends FormRequest
     }
 
     /**
-     * The typed reason, trimmed.
+     * What happened, typed for Other; null for the other reasons.
      */
-    public function note(): string
+    public function note(): ?string
     {
-        return trim((string) $this->input('note'));
+        $note = trim((string) $this->input('note'));
+
+        return $this->reason() === StockCorrectionReason::Other && $note !== '' ? $note : null;
     }
 
     /**
