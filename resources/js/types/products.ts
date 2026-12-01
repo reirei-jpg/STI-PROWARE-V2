@@ -344,6 +344,7 @@ export type StockProductRow = {
     id: number;
     name: string;
     item_code: string | null;
+    status: ProductStatus;
     status_label: string;
     variants_count: number;
     stock: number;

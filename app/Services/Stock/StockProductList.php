@@ -11,7 +11,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
  * (the product's or a size's): Stock In > Stock History and Stock
  * Adjustments (1 Dec 2026).
  *
- * @phpstan-type StockProductRow array{id: int, name: string, item_code: string|null, status_label: string, variants_count: int, stock: int, out_of_stock: int, reorder: int}
+ * @phpstan-type StockProductRow array{id: int, name: string, item_code: string|null, status: string, status_label: string, variants_count: int, stock: int, out_of_stock: int, reorder: int}
  */
 final class StockProductList
 {
@@ -36,6 +36,7 @@ final class StockProductList
                 'id' => $product->id,
                 'name' => $product->name,
                 'item_code' => $product->item_code,
+                'status' => $product->status->value,
                 'status_label' => $product->status->label(),
                 'variants_count' => (int) $product->getAttribute('variants_count'),
                 'stock' => (int) $product->getAttribute('variants_sum_stock_on_hand'),
