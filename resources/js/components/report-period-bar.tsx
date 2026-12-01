@@ -24,7 +24,7 @@ export type ReportPeriod = {
 /**
  * The period of a report (Sales Reports, Cancelled): Today … All Time, or
  * From / To days up to today (either day can be picked first), and the
- * period in words on the right. This Month is the default.
+ * period in words on the right. All Time is the default (1 Dec 2026).
  */
 export default function ReportPeriodBar({
     filters,
@@ -132,10 +132,10 @@ export default function ReportPeriodBar({
                         {pickedDates && (
                             <button
                                 type="button"
-                                onClick={() => onChange({ period: 'month' })}
+                                onClick={() => onChange({ period: 'all' })}
                                 className="inline-flex size-7 items-center justify-center rounded-lg bg-white/20 transition hover:bg-white/30"
                                 aria-label="Clear the dates"
-                                title="Clear the dates (This Month)"
+                                title="Clear the dates (All Time)"
                             >
                                 <X size={15} />
                             </button>

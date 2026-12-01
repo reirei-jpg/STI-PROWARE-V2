@@ -35,6 +35,17 @@ final class StockMovementLog
     ];
 
     /**
+     * The day of the first stock entry, where All Time starts; null when
+     * there is none yet.
+     */
+    public static function firstDay(): ?CarbonImmutable
+    {
+        $first = StockMovement::query()->min('created_at');
+
+        return $first === null ? null : CarbonImmutable::parse($first)->startOfDay();
+    }
+
+    /**
      * @return array{rows: LengthAwarePaginator<int, MovementEntry>, counts: array<string, array{entries: int, pieces: int}>}
      */
     public static function page(CarbonImmutable $from, CarbonImmutable $to, ?string $group, ?string $search, ?int $perPage = null): array

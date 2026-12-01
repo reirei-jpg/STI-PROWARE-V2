@@ -21,13 +21,19 @@ beforeEach(function () {
     $move(StockMovementType::Sale, -5, '2026-11-02 10:00');
     $move(StockMovementType::FreePromo, -2, '2026-11-05 10:00', ['recipient_name' => 'Juan Dela Cruz']);
     $move(StockMovementType::Correction, -1, '2026-11-10 10:00', ['note' => 'Torn seam']);
-    // Last month: outside This Month.
+    // Last month: only under All Time (the default).
     $move(StockMovementType::Delivery, 9, '2026-10-20 09:00');
 });
 
 test('Stock Movements lists every entry of the period, newest first, with the cards as the filter', function () {
-    $this->actingAs($this->specialist)
-        ->get(route('products.movements.index'))
+    // All Time by default, from the first stock entry.
+    $this->actingAs($this->specialist)->get(route('products.movements.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('filters.period', 'all')
+        ->where('filters.date_from', '2026-10-20')
+        ->where('rows.total', 5)
+        ->where('counts.received', ['entries' => 2, 'pieces' => 29]));
+
+    $this->get(route('products.movements.index', ['period' => 'month']))
         ->assertInertia(fn (Assert $page) => $page
             ->component('products/movements')
             ->where('rows.total', 4)
@@ -42,9 +48,9 @@ test('Stock Movements lists every entry of the period, newest first, with the ca
             ->where('counts.free', ['entries' => 1, 'pieces' => 2])
             ->where('counts.adjusted', ['entries' => 1, 'pieces' => 1]));
 
-    $this->get(route('products.movements.index', ['group' => 'sold']))
+    $this->get(route('products.movements.index', ['period' => 'month', 'group' => 'sold']))
         ->assertInertia(fn (Assert $page) => $page->where('rows.total', 1)->where('rows.data.0.type_label', 'Sale'));
-    $this->get(route('products.movements.index', ['search' => 'seam']))
+    $this->get(route('products.movements.index', ['period' => 'month', 'search' => 'seam']))
         ->assertInertia(fn (Assert $page) => $page->where('rows.total', 1));
     $this->get(route('products.movements.index', ['group' => 'returned']))
         ->assertSessionHasErrors(['group' => 'Choose Received, Sold, Issued Free or Adjustments.']);

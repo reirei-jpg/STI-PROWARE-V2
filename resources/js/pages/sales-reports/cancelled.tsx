@@ -50,8 +50,8 @@ export default function CancelledReport({
         const merged = { ...filters, ...next };
         const query: Record<string, string> = {};
 
-        // This Month is the default, so it stays out of the address.
-        if (merged.period !== 'month') {
+        // All Time is the default, so it stays out of the address.
+        if (merged.period !== 'all') {
             query.period = merged.period;
         }
 
@@ -99,7 +99,7 @@ export default function CancelledReport({
 
     const exportUrl = CancelledReportController.export({
         query: {
-            ...(filters.period !== 'month' ? { period: filters.period } : {}),
+            ...(filters.period !== 'all' ? { period: filters.period } : {}),
             ...(filters.period === 'custom'
                 ? { date_from: filters.date_from, date_to: filters.date_to }
                 : {}),

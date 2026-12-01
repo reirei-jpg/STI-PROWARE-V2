@@ -200,16 +200,20 @@ test('the sales report shows what was spent, sold at Cost and Price, the profit 
         ->toContain('"Total sales","₱1,850.00"');
 });
 
-test('the report opens on this month; earlier sales show under This Semester, This School Year and All Time', function () {
+test('the report opens on All Time; This Month leaves out earlier sales, This Semester and This School Year keep them', function () {
     $variant = costedJacket();
     $this->travelTo(CarbonImmutable::parse('2026-09-20 10:00', 'Asia/Manila'));
     receivedJacketOrder(packs: 1, pricePerPack: 100000);
     releasedJackets($variant, 2);
     $this->travelTo(CarbonImmutable::parse('2026-10-09 10:00', 'Asia/Manila'));
 
-    // Panel revision D2: no totals without a date range, so This Month first.
+    // All Time first (the user, 1 Dec 2026; was This Month).
     $this->actingAs($this->specialist)->get(route('sales-reports.index'))->assertInertia(fn (Assert $page) => $page
-        ->where('filters.period', 'month')
+        ->where('filters.period', 'all')
+        ->where('filters.date_from', '2026-09-20')
+        ->where('summary.pieces', 2));
+
+    $this->get(route('sales-reports.index', ['period' => 'month']))->assertInertia(fn (Assert $page) => $page
         ->where('filters.date_from', '2026-10-01')
         ->where('filters.date_to', '2026-10-09')
         ->where('summary.pieces', 0)

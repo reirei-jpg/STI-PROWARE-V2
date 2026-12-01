@@ -19,7 +19,7 @@ class StockMovementController extends Controller
 {
     public function index(FilterStockMovementsRequest $request): Response
     {
-        [$from, $to] = $request->range();
+        [$from, $to] = $this->range($request);
         $log = StockMovementLog::page($from, $to, $request->group(), $request->search());
 
         return Inertia::render('products/movements', [
@@ -39,7 +39,7 @@ class StockMovementController extends Controller
      */
     public function export(FilterStockMovementsRequest $request): StreamedResponse
     {
-        [$from, $to] = $request->range();
+        [$from, $to] = $this->range($request);
         $rows = StockMovementLog::page($from, $to, $request->group(), $request->search(), PHP_INT_MAX)['rows'];
 
         return response()->streamDownload(function () use ($rows, $from, $to): void {
@@ -73,5 +73,22 @@ class StockMovementController extends Controller
 
             fclose($file);
         }, "stock-movements-{$from->toDateString()}-to-{$to->toDateString()}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * The period; All Time goes back to the first stock entry, even one
+     * before the first sale or eStore order.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    private function range(FilterStockMovementsRequest $request): array
+    {
+        [$from, $to] = $request->range();
+
+        if ($request->period() === 'all' && ($first = StockMovementLog::firstDay()) !== null && $first->lt($from)) {
+            $from = $first;
+        }
+
+        return [$from, $to];
     }
 }

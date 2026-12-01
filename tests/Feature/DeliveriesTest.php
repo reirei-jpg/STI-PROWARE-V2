@@ -403,7 +403,7 @@ test('the deliveries page shows what arrived, what is still to come, and a deliv
         ->where('waitingOrders.data.0.order_number', '30650'));
 
     $this->get(route('deliveries.index', ['show' => 'received']))->assertInertia(fn (Assert $page) => $page
-        ->where('filters.period', 'month')
+        ->where('filters.period', 'all')
         ->where('deliveries.data.0.first_item.item_code', 'UTMS04-01')
         ->where('deliveries.data.0.first_item.product', null)
         ->where('deliveries.data.0.items_count', 1)

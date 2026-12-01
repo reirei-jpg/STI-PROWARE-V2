@@ -63,12 +63,12 @@ export default function DeliveriesIndex({
         const merged = { ...filters, ...next };
         const query: Record<string, string> = {};
 
-        // Awaiting Delivery and This Month are the defaults, so they stay out of the address.
+        // Awaiting Delivery and All Time are the defaults, so they stay out of the address.
         if (merged.show !== 'awaiting') {
             query.show = merged.show;
         }
 
-        if (merged.period !== 'month') {
+        if (merged.period !== 'all') {
             query.period = merged.period;
         }
 

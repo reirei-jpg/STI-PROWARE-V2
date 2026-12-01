@@ -88,7 +88,7 @@ test('Cancelled lists the orders and preorders cancelled in the period, who canc
     $variant = sizeAtReorderPoint('STI Varsity Jacket', 'L', 0, 0);
     Preorder::factory()->forVariant($variant)->create(['user_id' => $juan->id, 'quantity' => 2, 'price_centavos' => 65000, 'status' => PreorderStatus::Cancelled, 'cancelled_at' => now()->subMinutes(30)]);
 
-    $this->actingAs($this->specialist)->get(route('sales-reports.cancelled'))->assertOk()->assertInertia(fn (Assert $page) => $page
+    $this->actingAs($this->specialist)->get(route('sales-reports.cancelled', ['period' => 'month']))->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('sales-reports/cancelled')
         ->where('filters.period', 'month')
         ->where('counts', ['order' => 3, 'preorder' => 1, 'all' => 4])
@@ -111,7 +111,8 @@ test('Cancelled lists the orders and preorders cancelled in the period, who canc
     $this->get(route('sales-reports.cancelled', ['type' => 'order', 'search' => (string) $byStaff->number]))->assertInertia(fn (Assert $page) => $page
         ->where('rows.total', 1)
         ->where('rows.data.0.id', $byStaff->id));
-    $this->get(route('sales-reports.cancelled', ['period' => 'all']))->assertInertia(fn (Assert $page) => $page->where('counts.order', 4));
+    // All Time by default.
+    $this->get(route('sales-reports.cancelled'))->assertInertia(fn (Assert $page) => $page->where('filters.period', 'all')->where('counts.order', 4));
     $this->get(route('sales-reports.cancelled', ['type' => 'refund']))->assertSessionHasErrors(['type' => 'Choose Cancelled Orders or Cancelled Preorders.']);
 
     // Export to Excel: the cancellations as filtered on the screen.
