@@ -16,7 +16,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
  * who recorded it. The Inventory Report's Stock Movement tab is the
  * per-product summary of the same entries.
  *
- * @phpstan-type MovementEntry array{id: int, created_at: string|null, product_id: int, product_name: string, variant_label: string|null, item_code: string|null, group: string, type_label: string, quantity: int, balance_after: int, reference: string|null, note: string|null, recorded_by: string|null}
+ * @phpstan-type MovementEntry array{id: int, created_at: string|null, product_id: int, product_name: string, variant_label: string|null, item_code: string|null, group: string, type_label: string, quantity: int, balance_after: int, reference: string|null, buyer: string|null, reason_label: string|null, details: string|null, note: string|null, recorded_by: string|null}
  */
 final class StockMovementLog
 {
@@ -46,7 +46,7 @@ final class StockMovementLog
     }
 
     /**
-     * @return array{rows: LengthAwarePaginator<int, MovementEntry>, counts: array<string, array{entries: int, pieces: int}>}
+     * @return array{rows: LengthAwarePaginator<int, MovementEntry>, counts: array<string, array{entries: int, pieces: int, added: int, removed: int}>}
      */
     public static function page(CarbonImmutable $from, CarbonImmutable $to, ?string $group, ?string $search, ?int $perPage = null): array
     {
@@ -64,13 +64,21 @@ final class StockMovementLog
         foreach (self::GROUPS as $name => $types) {
             $totals = $inPeriod()->whereIn('type', $types)->toBase()
                 ->selectRaw('count(*) as entries, coalesce(sum(quantity), 0) as pieces')
+                ->selectRaw('coalesce(sum(case when quantity > 0 then quantity else 0 end), 0) as added')
+                ->selectRaw('coalesce(sum(case when quantity < 0 then -quantity else 0 end), 0) as removed')
                 ->first();
-            $counts[$name] = ['entries' => (int) ($totals->entries ?? 0), 'pieces' => abs((int) ($totals->pieces ?? 0))];
+            $counts[$name] = [
+                'entries' => (int) ($totals->entries ?? 0),
+                'pieces' => abs((int) ($totals->pieces ?? 0)),
+                // Adjustments both add and take out pieces: shown apart (1 Dec 2026).
+                'added' => (int) ($totals->added ?? 0),
+                'removed' => (int) ($totals->removed ?? 0),
+            ];
         }
 
         $rows = $inPeriod()
             ->when($group !== null, fn (Builder $query) => $query->whereIn('type', self::GROUPS[$group]))
-            ->with(['variant.product', 'recorder', 'orderItem.order', 'deliveryItem.delivery'])
+            ->with(['variant.product', 'recorder', 'orderItem.order.student', 'deliveryItem.delivery'])
             ->latest('stock_movements.created_at')
             ->latest('stock_movements.id')
             ->paginate($perPage ?? self::PER_PAGE)
@@ -99,6 +107,11 @@ final class StockMovementLog
             'quantity' => $entry->quantity,
             'balance_after' => $entry->balance_after,
             'reference' => self::reference($entry),
+            // The buyer of a sale (or of the cancelled order).
+            'buyer' => $entry->orderItem?->order?->student?->name,
+            // An adjustment's reason (Recount, Lost…), and what was typed or who got a free piece.
+            'reason_label' => $entry->reason?->label(),
+            'details' => $entry->recipient_name !== null ? "Issued to {$entry->recipient_name}" : $entry->note,
             'note' => $entry->reason?->label() !== null
                 ? $entry->reason->label().($entry->note ? ": {$entry->note}" : '')
                 : ($entry->recipient_name !== null ? "Issued to {$entry->recipient_name}" : $entry->note),
