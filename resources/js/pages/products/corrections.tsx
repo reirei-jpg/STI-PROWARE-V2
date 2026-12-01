@@ -6,7 +6,6 @@ import {
     Pencil,
     Search,
     SearchX,
-    X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import StockCorrectionController from '@/actions/App/Http/Controllers/StockCorrectionController';
@@ -14,19 +13,21 @@ import ConfirmDialog from '@/components/confirm-dialog';
 import InputError from '@/components/input-error';
 import PageHeader from '@/components/page-header';
 import {
+    primaryButtonClassName,
+    secondaryButtonClassName,
+    StockDialogFooter,
+    StockDialogHeader,
+    StockDialogLoading,
+    stockDialogClassName,
+} from '@/components/stock-dialog';
+import {
     StockPill,
     StockProductCells,
     stockTone,
 } from '@/components/stock-product-cells';
 import Pagination from '@/components/pagination';
 import Panel, { TableHeading, TableScroll } from '@/components/panel';
-import {
-    Dialog,
-    DialogClose,
-    DialogContent,
-    DialogDescription,
-    DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
 import { useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 import { confirmLeave } from '@/lib/back-guard';
 import { priceInput, wholeNumberInput } from '@/lib/number-input';
@@ -50,7 +51,7 @@ type ProductStockDetails = {
     variants: AdjustVariant[];
 };
 
-type Opened = { id: number; name: string; mode: 'view' | 'edit' };
+type Opened = { product: StockProductRow; mode: 'view' | 'edit' };
 
 const inputClasses =
     'h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50';
@@ -109,7 +110,7 @@ export default function StockAdjustments({
     }, [search]);
 
     const open = (product: StockProductRow, mode: Opened['mode']) => {
-        setOpened({ id: product.id, name: product.name, mode });
+        setOpened({ product, mode });
         router.reload({
             data: { product: product.id },
             only: ['product_stock'],
@@ -118,7 +119,7 @@ export default function StockAdjustments({
 
     // Another product's sizes (from before) count as loading.
     const details =
-        opened && product_stock?.product.id === opened.id
+        opened && product_stock?.product.id === opened.product.id
             ? product_stock
             : null;
 
@@ -249,40 +250,6 @@ export default function StockAdjustments({
     );
 }
 
-/** The pop-up's top: an icon, the title, the product's name and a close button. */
-function DialogTop({ title, subtitle }: { title: string; subtitle: string }) {
-    return (
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
-            <div className="flex items-start gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                    <ClipboardCheck size={22} />
-                </span>
-                <div>
-                    <DialogTitle className="text-lg font-black text-slate-900">
-                        {title}
-                    </DialogTitle>
-                    <DialogDescription className="text-sm text-slate-500">
-                        {subtitle}
-                    </DialogDescription>
-                </div>
-            </div>
-            <DialogClose className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
-                <X size={20} />
-                <span className="sr-only">Close</span>
-            </DialogClose>
-        </div>
-    );
-}
-
-function Loading() {
-    return (
-        <div className="flex items-center justify-center gap-2 px-6 py-16 text-sm font-bold text-slate-500">
-            <LoaderCircle size={18} className="animate-spin" />
-            Loading the sizes and colors…
-        </div>
-    );
-}
-
 /** A size or color's name; the product's name when it has none. */
 function variantName(details: ProductStockDetails, variant: StockVariant) {
     return details.product.has_options ? variant.label : details.product.name;
@@ -305,26 +272,25 @@ function ViewDialog({
             open={opened !== null}
             onOpenChange={(isOpen) => !isOpen && onClose()}
         >
-            <DialogContent className="flex max-h-[92vh] flex-col gap-0 overflow-hidden rounded-3xl border-slate-200 p-0 sm:max-w-2xl [&>button:last-child]:hidden">
-                <DialogTop
-                    title={opened?.name ?? ''}
-                    subtitle={
-                        details
-                            ? `${formatUnits(details.product.stock_on_hand, 'Piece')} on hand · ${details.variants.length} ${details.variants.length === 1 ? 'size or color' : 'sizes and colors'}`
-                            : 'Sizes and colors with their stock'
-                    }
-                />
+            <DialogContent className={stockDialogClassName}>
+                {opened && (
+                    <StockDialogHeader
+                        icon={Eye}
+                        label="Stock on Hand"
+                        product={opened.product}
+                    />
+                )}
                 {details === null ? (
-                    <Loading />
+                    <StockDialogLoading text="Loading the variants…" />
                 ) : (
-                    <div className="overflow-y-auto">
+                    <div className="min-h-0 overflow-y-auto">
                         <table className="w-full text-sm">
-                            <thead className="bg-slate-50">
+                            <thead className="sticky top-0 bg-slate-50">
                                 <tr>
-                                    <TableHeading>Size / Color</TableHeading>
+                                    <TableHeading>Variant</TableHeading>
                                     <TableHeading>Item Code</TableHeading>
                                     <TableHeading align="right">
-                                        In Stock
+                                        Stock on Hand
                                     </TableHeading>
                                     <TableHeading>Status</TableHeading>
                                 </tr>
@@ -361,20 +327,20 @@ function ViewDialog({
                         </table>
                     </div>
                 )}
-                <div className="flex justify-end gap-3 border-t border-slate-100 px-6 py-4">
-                    <DialogClose className="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-black text-slate-700 transition hover:bg-slate-50">
+                <StockDialogFooter info="Each variant's stock and reorder status">
+                    <DialogClose className={secondaryButtonClassName}>
                         Close
                     </DialogClose>
                     <button
                         type="button"
                         disabled={details === null}
                         onClick={onEdit}
-                        className="inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-5 py-3 text-sm font-black text-white transition hover:bg-blue-700 disabled:opacity-60"
+                        className={primaryButtonClassName}
                     >
                         <Pencil size={16} />
                         Edit
                     </button>
-                </div>
+                </StockDialogFooter>
             </DialogContent>
         </Dialog>
     );
@@ -397,19 +363,21 @@ function EditDialog({
             open={opened !== null}
             onOpenChange={(isOpen) => !isOpen && confirmLeave(onClose)}
         >
-            <DialogContent className="flex max-h-[92vh] flex-col gap-0 overflow-hidden rounded-3xl border-slate-200 p-0 sm:max-w-2xl [&>button:last-child]:hidden">
+            <DialogContent className={stockDialogClassName}>
                 {opened && details === null && (
                     <>
-                        <DialogTop
-                            title="Adjust Stock"
-                            subtitle={opened.name}
+                        <StockDialogHeader
+                            icon={ClipboardCheck}
+                            label="Adjust Stock"
+                            product={opened.product}
                         />
-                        <Loading />
+                        <StockDialogLoading text="Loading the variants…" />
                     </>
                 )}
                 {opened && details && (
                     <AdjustForm
                         key={details.product.id}
+                        row={opened.product}
                         details={details}
                         reasons={reasons}
                         onClose={onClose}
@@ -430,10 +398,13 @@ type AdjustFormData = {
 };
 
 function AdjustForm({
+    row,
     details,
     reasons,
     onClose,
 }: {
+    /** The product's row in the list, for the pop-up's top. */
+    row: StockProductRow;
     details: ProductStockDetails;
     reasons: StockCorrectionReasonOption[];
     onClose: () => void;
@@ -561,9 +532,10 @@ function AdjustForm({
                     onClose={() => setConfirming(false)}
                 />
             )}
-            <DialogTop
-                title="Adjust Stock"
-                subtitle={`${details.product.name} · the adjustment is kept in the Stock History with your name`}
+            <StockDialogHeader
+                icon={ClipboardCheck}
+                label="Adjust Stock"
+                product={row}
             />
 
             <div className="space-y-5 overflow-y-auto px-6 py-5">
@@ -603,18 +575,18 @@ function AdjustForm({
                 <section className="space-y-2">
                     <p className="text-sm font-black text-slate-700">
                         {reason === undefined
-                            ? 'Sizes and colors (choose the reason first)'
+                            ? 'Variants (choose the reason first)'
                             : reason.removes_pieces
-                              ? 'Pieces to take out, only for the sizes or colors to adjust'
-                              : 'The count on the shelf, only for the sizes or colors to adjust'}
+                              ? 'Pieces to take out, only for the variants to adjust'
+                              : 'The count on the shelf, only for the variants to adjust'}
                     </p>
                     <div className="overflow-hidden rounded-2xl border border-slate-200">
                         <table className="w-full text-sm">
                             <thead className="bg-slate-50">
                                 <tr>
-                                    <TableHeading>Size / Color</TableHeading>
+                                    <TableHeading>Variant</TableHeading>
                                     <TableHeading align="right">
-                                        In Stock
+                                        Stock on Hand
                                     </TableHeading>
                                     <TableHeading align="right">
                                         {reason?.removes_pieces === false
@@ -787,30 +759,29 @@ function AdjustForm({
                 )}
             </div>
 
-            <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-6 py-4">
-                <p className="text-sm font-bold text-slate-500">
-                    {toAdjust.length === 0
+            <StockDialogFooter
+                info={
+                    toAdjust.length === 0
                         ? 'Nothing to adjust yet'
-                        : `${toAdjust.length} ${toAdjust.length === 1 ? 'size or color' : 'sizes or colors'} to adjust`}
-                </p>
-                <div className="flex gap-3">
-                    <DialogClose className="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-black text-slate-700 transition hover:bg-slate-50">
-                        Cancel
-                    </DialogClose>
-                    <button
-                        type="submit"
-                        disabled={processing || !canSave}
-                        className="inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-5 py-3 text-sm font-black text-white shadow-lg shadow-blue-500/20 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                        {processing ? (
-                            <LoaderCircle size={17} className="animate-spin" />
-                        ) : (
-                            <ClipboardCheck size={17} />
-                        )}
-                        Save Adjustment
-                    </button>
-                </div>
-            </div>
+                        : `${toAdjust.length} ${toAdjust.length === 1 ? 'variant' : 'variants'} to adjust`
+                }
+            >
+                <DialogClose className={secondaryButtonClassName}>
+                    Cancel
+                </DialogClose>
+                <button
+                    type="submit"
+                    disabled={processing || !canSave}
+                    className={primaryButtonClassName}
+                >
+                    {processing ? (
+                        <LoaderCircle size={16} className="animate-spin" />
+                    ) : (
+                        <ClipboardCheck size={16} />
+                    )}
+                    Save Adjustment
+                </button>
+            </StockDialogFooter>
         </form>
     );
 }

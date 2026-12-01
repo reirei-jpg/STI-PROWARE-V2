@@ -1,19 +1,21 @@
 import { Head, router } from '@inertiajs/react';
-import { History, LoaderCircle, Search, X } from 'lucide-react';
+import { History, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import ProductStockController from '@/actions/App/Http/Controllers/ProductStockController';
 import PageHeader from '@/components/page-header';
 import Pagination from '@/components/pagination';
 import Panel, { TableHeading, TableScroll } from '@/components/panel';
-import { StockProductCells, stockTone } from '@/components/stock-product-cells';
 import {
-    Dialog,
-    DialogClose,
-    DialogContent,
-    DialogDescription,
-    DialogTitle,
-} from '@/components/ui/dialog';
+    primaryButtonClassName,
+    secondaryButtonClassName,
+    StockDialogFooter,
+    StockDialogHeader,
+    StockDialogLoading,
+    stockDialogClassName,
+} from '@/components/stock-dialog';
+import { StockProductCells, stockTone } from '@/components/stock-product-cells';
+import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
 import { formatDateOrdered } from '@/lib/format';
 import { formatUnits } from '@/lib/units';
 import { cn, isSameSearch } from '@/lib/utils';
@@ -210,33 +212,17 @@ export default function StockHistoryProducts({
                 open={opened !== null}
                 onOpenChange={(isOpen) => !isOpen && setOpened(null)}
             >
-                <DialogContent className="flex max-h-[92vh] flex-col gap-0 overflow-hidden rounded-3xl border-slate-200 p-0 sm:max-w-5xl [&>button:last-child]:hidden">
-                    <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
-                        <div className="flex items-start gap-3">
-                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                                <History size={22} />
-                            </span>
-                            <div>
-                                <DialogTitle className="text-lg font-black text-slate-900">
-                                    {opened?.name}
-                                </DialogTitle>
-                                <DialogDescription className="text-sm text-slate-500">
-                                    {opened &&
-                                        `${opened.item_code ? `${opened.item_code} · ` : ''}${formatUnits(opened.stock, 'Piece')} on hand · ${opened.variants_count} ${opened.variants_count === 1 ? 'variant' : 'variants'}`}
-                                </DialogDescription>
-                            </div>
-                        </div>
-                        <DialogClose className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
-                            <X size={20} />
-                            <span className="sr-only">Close</span>
-                        </DialogClose>
-                    </div>
+                <DialogContent className={stockDialogClassName}>
+                    {opened && (
+                        <StockDialogHeader
+                            icon={History}
+                            label="Stock History"
+                            product={opened}
+                        />
+                    )}
 
                     {shown === null ? (
-                        <div className="flex items-center justify-center gap-2 px-6 py-16 text-sm font-bold text-slate-500">
-                            <LoaderCircle size={18} className="animate-spin" />
-                            Loading the stock history…
-                        </div>
+                        <StockDialogLoading text="Loading the stock history…" />
                     ) : (
                         <HistoryBody
                             history={shown}
@@ -379,35 +365,33 @@ function HistoryBody({
                 )}
             </div>
 
-            <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-6 py-4">
-                <p className="text-sm text-slate-500">
-                    {movements.total === 0
+            <StockDialogFooter
+                info={
+                    movements.total === 0
                         ? 'No entries'
-                        : `${movements.from}–${movements.to} of ${movements.total.toLocaleString('en-PH')} ${movements.total === 1 ? 'entry' : 'entries'}`}
-                </p>
-                <div className="flex gap-2">
-                    <button
-                        type="button"
-                        disabled={movements.current_page <= 1}
-                        onClick={() =>
-                            onShow(variant, movements.current_page - 1)
-                        }
-                        className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                        Previous
-                    </button>
-                    <button
-                        type="button"
-                        disabled={movements.current_page >= movements.last_page}
-                        onClick={() =>
-                            onShow(variant, movements.current_page + 1)
-                        }
-                        className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                        Next
-                    </button>
-                </div>
-            </div>
+                        : `${movements.from}–${movements.to} of ${movements.total.toLocaleString('en-PH')} ${movements.total === 1 ? 'entry' : 'entries'}`
+                }
+            >
+                <button
+                    type="button"
+                    disabled={movements.current_page <= 1}
+                    onClick={() => onShow(variant, movements.current_page - 1)}
+                    className={secondaryButtonClassName}
+                >
+                    Previous
+                </button>
+                <button
+                    type="button"
+                    disabled={movements.current_page >= movements.last_page}
+                    onClick={() => onShow(variant, movements.current_page + 1)}
+                    className={secondaryButtonClassName}
+                >
+                    Next
+                </button>
+                <DialogClose className={primaryButtonClassName}>
+                    Close
+                </DialogClose>
+            </StockDialogFooter>
         </>
     );
 }
