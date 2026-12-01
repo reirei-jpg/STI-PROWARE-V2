@@ -16,6 +16,7 @@ import PageHeader from '@/components/page-header';
 import Pagination from '@/components/pagination';
 import Panel, { TableHeading, TableScroll } from '@/components/panel';
 import ProductDetailsDialog from '@/components/product-details-dialog';
+import StockHistoryDialog from '@/components/stock-history-dialog';
 import ProductStatusBadge from '@/components/product-status-badge';
 import ReorderBadge, { reorderLine } from '@/components/reorder-badge';
 import { isOutOfStock } from '@/lib/product-stock';
@@ -109,6 +110,8 @@ export default function ProductsIndex({
         filters.status === 'draft' && product.status !== 'draft';
     const [selling, setSelling] = useState<number | null>(null);
     const [viewingId, setViewingId] = useState<number | null>(null);
+    // The product whose Stock History pop-up is open.
+    const [historyId, setHistoryId] = useState<number | null>(null);
     const viewing =
         products.data.find((product) => product.id === viewingId) ?? null;
     const isFiltered =
@@ -811,6 +814,19 @@ export default function ProductsIndex({
                 onPutOnSale={(productId) => {
                     setViewingId(null);
                     setSelling(productId);
+                }}
+                onShowHistory={(productId) => {
+                    setViewingId(null);
+                    setHistoryId(productId);
+                }}
+            />
+
+            {/* Stock History opens here (1 Dec 2026); closing it goes back to the product's details. */}
+            <StockHistoryDialog
+                productId={historyId}
+                onClose={() => {
+                    setViewingId(historyId);
+                    setHistoryId(null);
                 }}
             />
 

@@ -14,8 +14,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
+import StockHistoryDialog from '@/components/stock-history-dialog';
 import ProductController from '@/actions/App/Http/Controllers/ProductController';
-import ProductStockController from '@/actions/App/Http/Controllers/ProductStockController';
 import ConfirmDialog from '@/components/confirm-dialog';
 import DraftRestoredNotice from '@/components/draft-restored-notice';
 import RequiredLabel, { RequiredNote } from '@/components/required-label';
@@ -1072,6 +1072,8 @@ export default function ProductForm({
             : undefined;
     // Save Product first asks "Save this product?".
     const [confirming, setConfirming] = useState(false);
+    // The product's Stock History pop-up (Edit only).
+    const [showingHistory, setShowingHistory] = useState(false);
     /** Every message under its box, and the first box still to fill in. */
     const showWhatIsNeeded = () => {
         setShowAllMissing(true);
@@ -1116,21 +1118,28 @@ export default function ProductForm({
                                 Back to Products
                             </Link>
                             {product && (
-                                <Link
-                                    href={ProductStockController.choose({
-                                        query: { product: product.id },
-                                    })}
+                                // Opens the Stock History pop-up here, without leaving the form.
+                                <button
+                                    type="button"
+                                    onClick={() => setShowingHistory(true)}
                                     className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
                                 >
                                     <Boxes size={18} />
                                     Stock History
-                                </Link>
+                                </button>
                             )}
                         </>
                     }
                 />
 
                 <RequiredNote saveLabel="Save Product" />
+
+                {product && (
+                    <StockHistoryDialog
+                        productId={showingHistory ? product.id : null}
+                        onClose={() => setShowingHistory(false)}
+                    />
+                )}
 
                 {unsaved.prompt}
                 {draft.restored && (

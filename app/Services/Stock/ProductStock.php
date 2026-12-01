@@ -93,14 +93,14 @@ final class ProductStock
      *
      * @return LengthAwarePaginator<int, StockChange>
      */
-    public static function history(Product $product, ?int $variantId = null, string $pageName = 'page'): LengthAwarePaginator
+    public static function history(Product $product, ?int $variantId = null, string $pageName = 'page', int $perPage = 20): LengthAwarePaginator
     {
         return StockMovement::query()
             ->whereIn('product_variant_id', $product->variants()->select('id'))
             ->when($variantId, fn (Builder $query, int $id) => $query->where('product_variant_id', $id))
             ->with(['variant', 'recorder', 'deliveryItem.delivery', 'deliveryItem.purchaseOrderItem.purchaseOrder', 'orderItem.order.student'])
             ->latest('id')
-            ->paginate(20, pageName: $pageName)
+            ->paginate($perPage, pageName: $pageName)
             ->withQueryString()
             ->through(fn (StockMovement $movement): array => [
                 'id' => $movement->id,
