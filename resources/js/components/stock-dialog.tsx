@@ -29,13 +29,47 @@ export const primaryButtonClassName =
  * the close button.
  */
 export function StockDialogHeader({
-    icon: Icon,
+    icon,
     label,
     product,
 }: {
     icon: LucideIcon;
     label: string;
     product: StockProductRow;
+}) {
+    return (
+        <StockDialogTop
+            icon={icon}
+            label={label}
+            title={product.name}
+            subtitle={
+                <>
+                    {product.item_code && (
+                        <span className="font-mono font-bold text-blue-700">
+                            {product.item_code}
+                            {' · '}
+                        </span>
+                    )}
+                    {formatUnits(product.stock, 'Piece')} on hand ·{' '}
+                    {product.variants_count}{' '}
+                    {product.variants_count === 1 ? 'variant' : 'variants'}
+                </>
+            }
+        />
+    );
+}
+
+/** The same top for any Stock In pop-up: icon, small label, title, line under it, close. */
+export function StockDialogTop({
+    icon: Icon,
+    label,
+    title,
+    subtitle,
+}: {
+    icon: LucideIcon;
+    label: string;
+    title: string;
+    subtitle: ReactNode;
 }) {
     return (
         <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
@@ -48,18 +82,10 @@ export function StockDialogHeader({
                         {label}
                     </p>
                     <DialogTitle className="text-xl font-black text-slate-900">
-                        {product.name}
+                        {title}
                     </DialogTitle>
                     <DialogDescription className="mt-0.5 text-sm text-slate-500">
-                        {product.item_code && (
-                            <span className="font-mono font-bold text-blue-700">
-                                {product.item_code}
-                                {' · '}
-                            </span>
-                        )}
-                        {formatUnits(product.stock, 'Piece')} on hand ·{' '}
-                        {product.variants_count}{' '}
-                        {product.variants_count === 1 ? 'variant' : 'variants'}
+                        {subtitle}
                     </DialogDescription>
                 </div>
             </div>

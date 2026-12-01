@@ -107,10 +107,10 @@ test('a group of 5 who enrolled together each get one set, which leaves stock as
         ->and($group->students()->where('name', 'Juan Dela Cruz')->sole()->bottom_kind)->toBe(UniformBottom::Skirt)
         ->and(StockMovement::query()->where('type', StockMovementType::FreePromo)->count())->toBe(10);
 
-    $this->get(route('products.stock', $set->blouse_product_id))->assertInertia(fn (Assert $page) => $page
-        ->where('movements.data.0.type_label', 'Free (promo)')
-        ->where('movements.data.0.quantity', -1)
-        ->where('movements.data.0.note', "To Juan Dela Cruz · Enrollment form #2026-01 · BSIT set · Free uniform group #{$group->id}"));
+    $this->get(route('products.stock-history', ['product' => $set->blouse_product_id]))->assertInertia(fn (Assert $page) => $page
+        ->where('history.movements.data.0.type_label', 'Free (promo)')
+        ->where('history.movements.data.0.quantity', -1)
+        ->where('history.movements.data.0.note', "To Juan Dela Cruz · Enrollment form #2026-01 · BSIT set · Free uniform group #{$group->id}"));
 });
 
 test('the polo comes with the pants, the blouse with the ladies\' pants or the skirt the set has', function () {

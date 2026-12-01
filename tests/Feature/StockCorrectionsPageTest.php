@@ -118,12 +118,12 @@ test('a count that goes up asks why there are more pieces, takes the size\'s las
     expect($this->large->refresh()->stock_on_hand)->toBe(6)
         ->and($adjustment->cost_centavos)->toBe(18000);
 
-    $this->get(route('products.stock', $this->product))->assertInertia(fn (Assert $page) => $page
-        ->where('movements.data.0.id', $adjustment->id)
-        ->where('movements.data.0.reason_label', 'Recount')
-        ->where('movements.data.0.note', 'Found 1 in the back room')
-        ->where('movements.data.0.quantity', 1)
-        ->where('movements.data.0.recorded_by', 'Carlo Mendoza'));
+    $this->get(route('products.stock-history', ['product' => $this->product->id]))->assertInertia(fn (Assert $page) => $page
+        ->where('history.movements.data.0.id', $adjustment->id)
+        ->where('history.movements.data.0.reason_label', 'Recount')
+        ->where('history.movements.data.0.note', 'Found 1 in the back room')
+        ->where('history.movements.data.0.quantity', 1)
+        ->where('history.movements.data.0.recorded_by', 'Carlo Mendoza'));
 });
 
 test('Stock Adjustments are the Specialist\'s and the School Admin\'s only', function () {

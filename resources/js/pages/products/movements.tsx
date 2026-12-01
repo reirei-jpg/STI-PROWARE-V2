@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ArrowRight, Download, Eye, History, Search, X } from 'lucide-react';
+import { ArrowRight, Download, Eye, History, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import ProductStockController from '@/actions/App/Http/Controllers/ProductStockController';
@@ -10,12 +10,13 @@ import Panel, { TableHeading, TableScroll } from '@/components/panel';
 import ReportPeriodBar from '@/components/report-period-bar';
 import type { ReportPeriod } from '@/components/report-period-bar';
 import {
-    Dialog,
-    DialogClose,
-    DialogContent,
-    DialogDescription,
-    DialogTitle,
-} from '@/components/ui/dialog';
+    primaryButtonClassName,
+    secondaryButtonClassName,
+    StockDialogFooter,
+    StockDialogTop,
+    stockDialogClassName,
+} from '@/components/stock-dialog';
+import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
 import { formatDateOrdered, formatDateTime } from '@/lib/format';
 import { formatUnits } from '@/lib/units';
 import { cn, isSameSearch } from '@/lib/utils';
@@ -35,6 +36,12 @@ type Entry = {
     quantity: number;
     balance_after: number;
     reference: string | null;
+    /** The buyer of a sale or cancelled order. */
+    buyer: string | null;
+    /** An adjustment's reason, e.g. Recount. */
+    reason_label: string | null;
+    /** What was typed, or who got a free piece. */
+    details: string | null;
     note: string | null;
     recorded_by: string | null;
 };
@@ -68,7 +75,10 @@ export default function StockMovements({
     filters,
 }: {
     rows: Paginated<Entry>;
-    counts: Record<Group, { entries: number; pieces: number }>;
+    counts: Record<
+        Group,
+        { entries: number; pieces: number; added: number; removed: number }
+    >;
     filters: Filters;
 }) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
@@ -157,17 +167,49 @@ export default function StockMovements({
                                 className={cn(
                                     'flex flex-col rounded-2xl border bg-white px-5 py-4 text-left shadow-sm transition hover:bg-slate-50',
                                     active
-                                        ? 'border-[#0D6EFD] ring-2 ring-blue-100'
+                                        ? 'border-[#0D6EFD] bg-blue-50 ring-2 ring-blue-100 hover:bg-blue-50'
                                         : 'border-slate-200',
                                 )}
                             >
-                                <span className="text-xs font-black tracking-wide text-slate-500 uppercase">
+                                <span
+                                    className={cn(
+                                        'text-xs font-black tracking-wide uppercase',
+                                        active
+                                            ? 'text-blue-700'
+                                            : 'text-slate-500',
+                                    )}
+                                >
                                     {card.label}
                                 </span>
                                 <span className="mt-1 flex items-baseline gap-2">
-                                    <span className="text-xl font-black tracking-tight text-slate-900">
-                                        {formatUnits(count.pieces, 'Piece')}
-                                    </span>
+                                    {/* Adjustments take out and add pieces: shown apart. */}
+                                    {card.value === 'adjusted' ? (
+                                        <span className="text-xl font-black tracking-tight whitespace-nowrap">
+                                            <span className="text-red-600">
+                                                −
+                                                {count.removed.toLocaleString(
+                                                    'en-PH',
+                                                )}
+                                            </span>
+                                            <span className="text-slate-300">
+                                                {' / '}
+                                            </span>
+                                            <span className="text-emerald-700">
+                                                +
+                                                {count.added.toLocaleString(
+                                                    'en-PH',
+                                                )}
+                                            </span>
+                                            <span className="text-base text-slate-900">
+                                                {' '}
+                                                pcs
+                                            </span>
+                                        </span>
+                                    ) : (
+                                        <span className="text-xl font-black tracking-tight text-slate-900">
+                                            {formatUnits(count.pieces, 'Piece')}
+                                        </span>
+                                    )}
                                     <span className="text-xs font-bold whitespace-nowrap text-slate-500">
                                         · {count.entries}{' '}
                                         {count.entries === 1
@@ -270,12 +312,17 @@ export default function StockMovements({
                                                     {formatTime(row.created_at)}
                                                 </p>
                                             </td>
-                                            <td className="min-w-36 px-2.5 py-4">
+                                            <td className="max-w-52 min-w-36 px-2.5 py-4">
                                                 <p className="font-black text-slate-900">
                                                     {row.product_name}
                                                 </p>
                                                 {row.variant_label && (
-                                                    <p className="text-xs font-bold text-slate-600">
+                                                    <p
+                                                        className="truncate text-xs font-bold text-slate-600"
+                                                        title={
+                                                            row.variant_label
+                                                        }
+                                                    >
                                                         {row.variant_label}
                                                     </p>
                                                 )}
@@ -285,8 +332,19 @@ export default function StockMovements({
                                                     </p>
                                                 )}
                                             </td>
-                                            <td className="px-2.5 py-4">
+                                            <td className="max-w-48 px-2.5 py-4">
                                                 <EntryPill row={row} />
+                                                {row.details && (
+                                                    <p
+                                                        className="mt-1 line-clamp-2 text-xs text-slate-500"
+                                                        title={row.details}
+                                                    >
+                                                        {row.group ===
+                                                        'adjusted'
+                                                            ? `“${row.details}”`
+                                                            : row.details}
+                                                    </p>
+                                                )}
                                             </td>
                                             <td
                                                 className={cn(
@@ -307,10 +365,30 @@ export default function StockMovements({
                                                     'Piece',
                                                 )}
                                             </td>
-                                            <td className="px-2.5 py-4 text-slate-700">
-                                                {row.reference ?? '—'}
+                                            <td className="max-w-44 px-2.5 py-4 text-slate-700">
+                                                {/* SI # and DR # on their own lines; a sale's buyer under its order. */}
+                                                {row.reference
+                                                    ? row.reference
+                                                          .split(' · ')
+                                                          .map((part) => (
+                                                              <p
+                                                                  key={part}
+                                                                  className="whitespace-nowrap"
+                                                              >
+                                                                  {part}
+                                                              </p>
+                                                          ))
+                                                    : '—'}
+                                                {row.buyer && (
+                                                    <p
+                                                        className="truncate text-xs text-slate-500"
+                                                        title={row.buyer}
+                                                    >
+                                                        {row.buyer}
+                                                    </p>
+                                                )}
                                             </td>
-                                            <td className="px-2.5 py-4 text-slate-700">
+                                            <td className="px-2.5 py-4 whitespace-nowrap text-slate-700">
                                                 {row.recorded_by ?? '—'}
                                             </td>
                                             <td className="px-2.5 py-4 text-right">
@@ -323,7 +401,7 @@ export default function StockMovements({
                                                     className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
                                                 >
                                                     <Eye size={15} />
-                                                    View Details
+                                                    View
                                                 </button>
                                             </td>
                                         </tr>
@@ -350,6 +428,7 @@ function EntryPill({ row }: { row: Entry }) {
             )}
         >
             {row.type_label}
+            {row.reason_label && ` · ${row.reason_label}`}
         </span>
     );
 }
@@ -374,40 +453,61 @@ function EntryDialog({
 }) {
     return (
         <Dialog open={row !== null} onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="max-w-lg gap-0 rounded-3xl border-slate-200 p-0 [&>button:last-child]:hidden">
+            <DialogContent className={cn(stockDialogClassName, 'sm:max-w-2xl')}>
                 {row && (
                     <>
-                        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
-                            <div>
-                                <DialogTitle className="text-lg font-black text-slate-900">
-                                    {row.product_name}
-                                    {row.variant_label
-                                        ? ` · ${row.variant_label}`
-                                        : ''}
-                                </DialogTitle>
-                                <DialogDescription className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
-                                    <EntryPill row={row} />
+                        <StockDialogTop
+                            icon={History}
+                            label="Stock Entry"
+                            title={row.product_name}
+                            subtitle={
+                                <>
+                                    {row.variant_label && (
+                                        <span className="font-bold text-slate-700">
+                                            {row.variant_label}
+                                        </span>
+                                    )}
+                                    {row.variant_label &&
+                                        row.item_code &&
+                                        ' · '}
                                     {row.item_code && (
-                                        <span className="font-mono">
+                                        <span className="font-mono font-bold text-blue-700">
                                             {row.item_code}
                                         </span>
                                     )}
-                                </DialogDescription>
-                            </div>
-                            <DialogClose className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
-                                <X size={20} />
-                                <span className="sr-only">Close</span>
-                            </DialogClose>
-                        </div>
+                                </>
+                            }
+                        />
 
-                        <dl className="divide-y divide-slate-100 px-6 py-2 text-sm">
+                        <dl className="min-h-0 divide-y divide-slate-100 overflow-y-auto px-6 py-2 text-sm">
+                            <Fact label="Entry">
+                                <EntryPill row={row} />
+                            </Fact>
+                            {row.details && (
+                                <Fact
+                                    label={
+                                        row.group === 'adjusted'
+                                            ? 'Reason Given'
+                                            : 'Details'
+                                    }
+                                >
+                                    {row.details}
+                                </Fact>
+                            )}
                             <Fact label="Date">
                                 {formatDateTime(row.created_at)}
                             </Fact>
-                            <Fact label="Entry">{row.type_label}</Fact>
                             <Fact label="Pieces">
-                                {row.quantity > 0 ? '+' : ''}
-                                {row.quantity.toLocaleString('en-PH')}
+                                <span
+                                    className={
+                                        row.quantity < 0
+                                            ? 'text-red-600'
+                                            : 'text-emerald-700'
+                                    }
+                                >
+                                    {row.quantity > 0 ? '+' : ''}
+                                    {row.quantity.toLocaleString('en-PH')}
+                                </span>
                             </Fact>
                             <Fact label="Balance After">
                                 {formatUnits(row.balance_after, 'Piece')}
@@ -415,26 +515,28 @@ function EntryDialog({
                             <Fact label="Reference">
                                 {row.reference ?? '—'}
                             </Fact>
-                            <Fact label="Note">{row.note ?? '—'}</Fact>
+                            {row.buyer && (
+                                <Fact label="Buyer">{row.buyer}</Fact>
+                            )}
                             <Fact label="Recorded By">
                                 {row.recorded_by ?? '—'}
                             </Fact>
                         </dl>
 
-                        <div className="flex justify-end gap-3 border-t border-slate-100 px-6 py-4">
-                            <DialogClose className="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-black text-slate-700 transition hover:bg-slate-50">
+                        <StockDialogFooter info="Kept in the Stock History">
+                            <DialogClose className={secondaryButtonClassName}>
                                 Close
                             </DialogClose>
                             <Link
-                                href={ProductStockController.index(
-                                    row.product_id,
-                                )}
-                                className="inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-5 py-3 text-sm font-black text-white shadow-sm transition hover:bg-blue-700"
+                                href={ProductStockController.choose({
+                                    query: { product: row.product_id },
+                                })}
+                                className={primaryButtonClassName}
                             >
                                 Open Stock History
                                 <ArrowRight size={16} />
                             </Link>
-                        </div>
+                        </StockDialogFooter>
                     </>
                 )}
             </DialogContent>
@@ -444,8 +546,8 @@ function EntryDialog({
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
     return (
-        <div className="flex items-start justify-between gap-4 py-2.5">
-            <dt className="text-slate-500">{label}</dt>
+        <div className="flex items-start justify-between gap-6 py-3">
+            <dt className="shrink-0 text-slate-500">{label}</dt>
             <dd className="text-right font-bold text-slate-900">{children}</dd>
         </div>
     );

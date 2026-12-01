@@ -186,7 +186,7 @@ test('the stock lookup finds products by name or low stock, and shows the websit
     ProductVariant::factory()->for($umbrella)->create(['stock_on_hand' => 40]);
     $specialist = User::factory()->specialist()->create();
 
-    $website = $this->actingAs($specialist)->get(route('products.stock', $ballpen))->inertiaProps();
+    $website = $this->actingAs($specialist)->get(route('products.stock-history', ['product' => $ballpen->id]))->inertiaProps('history');
     Sanctum::actingAs($specialist);
 
     $this->getJson(route('api.v1.specialist.stock.index', ['search' => 'umbrella']))

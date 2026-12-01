@@ -514,12 +514,12 @@ test('an order waiting for payment holds no stock, and only a released order is 
     $order = placedOrder($variant, 2);
     $this->actingAs($this->specialist);
 
-    $this->get(route('products.stock', $product))->assertInertia(fn (Assert $page) => $page
-        ->where('product.stock_on_hand', 10)
-        ->where('product.held_pieces', 0)
-        ->where('product.free_to_sell', 10)
-        ->where('holds', [])
-        ->where('movements.data.0.type', 'delivery')
+    $this->get(route('products.stock-history', ['product' => $product->id]))->assertInertia(fn (Assert $page) => $page
+        ->where('history.product.stock_on_hand', 10)
+        ->where('history.product.held_pieces', 0)
+        ->where('history.product.free_to_sell', 10)
+        ->where('history.holds', [])
+        ->where('history.movements.data.0.type', 'delivery')
     );
     $this->get(route('products.index', ['stock' => 'slow']))
         ->assertInertia(fn (Assert $page) => $page->where('slowMovingCount', 1));
@@ -527,10 +527,10 @@ test('an order waiting for payment holds no stock, and only a released order is 
     payAtCashier($order);
     $this->post(route('orders.release', $order));
 
-    $this->get(route('products.stock', $product))->assertInertia(fn (Assert $page) => $page
-        ->where('product.stock_on_hand', 8)
-        ->where('movements.data.0.type', 'sale')
-        ->where('movements.data.0.order', ['number' => 'PW-0001', 'student_name' => 'Juan Dela Cruz'])
+    $this->get(route('products.stock-history', ['product' => $product->id]))->assertInertia(fn (Assert $page) => $page
+        ->where('history.product.stock_on_hand', 8)
+        ->where('history.movements.data.0.type', 'sale')
+        ->where('history.movements.data.0.order', ['number' => 'PW-0001', 'student_name' => 'Juan Dela Cruz'])
     );
     // 2 sold is still slow-moving (5 or fewer), but no longer "No sales".
     $this->get(route('products.index', ['stock' => 'slow']))

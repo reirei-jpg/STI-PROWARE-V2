@@ -160,28 +160,31 @@ test('the stock history lists every change, newest first, with how it happened',
         'note' => 'Head Office sends these by the piece',
     ]);
 
-    $this->get(route('products.stock', $product))
+    $this->get(route('products.stock-history', ['product' => $product->id]))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('products/stock')
-            ->where('product.name', 'Chibi Keychain IT')
-            ->where('product.stock_on_hand', 45)
-            ->where('variants.0.sent_by', 'Pack (10 pcs)')
-            ->has('movements.data', 2)
-            ->where('movements.data.0.type', 'correction')
-            ->where('movements.data.0.reason_label', 'Recount')
-            ->where('movements.data.0.quantity', -405)
-            ->where('movements.data.0.balance_after', 45)
-            ->where('movements.data.0.note', 'Head Office sends these by the piece')
-            ->where('movements.data.0.recorded_by', 'Carlo Mendoza')
-            ->where('movements.data.1.type', 'delivery')
-            ->where('movements.data.1.quantity', 450)
-            ->where('movements.data.1.units_received', 45)
-            ->where('movements.data.1.unit_name', 'Pack')
-            ->where('movements.data.1.pieces_per_unit', 10)
-            ->where('movements.data.1.delivery.order_number', '30722')
-            ->where('movements.data.1.delivery.sales_invoice_number', '1210000031492')
+            ->component('products/stock-history')
+            ->where('history.row.name', 'Chibi Keychain IT')
+            ->where('history.product.stock_on_hand', 45)
+            ->where('history.variants.0.sent_by', 'Pack (10 pcs)')
+            ->has('history.movements.data', 2)
+            ->where('history.movements.data.0.type', 'correction')
+            ->where('history.movements.data.0.reason_label', 'Recount')
+            ->where('history.movements.data.0.quantity', -405)
+            ->where('history.movements.data.0.balance_after', 45)
+            ->where('history.movements.data.0.note', 'Head Office sends these by the piece')
+            ->where('history.movements.data.0.recorded_by', 'Carlo Mendoza')
+            ->where('history.movements.data.1.type', 'delivery')
+            ->where('history.movements.data.1.quantity', 450)
+            ->where('history.movements.data.1.units_received', 45)
+            ->where('history.movements.data.1.unit_name', 'Pack')
+            ->where('history.movements.data.1.pieces_per_unit', 10)
+            ->where('history.movements.data.1.delivery.order_number', '30722')
+            ->where('history.movements.data.1.delivery.sales_invoice_number', '1210000031492')
         );
+
+    // The old page of one product's stock now opens this pop-up.
+    $this->get(route('products.stock', $product))->assertRedirect(route('products.stock-history', ['product' => $product->id]));
 });
 
 test('the stock history can show one variant only', function () {
@@ -193,23 +196,23 @@ test('the stock history can show one variant only', function () {
     StockMovement::factory()->create();
 
     $this->actingAs($this->specialist)
-        ->get(route('products.stock', ['product' => $product, 'variant' => $medium->id]))
+        ->get(route('products.stock-history', ['product' => $product->id, 'variant' => $medium->id]))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('product.has_options', true)
-            ->where('filters.variant', $medium->id)
-            ->has('movements.data', 1)
-            ->where('movements.data.0.variant_label', 'M')
+            ->where('history.product.has_options', true)
+            ->where('history.variant', $medium->id)
+            ->has('history.movements.data', 1)
+            ->where('history.movements.data.0.variant_label', 'M')
         );
 
-    $this->get(route('products.stock', $product))
-        ->assertInertia(fn (Assert $page) => $page->has('movements.data', 2));
+    $this->get(route('products.stock-history', ['product' => $product->id]))
+        ->assertInertia(fn (Assert $page) => $page->has('history.movements.data', 2));
 });
 
 test('the cashier cannot see or correct stock (the Specialist and the School Admin can)', function () {
     $variant = variantWithStock(10);
     $this->actingAs(User::factory()->cashier()->create());
 
-    $this->get(route('products.stock', $variant->product_id))->assertForbidden();
+    $this->get(route('products.stock-history', ['product' => $variant->product_id]))->assertForbidden();
     $this->post(route('products.stock.correct', $variant->product_id), [
         'product_variant_id' => $variant->id,
         'reason' => 'recount',

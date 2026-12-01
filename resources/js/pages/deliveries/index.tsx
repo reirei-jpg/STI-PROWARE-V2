@@ -169,11 +169,18 @@ export default function DeliveriesIndex({
                                 className={cn(
                                     'flex flex-col rounded-2xl border bg-white px-5 py-4 text-left shadow-sm transition hover:bg-slate-50',
                                     active
-                                        ? 'border-[#0D6EFD] ring-2 ring-blue-100'
+                                        ? 'border-[#0D6EFD] bg-blue-50 ring-2 ring-blue-100 hover:bg-blue-50'
                                         : 'border-slate-200',
                                 )}
                             >
-                                <span className="text-xs font-black tracking-wide text-slate-500 uppercase">
+                                <span
+                                    className={cn(
+                                        'text-xs font-black tracking-wide uppercase',
+                                        active
+                                            ? 'text-blue-700'
+                                            : 'text-slate-500',
+                                    )}
+                                >
                                     {card.label}
                                 </span>
                                 <span

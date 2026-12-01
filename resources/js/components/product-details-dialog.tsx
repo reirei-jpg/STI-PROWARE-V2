@@ -116,9 +116,9 @@ export default function ProductDetailsDialog({
                                     Edit
                                 </Link>
                                 <Link
-                                    href={ProductStockController.index(
-                                        product.id,
-                                    )}
+                                    href={ProductStockController.choose({
+                                        query: { product: product.id },
+                                    })}
                                     className="inline-flex h-12 items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 text-base font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
                                 >
                                     <Boxes size={18} />

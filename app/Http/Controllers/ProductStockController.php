@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Stock\CorrectStock;
-use App\Enums\StockCorrectionReason;
 use App\Http\Requests\CorrectStockRequest;
 use App\Http\Requests\FilterStockHistoryRequest;
 use App\Models\Product;
@@ -46,8 +45,9 @@ class ProductStockController extends Controller
         return Inertia::render('products/stock-history', [
             'products' => StockProductList::page($search === '' ? null : $search),
             'filters' => ['search' => $search === '' ? null : $search],
-            // The product opened with View: its sizes and its stock entries.
-            'history' => Inertia::optional(function () use ($request): ?array {
+            // The product opened with View (or named in a link, which opens
+            // the pop-up at once): its row, sizes, holds and stock entries.
+            'history' => function () use ($request): ?array {
                 if (! $request->filled('product')) {
                     return null;
                 }
@@ -58,31 +58,27 @@ class ProductStockController extends Controller
                 $variantId = $product->variants()->whereKey($request->integer('variant'))->value('id');
 
                 return [
+                    'row' => StockProductList::find($product->id),
                     'product' => $summary['product'],
                     'variants' => $summary['variants'],
+                    'holds' => $summary['holds'],
                     'variant' => $variantId,
                     'movements' => ProductStock::history($product, $variantId, 'history_page'),
                 ];
-            }),
+            },
         ]);
     }
 
     /**
-     * The Stock History page, newest change first, optionally for one
-     * variant. Every product's name for the picker on top (1 Dec 2026).
+     * The old page of one product's stock (removed 1 Dec 2026): notices, the
+     * dashboard and older links open Stock History with its pop-up instead.
      */
-    public function index(FilterStockHistoryRequest $request, Product $product): Response
+    public function index(FilterStockHistoryRequest $request, Product $product): RedirectResponse
     {
-        $variantId = $request->variantId();
-
-        return Inertia::render('products/stock', [
-            ...ProductStock::summary($product),
-            'movements' => ProductStock::history($product, $variantId),
-            'filters' => ['variant' => $variantId],
-            'reasons' => StockCorrectionReason::options(),
-            'product_options' => Product::query()->orderBy('name')->get(['id', 'name'])
-                ->map(fn (Product $option): array => ['id' => $option->id, 'name' => $option->name])->all(),
-        ]);
+        return to_route('products.stock-history', array_filter([
+            'product' => $product->id,
+            'variant' => $request->variantId(),
+        ]));
     }
 
     public function store(CorrectStockRequest $request, Product $product, CorrectStock $correctStock): RedirectResponse

@@ -54,7 +54,7 @@ class StockMovementController extends Controller
             fputcsv($file, ['STI PROWARE Stock Movements'], escape: '');
             fputcsv($file, ['Period', $from->format('M j, Y').' to '.$to->format('M j, Y')], escape: '');
             fputcsv($file, [], escape: '');
-            fputcsv($file, ['Date', 'Product', 'Size / Color', 'Item Code', 'Entry', 'Pieces', 'Balance After', 'Reference', 'Note', 'Recorded By'], escape: '');
+            fputcsv($file, ['Date', 'Product', 'Size / Color', 'Item Code', 'Entry', 'Pieces', 'Balance After', 'Reference', 'Buyer', 'Note', 'Recorded By'], escape: '');
 
             foreach ($rows as $row) {
                 fputcsv($file, [
@@ -66,6 +66,7 @@ class StockMovementController extends Controller
                     $row['quantity'],
                     $row['balance_after'],
                     $row['reference'] ?? '',
+                    $row['buyer'] ?? '',
                     $row['note'] ?? '',
                     $row['recorded_by'] ?? '',
                 ], escape: '');

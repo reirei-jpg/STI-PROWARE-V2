@@ -153,11 +153,18 @@ export default function ReorderProducts({
                                 className={cn(
                                     'flex flex-col rounded-2xl border bg-white px-5 py-4 text-left shadow-sm transition hover:bg-slate-50',
                                     active
-                                        ? 'border-[#0D6EFD] ring-2 ring-blue-100'
+                                        ? 'border-[#0D6EFD] bg-blue-50 ring-2 ring-blue-100 hover:bg-blue-50'
                                         : 'border-slate-200',
                                 )}
                             >
-                                <span className="text-xs font-black tracking-wide text-slate-500 uppercase">
+                                <span
+                                    className={cn(
+                                        'text-xs font-black tracking-wide uppercase',
+                                        active
+                                            ? 'text-blue-700'
+                                            : 'text-slate-500',
+                                    )}
+                                >
                                     {card.label}
                                 </span>
                                 <span className="mt-1 flex items-baseline gap-2">
@@ -462,10 +469,12 @@ function ReorderDetailsDialog({
                                 Close
                             </DialogClose>
                             <Link
-                                href={ProductStockController.index(
-                                    row.product_id,
-                                    { query: { variant: row.variant_id } },
-                                )}
+                                href={ProductStockController.choose({
+                                    query: {
+                                        product: row.product_id,
+                                        variant: row.variant_id,
+                                    },
+                                })}
                                 className="inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-5 py-3 text-sm font-black text-white shadow-sm transition hover:bg-blue-700"
                             >
                                 Open Stock History

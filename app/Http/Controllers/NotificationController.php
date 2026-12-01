@@ -28,7 +28,7 @@ class NotificationController extends Controller
         $notification->markAsRead();
 
         return match ($notification->data['kind'] ?? null) {
-            'low_stock' => to_route('products.stock', $notification->data['product_id']),
+            'low_stock' => to_route('products.stock-history', ['product' => $notification->data['product_id']]),
             'sale_ending', 'sale_ended' => to_route('products.index', ['search' => $notification->data['product_name']]),
             'order_placed', 'order_cancelled_by_student' => to_route('orders.index', ['show' => 'all', 'search' => $notification->data['order_number']]),
             'order_ready', 'order_paid', 'order_released', 'order_cancelled', 'order_last_day', 'ordering_paused' => to_route('my-orders.index'),
