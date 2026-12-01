@@ -1,13 +1,16 @@
-import { Link, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
 import {
     Banknote,
     CalendarClock,
     ChevronDown,
+    ChevronsUpDown,
     ClipboardList,
     Clock,
     FileScan,
     Gift,
     LayoutDashboard,
+    LogOut,
     Package,
     ReceiptText,
     Settings,
@@ -16,6 +19,7 @@ import {
     Truck,
     Wallet,
 } from 'lucide-react';
+import CancelledReportController from '@/actions/App/Http/Controllers/CancelledReportController';
 import CashierController from '@/actions/App/Http/Controllers/CashierController';
 import CashierRecordsController from '@/actions/App/Http/Controllers/CashierRecordsController';
 import DeliveryController from '@/actions/App/Http/Controllers/DeliveryController';
@@ -28,16 +32,24 @@ import ProductController from '@/actions/App/Http/Controllers/ProductController'
 import ProductStockController from '@/actions/App/Http/Controllers/ProductStockController';
 import PurchaseOrderController from '@/actions/App/Http/Controllers/PurchaseOrderController';
 import PurchaseOrderScanController from '@/actions/App/Http/Controllers/PurchaseOrderScanController';
-import CancelledReportController from '@/actions/App/Http/Controllers/CancelledReportController';
 import ReorderReportController from '@/actions/App/Http/Controllers/ReorderReportController';
 import SalesReportController from '@/actions/App/Http/Controllers/SalesReportController';
 import StockCorrectionController from '@/actions/App/Http/Controllers/StockCorrectionController';
 import StockMovementController from '@/actions/App/Http/Controllers/StockMovementController';
 import SidebarBrand from '@/components/sidebar-brand';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { useCurrentUrl } from '@/hooks/use-current-url';
-import { toUrl } from '@/lib/utils';
-import { dashboard } from '@/routes';
-import type { Auth, NavItem, UserRole } from '@/types';
+import { useInitials } from '@/hooks/use-initials';
+import { roleLabels } from '@/lib/roles';
+import { cn, toUrl } from '@/lib/utils';
+import { dashboard, logout } from '@/routes';
+import { edit } from '@/routes/profile';
+import type { Auth, NavItem, NavSection, UserRole } from '@/types';
 
 const workspaceNames: Record<UserRole, string> = {
     specialist: 'Specialist Workspace',
@@ -45,6 +57,14 @@ const workspaceNames: Record<UserRole, string> = {
     student: 'Student',
     employee: 'STI Staff',
     cashier: 'Cashier Workspace',
+};
+
+/** The sidebar badges: what needs doing (HandleInertiaRequests::menuCounts). */
+type MenuCounts = {
+    orders?: number;
+    stock_in?: number;
+    products?: number;
+    awaiting_payment?: number;
 };
 
 /**
@@ -56,182 +76,268 @@ export function useWorkspaceName(): string {
     return workspaceNames[auth.user.role];
 }
 
-function useStaffMenuItems(): NavItem[] {
-    const { auth } = usePage<{ auth: Auth }>().props;
+/**
+ * The staff menu in groups under small titles (1 Dec 2026), with a badge
+ * on what needs doing: paid orders to release, delayed deliveries,
+ * unlinked items, orders awaiting payment.
+ */
+function useStaffMenuSections(): NavSection[] {
+    const { auth, menu_counts: counts } = usePage<{
+        auth: Auth;
+        menu_counts: MenuCounts | null;
+    }>().props;
+
+    const dashboardItem: NavItem = {
+        title: 'Dashboard',
+        href: dashboard(),
+        icon: LayoutDashboard,
+    };
 
     // The cashier takes payments and keeps their records (panel revision, 20 Nov 2026).
     if (auth.user.role === 'cashier') {
         return [
             {
-                title: 'Dashboard',
-                href: CashierController.index(),
-                icon: LayoutDashboard,
+                title: 'Overview',
+                items: [
+                    {
+                        title: 'Dashboard',
+                        href: CashierController.index(),
+                        icon: LayoutDashboard,
+                    },
+                ],
             },
             {
-                title: 'Record Payment',
-                href: CashierController.record(),
-                icon: Banknote,
-            },
-            {
-                title: 'Awaiting Payment',
-                href: CashierRecordsController.awaiting(),
-                icon: Clock,
-            },
-            {
-                title: 'Payment History',
-                href: CashierRecordsController.history(),
-                icon: ReceiptText,
-            },
-            {
-                title: 'Collections',
-                href: CashierRecordsController.collections(),
-                icon: Wallet,
+                title: 'Payments',
+                items: [
+                    {
+                        title: 'Record Payment',
+                        href: CashierController.record(),
+                        icon: Banknote,
+                    },
+                    {
+                        title: 'Awaiting Payment',
+                        href: CashierRecordsController.awaiting(),
+                        icon: Clock,
+                        badge: counts?.awaiting_payment,
+                    },
+                    {
+                        title: 'Payment History',
+                        href: CashierRecordsController.history(),
+                        icon: ReceiptText,
+                    },
+                    {
+                        title: 'Collections',
+                        href: CashierRecordsController.collections(),
+                        icon: Wallet,
+                    },
+                ],
             },
         ];
     }
 
-    // Products, with Corrections under it (25 Nov 2026).
-    const productsMenu: NavItem = {
-        title: 'Products',
-        href: ProductController.index(),
-        icon: Package,
-        // Sub-menu (25 Nov 2026; Add Product and Unlinked Items added 1 Dec).
-        children: [
-            { title: 'All Products', href: ProductController.index() },
-            { title: 'Add Product', href: ProductController.create() },
-            { title: 'Unlinked Items', href: ItemLinkController.index() },
-        ],
-    };
-
-    // Stock In, with everything about the stock under it (1 Dec 2026).
-    const stockMenu: NavItem = {
-        title: 'Stock In',
-        href: DeliveryController.index(),
-        icon: Truck,
-        children: [
-            { title: 'Receive Stock', href: DeliveryController.index() },
-            {
-                title: 'Stock Adjustments',
-                href: StockCorrectionController.index(),
-            },
-            {
-                title: 'Stock Movements',
-                href: StockMovementController.index(),
-            },
-            {
-                title: 'Stock History',
-                href: ProductStockController.choose(),
-            },
-        ],
-    };
-
-    const items: NavItem[] = [
-        { title: 'Dashboard', href: dashboard(), icon: LayoutDashboard },
+    const inventory: NavItem[] = [
         {
             title: 'Purchase Orders',
             href: PurchaseOrderController.index(),
             icon: ClipboardList,
+        },
+        {
+            title: 'Scan eStore PO',
+            href: PurchaseOrderScanController.create(),
+            icon: FileScan,
+        },
+        {
+            title: 'Stock In',
+            href: DeliveryController.index(),
+            icon: Truck,
+            badge: counts?.stock_in,
+            children: [
+                { title: 'Receive Stock', href: DeliveryController.index() },
+                {
+                    title: 'Stock Adjustments',
+                    href: StockCorrectionController.index(),
+                },
+                {
+                    title: 'Stock Movements',
+                    href: StockMovementController.index(),
+                },
+                {
+                    title: 'Stock History',
+                    href: ProductStockController.choose(),
+                },
+            ],
+        },
+        {
+            title: 'Products',
+            href: ProductController.index(),
+            icon: Package,
+            badge: counts?.products,
+            children: [
+                { title: 'All Products', href: ProductController.index() },
+                { title: 'Add Product', href: ProductController.create() },
+                {
+                    title: 'Unlinked Items',
+                    href: ItemLinkController.index(),
+                    badge: counts?.products,
+                },
+            ],
         },
     ];
 
     // The School Admin also manages the products and the stock (panel
     // revision, 24 Nov 2026), and views the cashier's collections.
     if (auth.user.role === 'school_admin') {
-        items.push(
+        return [
+            { title: 'Overview', items: [dashboardItem] },
+            { title: 'Inventory', items: inventory },
             {
-                title: 'Scan eStore PO',
-                href: PurchaseOrderScanController.create(),
-                icon: FileScan,
-            },
-            stockMenu,
-            productsMenu,
-            {
-                title: 'Payment History',
-                href: CashierRecordsController.history(),
-                icon: ReceiptText,
-            },
-            {
-                title: 'Collections',
-                href: CashierRecordsController.collections(),
-                icon: Wallet,
-            },
-        );
-    }
-
-    if (auth.user.role === 'specialist') {
-        items.push(
-            {
-                title: 'Orders',
-                href: OrderController.index(),
-                icon: ShoppingBag,
-            },
-            {
-                title: 'Scan eStore PO',
-                href: PurchaseOrderScanController.create(),
-                icon: FileScan,
-            },
-            stockMenu,
-            productsMenu,
-            {
-                title: 'Preorders',
-                href: PreorderController.index(),
-                icon: CalendarClock,
-            },
-            {
-                title: 'Free Uniforms',
-                href: FreeUniformController.index(),
-                icon: Gift,
-            },
-            {
-                title: 'Reports',
-                href: SalesReportController.index(),
-                icon: TrendingUp,
-                // Sub-menu (25 Nov 2026; renamed and split 27 Nov 2026).
-                children: [
+                title: 'Payments',
+                items: [
                     {
-                        title: 'Sales Report',
-                        href: SalesReportController.index(),
+                        title: 'Payment History',
+                        href: CashierRecordsController.history(),
+                        icon: ReceiptText,
                     },
                     {
-                        title: 'Inventory Report',
-                        href: SalesReportController.inventory(),
-                    },
-                    {
-                        title: 'Reorder Report',
-                        href: ReorderReportController.index(),
-                    },
-                    {
-                        title: 'Cancelled Orders',
-                        href: CancelledReportController.index(),
+                        title: 'Collections',
+                        href: CashierRecordsController.collections(),
+                        icon: Wallet,
                     },
                 ],
             },
-            {
-                title: 'Maintenance',
-                href: MaintenanceController.index(),
-                icon: Settings,
-            },
-        );
+        ];
     }
 
-    return items;
+    return [
+        { title: 'Overview', items: [dashboardItem] },
+        {
+            title: 'Sales',
+            items: [
+                {
+                    title: 'Orders',
+                    href: OrderController.index(),
+                    icon: ShoppingBag,
+                    badge: counts?.orders,
+                },
+                {
+                    title: 'Preorders',
+                    href: PreorderController.index(),
+                    icon: CalendarClock,
+                },
+                {
+                    title: 'Free Uniforms',
+                    href: FreeUniformController.index(),
+                    icon: Gift,
+                },
+            ],
+        },
+        { title: 'Inventory', items: inventory },
+        {
+            title: 'Insights',
+            items: [
+                {
+                    title: 'Reports',
+                    href: SalesReportController.index(),
+                    icon: TrendingUp,
+                    children: [
+                        {
+                            title: 'Sales Report',
+                            href: SalesReportController.index(),
+                        },
+                        {
+                            title: 'Inventory Report',
+                            href: SalesReportController.inventory(),
+                        },
+                        {
+                            title: 'Reorder Report',
+                            href: ReorderReportController.index(),
+                        },
+                        {
+                            title: 'Cancelled Orders',
+                            href: CancelledReportController.index(),
+                        },
+                    ],
+                },
+            ],
+        },
+        {
+            title: 'System',
+            items: [
+                {
+                    title: 'Maintenance',
+                    href: MaintenanceController.index(),
+                    icon: Settings,
+                },
+            ],
+        },
+    ];
+}
+
+const OPEN_GROUPS_KEY = 'proware.sidebar.open-groups';
+
+/** The sidebar groups left open, as this browser remembers them. */
+function readOpenGroups(): string[] {
+    try {
+        const saved: unknown = JSON.parse(
+            window.localStorage.getItem(OPEN_GROUPS_KEY) ?? '[]',
+        );
+
+        return Array.isArray(saved)
+            ? saved.filter(
+                  (title): title is string => typeof title === 'string',
+              )
+            : [];
+    } catch {
+        return [];
+    }
+}
+
+function saveOpenGroups(groups: string[]): void {
+    try {
+        window.localStorage.setItem(OPEN_GROUPS_KEY, JSON.stringify(groups));
+    } catch {
+        // Not remembered (e.g. a private window); the sidebar still works.
+    }
+}
+
+/** A small count of what needs doing; nothing when 0. */
+function Badge({ count, onWhite }: { count?: number; onWhite: boolean }) {
+    if (!count) {
+        return null;
+    }
+
+    return (
+        <span
+            className={cn(
+                'inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-black',
+                onWhite ? 'bg-[#0D6EFD] text-white' : 'bg-white text-[#0D6EFD]',
+            )}
+        >
+            {count > 99 ? '99+' : count}
+        </span>
+    );
 }
 
 /**
- * The menu links, as in V1: white text on blue, the current page as a
- * white pill. When several links match the current address, the most
- * specific one wins (so "Scan eStore PO" is highlighted on the scan page,
- * not "Purchase Orders").
+ * The menu links in groups, white text on blue (V1's colors): the current
+ * page as a white pill. When several links match the current address, the
+ * most specific one wins (so "Scan eStore PO" is highlighted on the scan
+ * page, not "Purchase Orders").
  */
-export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
-    const items = useStaffMenuItems();
-    const { currentUrl } = useCurrentUrl();
-
+/**
+ * The address of the menu link for the current page: the most specific one
+ * that matches (sub-menu links count too: /products/corrections is more
+ * specific than /products).
+ */
+function activeHref(
+    sections: NavSection[],
+    currentUrl: string,
+): string | undefined {
     const matches = (path: string): boolean =>
         currentUrl === path || currentUrl.startsWith(`${path}/`);
 
-    // Sub-menu links count too: /products/corrections is more specific than /products.
-    const activePath = items
+    return sections
+        .flatMap((section) => section.items)
         .flatMap((item) => [item, ...(item.children ?? [])])
         .flatMap((item) =>
             [toUrl(item.href), ...(item.alsoActiveOn ?? [])].map((path) => ({
@@ -241,80 +347,292 @@ export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
         )
         .filter(({ path }) => matches(path))
         .sort((a, b) => b.path.length - a.path.length)[0]?.href;
+}
+
+/**
+ * Where the current page is in the menu, for the top bar (1 Dec 2026),
+ * e.g. ["Inventory", "Stock In", "Stock Movements"]; empty when it is not
+ * in the menu.
+ */
+export function useMenuTrail(): string[] {
+    const sections = useStaffMenuSections();
+    const { currentUrl } = useCurrentUrl();
+    const active = activeHref(sections, currentUrl);
+
+    for (const section of sections) {
+        for (const item of section.items) {
+            const child = (item.children ?? []).find(
+                (link) => toUrl(link.href) === active,
+            );
+
+            if (child) {
+                return [section.title, item.title, child.title];
+            }
+
+            if (!item.children?.length && toUrl(item.href) === active) {
+                return [section.title, item.title];
+            }
+        }
+    }
+
+    return [];
+}
+
+export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
+    const sections = useStaffMenuSections();
+    const { currentUrl } = useCurrentUrl();
+    const items = sections.flatMap((section) => section.items);
+    const activePath = activeHref(sections, currentUrl);
+
+    // The group holding the current page.
+    const currentGroup = items.find((item) =>
+        (item.children ?? []).some((child) => toUrl(child.href) === activePath),
+    )?.title;
+
+    // Groups opened or closed by a click (1 Dec 2026): several can be open,
+    // and they stay so from page to page (remembered by this browser).
+    const [openGroups, setOpenGroups] = useState<string[]>(() => {
+        const saved = readOpenGroups();
+
+        return currentGroup && !saved.includes(currentGroup)
+            ? [...saved, currentGroup]
+            : saved;
+    });
+
+    // Going to a page of a closed group (e.g. from the Dashboard) opens it.
+    useEffect(() => {
+        if (currentGroup) {
+            setOpenGroups((groups) =>
+                groups.includes(currentGroup)
+                    ? groups
+                    : [...groups, currentGroup],
+            );
+        }
+    }, [currentGroup]);
+
+    useEffect(() => saveOpenGroups(openGroups), [openGroups]);
+
+    const toggle = (title: string) =>
+        setOpenGroups((groups) =>
+            groups.includes(title)
+                ? groups.filter((group) => group !== title)
+                : [...groups, title],
+        );
 
     return (
-        <nav className="space-y-1.5">
-            {items.map((item) => {
-                const Icon = item.icon;
-                const children = item.children ?? [];
-                const open =
-                    children.length > 0 &&
-                    [item, ...children].some(
-                        (link) => toUrl(link.href) === activePath,
-                    );
-                const active =
-                    children.length === 0 && toUrl(item.href) === activePath;
-
-                return (
-                    <div key={item.title}>
-                        <Link
-                            href={item.href}
-                            onClick={onNavigate}
-                            aria-expanded={
-                                children.length > 0 ? open : undefined
-                            }
-                            className={`flex items-center gap-4 rounded-xl px-4 py-3 text-sm font-semibold transition ${
+        <nav className="space-y-4">
+            {sections.map((section) => (
+                <div key={section.title}>
+                    <p className="mb-1 px-3 text-[11px] font-black tracking-[0.14em] text-blue-100/70 uppercase">
+                        {section.title}
+                    </p>
+                    <div className="space-y-1">
+                        {section.items.map((item) => {
+                            const Icon = item.icon;
+                            const children = item.children ?? [];
+                            const isGroup = children.length > 0;
+                            const open =
+                                isGroup && openGroups.includes(item.title);
+                            const holdsCurrent = item.title === currentGroup;
+                            const active =
+                                !isGroup && toUrl(item.href) === activePath;
+                            const rowClasses = cn(
+                                'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold transition',
                                 active
                                     ? 'bg-white text-[#0D6EFD] shadow-sm'
-                                    : open
+                                    : holdsCurrent
                                       ? 'bg-white/15 text-white'
-                                      : 'text-blue-50 hover:bg-white/15 hover:text-white'
-                            }`}
-                        >
-                            {Icon && <Icon size={19} />}
-                            <span className="flex-1">{item.title}</span>
-                            {children.length > 0 && (
-                                <ChevronDown
-                                    size={16}
-                                    className={`transition ${open ? '' : '-rotate-90 opacity-70'}`}
-                                />
-                            )}
-                        </Link>
-                        {open && (
-                            <div className="mt-1 ml-6 space-y-1 border-l border-white/25 pl-3">
-                                {children.map((child) => {
-                                    const childActive =
-                                        toUrl(child.href) === activePath;
+                                      : 'text-blue-50 hover:bg-white/10 hover:text-white',
+                            );
+                            const row = (
+                                <>
+                                    {Icon && (
+                                        <Icon size={18} className="shrink-0" />
+                                    )}
+                                    <span className="flex-1 truncate">
+                                        {item.title}
+                                    </span>
+                                    {/* The group's badge hides while its list (with its own) is open. */}
+                                    {!open && (
+                                        <Badge
+                                            count={item.badge}
+                                            onWhite={active}
+                                        />
+                                    )}
+                                    {/* Every row keeps the arrow's space, so the badges line up. */}
+                                    {isGroup ? (
+                                        <ChevronDown
+                                            size={16}
+                                            className={cn(
+                                                'shrink-0 transition',
+                                                !open &&
+                                                    '-rotate-90 opacity-70',
+                                            )}
+                                        />
+                                    ) : (
+                                        <span
+                                            aria-hidden="true"
+                                            className="w-4 shrink-0"
+                                        />
+                                    )}
+                                </>
+                            );
 
-                                    return (
+                            return (
+                                <div key={item.title}>
+                                    {/* A group opens or closes its list on a click; it does not change the page. */}
+                                    {isGroup ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => toggle(item.title)}
+                                            aria-expanded={open}
+                                            className={rowClasses}
+                                        >
+                                            {row}
+                                        </button>
+                                    ) : (
                                         <Link
-                                            key={child.title}
-                                            href={child.href}
+                                            href={item.href}
                                             onClick={onNavigate}
                                             aria-current={
-                                                childActive ? 'page' : undefined
+                                                active ? 'page' : undefined
                                             }
-                                            className={`block rounded-lg px-3 py-2 text-sm font-semibold transition ${
-                                                childActive
-                                                    ? 'bg-white text-[#0D6EFD] shadow-sm'
-                                                    : 'text-blue-50 hover:bg-white/15 hover:text-white'
-                                            }`}
+                                            className={rowClasses}
                                         >
-                                            {child.title}
+                                            {row}
                                         </Link>
-                                    );
-                                })}
-                            </div>
-                        )}
+                                    )}
+                                    {open && (
+                                        <div className="mt-1 ml-5 space-y-0.5 border-l border-white/25 pl-3">
+                                            {children.map((child) => {
+                                                const childActive =
+                                                    toUrl(child.href) ===
+                                                    activePath;
+
+                                                return (
+                                                    <Link
+                                                        key={child.title}
+                                                        href={child.href}
+                                                        onClick={onNavigate}
+                                                        aria-current={
+                                                            childActive
+                                                                ? 'page'
+                                                                : undefined
+                                                        }
+                                                        className={cn(
+                                                            'flex items-center gap-3 rounded-lg px-3 py-1.5 text-[13px] font-semibold transition',
+                                                            childActive
+                                                                ? 'bg-white text-[#0D6EFD] shadow-sm'
+                                                                : 'text-blue-50/90 hover:bg-white/10 hover:text-white',
+                                                        )}
+                                                    >
+                                                        <span className="flex-1 truncate">
+                                                            {child.title}
+                                                        </span>
+                                                        <Badge
+                                                            count={child.badge}
+                                                            onWhite={
+                                                                childActive
+                                                            }
+                                                        />
+                                                        {/* Same space as the arrow above, so the badges line up. */}
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className="w-4 shrink-0"
+                                                        />
+                                                    </Link>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
                     </div>
-                );
-            })}
+                </div>
+            ))}
         </nav>
     );
 }
 
 /**
- * The blue sidebar content: logo, menu and footer.
+ * The signed-in user at the bottom of the sidebar, the only place the name
+ * shows (1 Dec 2026): clicking it opens Settings and Log out.
+ */
+function SidebarProfile() {
+    const { auth } = usePage<{ auth: Auth }>().props;
+    const getInitials = useInitials();
+
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <button
+                    type="button"
+                    className="flex w-full items-center gap-3 rounded-2xl bg-white/10 px-3 py-2.5 text-left transition outline-none hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white/60"
+                    data-test="account-menu-button"
+                >
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-xs font-black text-[#0D6EFD]">
+                        {getInitials(auth.user.name)}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-bold text-white">
+                            {auth.user.name}
+                        </span>
+                        <span className="block truncate text-xs text-blue-100">
+                            {roleLabels[auth.user.role]}
+                        </span>
+                    </span>
+                    <ChevronsUpDown
+                        size={16}
+                        className="shrink-0 text-blue-100"
+                    />
+                </button>
+            </DropdownMenuTrigger>
+
+            <DropdownMenuContent
+                side="top"
+                align="start"
+                className="w-64 overflow-hidden rounded-2xl border-slate-200 p-0 shadow-xl shadow-slate-900/10"
+            >
+                <div className="border-b border-slate-100 px-4 py-3">
+                    <p className="truncate text-sm font-black text-slate-900">
+                        {auth.user.name}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-slate-500">
+                        {auth.user.email}
+                    </p>
+                </div>
+                <div className="p-2">
+                    <DropdownMenuItem asChild>
+                        <Link
+                            href={edit()}
+                            className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 focus:bg-blue-50 focus:text-blue-700"
+                        >
+                            <Settings size={17} />
+                            Settings
+                        </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                        <Link
+                            href={logout()}
+                            as="button"
+                            onClick={() => router.flushAll()}
+                            className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-red-600 focus:bg-red-50 focus:text-red-600"
+                            data-test="logout-button"
+                        >
+                            <LogOut size={17} />
+                            Log out
+                        </Link>
+                    </DropdownMenuItem>
+                </div>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+}
+
+/**
+ * The blue sidebar content: logo, the grouped menu (scrolls when long) and
+ * the signed-in user at the bottom.
  */
 export function StaffSidebarContent({
     onNavigate,
@@ -324,24 +642,19 @@ export function StaffSidebarContent({
     const workspaceName = useWorkspaceName();
 
     return (
-        <div className="flex h-full flex-col bg-[#0D6EFD] px-5 py-7 text-white">
-            <SidebarBrand subtitle={workspaceName} />
+        <div className="flex h-full flex-col bg-[#0D6EFD] px-4 py-5 text-white">
+            <div className="px-1">
+                <SidebarBrand subtitle={workspaceName} />
+            </div>
 
-            <div className="mt-8 border-t border-white/10" />
+            <div className="mt-5 border-t border-white/10" />
 
-            <div className="mt-6">
+            <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
                 <StaffMenu onNavigate={onNavigate} />
             </div>
 
-            <div className="mt-auto pt-10">
-                <div className="border-t border-white/10 pt-5">
-                    <p className="px-3 text-xs font-medium text-blue-100">
-                        STI PROWARE
-                    </p>
-                    <p className="mt-1 px-3 text-[11px] text-blue-200/70">
-                        Version 2.0
-                    </p>
-                </div>
+            <div className="mt-4 border-t border-white/10 pt-4">
+                <SidebarProfile />
             </div>
         </div>
     );
@@ -352,7 +665,7 @@ export function StaffSidebarContent({
  */
 export function AppSidebar() {
     return (
-        <aside className="fixed inset-y-0 left-0 z-30 hidden w-72 overflow-y-auto md:block">
+        <aside className="fixed inset-y-0 left-0 z-30 hidden w-72 md:block">
             <StaffSidebarContent />
         </aside>
     );

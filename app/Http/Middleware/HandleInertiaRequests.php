@@ -2,6 +2,11 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\OrderStatus;
+use App\Enums\UserRole;
+use App\Models\Order;
+use App\Models\PurchaseOrderItem;
+use App\Services\Deliveries\FollowUp;
 use App\Services\NotificationRow;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -50,7 +55,42 @@ class HandleInertiaRequests extends Middleware
             'wishlist_count' => fn (): ?int => $request->user()?->isBuyer()
                 ? $request->user()->wishlistItems()->count()
                 : null,
+            'menu_counts' => fn (): ?array => $this->menuCounts($request),
         ];
+    }
+
+    /**
+     * The badges on the staff sidebar (1 Dec 2026): what needs doing.
+     * Orders: paid orders to release; Stock In: deliveries not complete after
+     * the follow-up days; Products: delivered items not linked to a product;
+     * Awaiting Payment: orders the cashier still has to take payment for.
+     *
+     * @return array<string, int>|null
+     */
+    private function menuCounts(Request $request): ?array
+    {
+        $role = $request->user()?->role;
+
+        return match ($role) {
+            UserRole::Specialist => [
+                'orders' => Order::query()->where('status', OrderStatus::Paid)->count(),
+                'stock_in' => FollowUp::dueOrders()->count(),
+                'products' => self::unlinkedItems(),
+            ],
+            UserRole::SchoolAdmin => [
+                'stock_in' => FollowUp::dueOrders()->count(),
+                'products' => self::unlinkedItems(),
+            ],
+            UserRole::Cashier => [
+                'awaiting_payment' => Order::query()->where('status', OrderStatus::Placed)->count(),
+            ],
+            default => null,
+        };
+    }
+
+    private static function unlinkedItems(): int
+    {
+        return PurchaseOrderItem::query()->notLinkedToProduct()->distinct()->count('item_code');
     }
 
     /**

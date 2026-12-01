@@ -9,4 +9,12 @@ export type NavItem = {
     alsoActiveOn?: string[];
     /** Its sub-menu, shown under it while one of its pages is open (e.g. Sales Reports > Cancelled). */
     children?: NavItem[];
+    /** How many things need doing there, shown as a badge (none when 0). */
+    badge?: number;
+};
+
+/** A group of the sidebar under a small title, e.g. INVENTORY (1 Dec 2026). */
+export type NavSection = {
+    title: string;
+    items: NavItem[];
 };
