@@ -1,5 +1,5 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Eye, PackageCheck, Plus, Search, SearchX, Truck } from 'lucide-react';
+import { Head, router, usePage } from '@inertiajs/react';
+import { Eye, PackageCheck, Search, SearchX, Truck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import DeliveryController from '@/actions/App/Http/Controllers/DeliveryController';
 import DeliveryDetailsDialog from '@/components/delivery-details-dialog';
@@ -24,9 +24,6 @@ import type {
     Paginated,
     WaitingOrderRow,
 } from '@/types';
-
-const primaryButtonClasses =
-    'inline-flex items-center justify-center gap-2 rounded-xl bg-[#0D6EFD] px-5 py-3 text-sm font-black text-white shadow-lg shadow-blue-500/20 transition hover:bg-blue-700';
 
 /**
  * Stock In > Receive Stock (cleaned up 1 Dec 2026), like the reports: three
@@ -153,17 +150,6 @@ export default function DeliveriesIndex({
                         canRecord
                             ? 'Purchase orders still to arrive from Head Office, and the deliveries received. Receiving a delivery adds its items to stock.'
                             : 'Purchase orders still to arrive from Head Office, and the deliveries received. View only.'
-                    }
-                    actions={
-                        canRecord && (
-                            <Link
-                                href={DeliveryController.create()}
-                                className={primaryButtonClasses}
-                            >
-                                <Plus size={18} />
-                                Receive Stock
-                            </Link>
-                        )
                     }
                 />
 
