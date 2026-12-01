@@ -78,9 +78,8 @@ export type DeliveriesCards = {
     /** Orders not complete after the follow-up days (Maintenance). */
     delayed: number;
     follow_up_days: number;
-    /** Deliveries received in the period, and the pieces they added. */
+    /** Deliveries received in the period. */
     received: number;
-    received_pieces: number;
 };
 
 export type DeliveryFilters = {

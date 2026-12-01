@@ -122,7 +122,6 @@ export default function DeliveriesIndex({
         value: DeliveriesShow;
         label: string;
         count: number;
-        detail?: string;
         alert?: boolean;
     }[] = [
         {
@@ -134,14 +133,12 @@ export default function DeliveriesIndex({
             value: 'delayed',
             label: 'Delayed Deliveries',
             count: cards.delayed,
-            detail: `${cards.follow_up_days}+ days since ordered`,
             alert: cards.delayed > 0,
         },
         {
             value: 'received',
             label: 'Received',
             count: cards.received,
-            detail: `${formatUnits(cards.received_pieces, 'Piece')} added to stock`,
         },
     ];
 
@@ -193,22 +190,15 @@ export default function DeliveriesIndex({
                                 <span className="text-xs font-black tracking-wide text-slate-500 uppercase">
                                     {card.label}
                                 </span>
-                                <span className="mt-1 flex items-baseline gap-2">
-                                    <span
-                                        className={cn(
-                                            'text-xl font-black tracking-tight',
-                                            card.alert
-                                                ? 'text-red-600'
-                                                : 'text-slate-900',
-                                        )}
-                                    >
-                                        {card.count.toLocaleString('en-PH')}
-                                    </span>
-                                    {card.detail && (
-                                        <span className="text-xs font-bold text-slate-500">
-                                            · {card.detail}
-                                        </span>
+                                <span
+                                    className={cn(
+                                        'mt-1 text-xl font-black tracking-tight',
+                                        card.alert
+                                            ? 'text-red-600'
+                                            : 'text-slate-900',
                                     )}
+                                >
+                                    {card.count.toLocaleString('en-PH')}
                                 </span>
                             </button>
                         );

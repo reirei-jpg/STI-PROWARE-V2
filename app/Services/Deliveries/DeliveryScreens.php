@@ -178,10 +178,9 @@ final class DeliveryScreens
      * The three cards of Receive Stock (1 Dec 2026): the purchase orders
      * awaiting delivery, the delayed ones (not complete after the follow-up
      * days set in Maintenance), and the deliveries received between the two
-     * days (from the first one when there is no first day) with the pieces
-     * they added to stock.
+     * days (from the first one when there is no first day).
      *
-     * @return array{awaiting: int, delayed: int, follow_up_days: int, received: int, received_pieces: int}
+     * @return array{awaiting: int, delayed: int, follow_up_days: int, received: int}
      */
     public static function cards(?string $dateFrom, string $dateTo): array
     {
@@ -193,12 +192,6 @@ final class DeliveryScreens
                 ->when($dateFrom, fn (Builder $query, string $date) => $query->whereDate('received_on', '>=', $date))
                 ->whereDate('received_on', '<=', $dateTo)
                 ->count(),
-            'received_pieces' => (int) StockMovement::query()
-                ->join('delivery_items', 'delivery_items.id', '=', 'stock_movements.delivery_item_id')
-                ->join('deliveries', 'deliveries.id', '=', 'delivery_items.delivery_id')
-                ->when($dateFrom, fn (Builder $query, string $date) => $query->whereDate('deliveries.received_on', '>=', $date))
-                ->whereDate('deliveries.received_on', '<=', $dateTo)
-                ->sum('stock_movements.quantity'),
         ];
     }
 
