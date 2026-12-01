@@ -4,50 +4,25 @@ namespace App\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
- * The filters on the Deliveries page, read from the page address: which
- * list (Received, or Waiting to arrive, or one of the cards' lists), the
- * search, the received dates, and which delivery's details to load.
+ * The filters on the Specialist's phone list of recorded deliveries: the
+ * search and the received dates. (The website's Receive Stock page uses
+ * FilterReceiveStockRequest.)
  */
 class FilterDeliveriesRequest extends FormRequest
 {
-    /** Lists of received deliveries. */
-    public const RECEIVED = ['received', 'this_month', 'not_in_stock'];
-
-    /**
-     * Lists of purchase orders still waiting for their delivery: all, or
-     * those not complete after the follow-up days.
-     */
-    public const WAITING = ['waiting', 'follow_up'];
-
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
         return [
-            'show' => ['nullable', Rule::in([...self::RECEIVED, ...self::WAITING])],
             'search' => ['nullable', 'string', 'max:40'],
             'date_from' => ['bail', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'date_to' => ['bail', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
-            'details' => ['nullable', 'integer'],
         ];
-    }
-
-    /**
-     * Received deliveries by default.
-     */
-    public function show(): string
-    {
-        return $this->string('show')->toString() ?: 'received';
-    }
-
-    public function showsWaiting(): bool
-    {
-        return in_array($this->show(), self::WAITING, true);
     }
 
     /**

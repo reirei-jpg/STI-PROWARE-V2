@@ -1,4 +1,5 @@
 import type { DeliveryProgress, DeliveryStatus } from './purchase-orders';
+import type { SalesPeriod } from './sales-reports';
 
 export type DeliveryListItem = {
     id: number;
@@ -67,27 +68,29 @@ export type WaitingOrderRow = DeliveryProgress & {
     quantity_remaining: number;
 };
 
-export type DeliveriesShow =
-    | 'received'
-    | 'this_month'
-    | 'not_in_stock'
-    | 'waiting'
-    | 'follow_up';
+/** The card chosen on Receive Stock; Awaiting Delivery by default. */
+export type DeliveriesShow = 'awaiting' | 'delayed' | 'received';
 
-export type DeliveriesSummary = {
+/** The three cards of Receive Stock. */
+export type DeliveriesCards = {
+    /** Purchase orders not fully delivered. */
+    awaiting: number;
+    /** Their items still to come. */
+    awaiting_items: number;
     /** Orders not complete after the follow-up days (Maintenance). */
-    follow_up: number;
+    delayed: number;
     follow_up_days: number;
-    waiting: number;
-    this_month: { deliveries: number; pieces: number };
-    not_in_stock: number;
+    /** Deliveries received in the period, and the pieces they added. */
+    received: number;
+    received_pieces: number;
 };
 
 export type DeliveryFilters = {
     show: DeliveriesShow;
+    period: SalesPeriod;
+    date_from: string;
+    date_to: string;
     search: string | null;
-    date_from: string | null;
-    date_to: string | null;
 };
 
 /** One ordered item still waiting for delivery, on one order. */

@@ -222,7 +222,7 @@ final class SpecialistTasks
             ))
             ->all();
 
-        return [...$tasks, ...self::more($total, "more order not complete after {$days} days", "more orders not complete after {$days} days", route('deliveries.index', ['show' => 'follow_up']))];
+        return [...$tasks, ...self::more($total, "more order not complete after {$days} days", "more orders not complete after {$days} days", route('deliveries.index', ['show' => 'delayed']))];
     }
 
     /**

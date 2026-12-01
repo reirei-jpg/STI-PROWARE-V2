@@ -128,7 +128,7 @@ test('the app shows the same items waiting for delivery and recorded deliveries 
     app(RecordDelivery::class)->handle($specialist, ['received_on' => '2026-10-04', 'sales_invoice_number' => 'SI-1001'], [itemOf($order, 'PRUM01-01') => 3]);
 
     $websiteWaiting = $this->actingAs($specialist)->getJson(route('purchase-orders.waiting-items', $order))->json('groups');
-    $websiteRecorded = $this->get(route('deliveries.index'))->inertiaProps('deliveries.data');
+    $websiteRecorded = $this->get(route('deliveries.index', ['show' => 'received', 'period' => 'all']))->inertiaProps('deliveries.data');
     Sanctum::actingAs($specialist);
 
     expect($this->getJson(route('api.v1.specialist.deliveries.waiting'))->assertOk()->json('groups'))

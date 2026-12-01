@@ -62,7 +62,7 @@ test('a delivery of an item linked to a product goes into its stock', function (
 
     $this->actingAs($this->specialist)
         ->post(route('deliveries.store'), deliveryOf($order, 'UTMP02-03', 6))
-        ->assertRedirect(route('deliveries.index'))
+        ->assertRedirect(route('deliveries.index', ['show' => 'received']))
         ->assertInertiaFlash('toast.type', 'success')
         ->assertInertiaFlash('toast.message', 'The delivery has been recorded. Added to stock: TM Polo — 6 pcs.');
 
@@ -101,9 +101,9 @@ test('an item not linked to a product is recorded but not added to stock', funct
 
     $this->actingAs($this->specialist)
         ->post(route('deliveries.store'), deliveryOf($order, 'SSIF001-001', 1000))
-        ->assertRedirect(route('deliveries.index'))
+        ->assertRedirect(route('deliveries.index', ['show' => 'received']))
         ->assertInertiaFlash('toast.type', 'warning')
-        ->assertInertiaFlash('toast.message', 'The delivery has been recorded. Not added to stock yet, because it is not linked to a product: SSIF001-001 (1,000 as ordered on the eStore). Link it in Products › Items to Link.');
+        ->assertInertiaFlash('toast.message', 'The delivery has been recorded. Not added to stock yet, because it is not linked to a product: SSIF001-001 (1,000 as ordered on the eStore). Link it in Products › Unlinked Items.');
 
     expect(StockMovement::count())->toBe(0)
         ->and($order->items()->sole()->quantity_delivered)->toBe(1000);
@@ -125,7 +125,7 @@ test('the message after saving lists what went into stock and what did not', fun
             ],
         ])
         ->assertInertiaFlash('toast.type', 'warning')
-        ->assertInertiaFlash('toast.message', 'The delivery has been recorded. Added to stock: TM Polo (S/M) — 3 pcs. Not added to stock yet, because they are not linked to a product: SSIF001-001 (1,000 as ordered on the eStore); SSRF001-001 (500 as ordered on the eStore). Link them in Products › Items to Link.');
+        ->assertInertiaFlash('toast.message', 'The delivery has been recorded. Added to stock: TM Polo (S/M) — 3 pcs. Not added to stock yet, because they are not linked to a product: SSIF001-001 (1,000 as ordered on the eStore); SSRF001-001 (500 as ordered on the eStore). Link them in Products › Unlinked Items.');
 });
 
 test('the deliveries list shows the pieces each delivery added to stock', function () {
@@ -142,7 +142,7 @@ test('the deliveries list shows the pieces each delivery added to stock', functi
         ],
     ]);
 
-    $this->get(route('deliveries.index'))
+    $this->get(route('deliveries.index', ['show' => 'received', 'period' => 'all']))
         ->assertInertia(fn (Assert $page) => $page
             ->where('deliveries.data.0.pieces_added_to_stock', 100)
             ->where('deliveries.data.0.items_not_in_stock', 1)
