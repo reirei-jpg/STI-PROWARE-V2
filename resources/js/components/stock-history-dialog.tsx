@@ -164,7 +164,7 @@ export function StockHistoryBody({
             {variantChips.length > 0 && (
                 <div
                     className={cn(
-                        'max-h-64 overflow-y-auto border-b border-slate-100 px-6 py-4',
+                        'max-h-48 shrink-0 overflow-y-auto border-b border-slate-100 px-6 py-3',
                         grouped ? 'space-y-3' : 'flex flex-wrap gap-2',
                     )}
                 >
@@ -233,7 +233,7 @@ export function StockHistoryBody({
                         No change to this stock yet.
                     </p>
                 ) : (
-                    <table className="w-full text-sm">
+                    <table className="w-full text-sm [&_th]:py-2.5">
                         <thead className="sticky top-0 bg-slate-50">
                             <tr>
                                 <TableHeading>Date</TableHeading>
@@ -256,15 +256,14 @@ export function StockHistoryBody({
                                     key={movement.id}
                                     className="border-t border-slate-100 align-top"
                                 >
-                                    <td className="px-5 py-3 whitespace-nowrap text-slate-700">
+                                    <td className="px-5 py-2.5 whitespace-nowrap text-slate-700">
+                                        {/* Date and time on one line, so a whole page fits. */}
                                         {movement.created_at && (
                                             <>
-                                                <p>
-                                                    {formatDateOrdered(
-                                                        movement.created_at,
-                                                    )}
-                                                </p>
-                                                <p className="text-xs text-slate-500">
+                                                {formatDateOrdered(
+                                                    movement.created_at,
+                                                )}
+                                                <span className="ml-2 text-xs text-slate-500">
                                                     {new Date(
                                                         movement.created_at,
                                                     ).toLocaleTimeString(
@@ -274,21 +273,21 @@ export function StockHistoryBody({
                                                             minute: '2-digit',
                                                         },
                                                     )}
-                                                </p>
+                                                </span>
                                             </>
                                         )}
                                     </td>
                                     {product.has_options && (
-                                        <td className="px-5 py-3 font-bold whitespace-nowrap text-slate-900">
+                                        <td className="px-5 py-2.5 font-bold whitespace-nowrap text-slate-900">
                                             {movement.variant_label}
                                         </td>
                                     )}
-                                    <td className="px-5 py-3">
+                                    <td className="px-5 py-2.5">
                                         <Entry movement={movement} />
                                     </td>
                                     <td
                                         className={cn(
-                                            'px-5 py-3 text-right font-black whitespace-nowrap',
+                                            'px-5 py-2.5 text-right font-black whitespace-nowrap',
                                             movement.quantity > 0
                                                 ? 'text-emerald-700'
                                                 : 'text-red-600',
@@ -299,13 +298,13 @@ export function StockHistoryBody({
                                             movement.quantity,
                                         ).toLocaleString('en-PH')}
                                     </td>
-                                    <td className="px-5 py-3 text-right whitespace-nowrap text-slate-700">
+                                    <td className="px-5 py-2.5 text-right whitespace-nowrap text-slate-700">
                                         {formatUnits(
                                             movement.balance_after,
                                             'Piece',
                                         )}
                                     </td>
-                                    <td className="px-5 py-3 text-slate-700">
+                                    <td className="px-5 py-2.5 text-slate-700">
                                         {movement.recorded_by ?? '—'}
                                     </td>
                                 </tr>
@@ -361,7 +360,7 @@ function Chip({
             onClick={onClick}
             aria-pressed={active}
             className={cn(
-                'inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-bold transition',
+                'inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-sm font-bold transition',
                 active
                     ? 'border-[#0D6EFD] bg-blue-50 text-blue-800 ring-2 ring-blue-100'
                     : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300',
@@ -393,17 +392,18 @@ function Entry({ movement }: { movement: StockMovementRow }) {
         movement.note && `“${movement.note}”`,
     ].filter(Boolean);
 
+    // The name and its details on one line, so a whole page fits.
     return (
-        <div>
-            <p className="font-black text-slate-900">
+        <p>
+            <span className="font-black text-slate-900">
                 {entryLabels[movement.type] ?? movement.type_label}
                 {movement.reason_label && ` · ${movement.reason_label}`}
-            </p>
-            {detail.map((line) => (
-                <p key={String(line)} className="mt-0.5 text-xs text-slate-500">
-                    {line}
-                </p>
-            ))}
-        </div>
+            </span>
+            {detail.length > 0 && (
+                <span className="ml-2 text-xs text-slate-500">
+                    {detail.join(' · ')}
+                </span>
+            )}
+        </p>
     );
 }

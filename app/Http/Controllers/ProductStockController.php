@@ -56,7 +56,7 @@ class ProductStockController extends Controller
 
     /**
      * The same Stock History pop-up opened in place on other pages, e.g.
-     * Products (1 Dec 2026): its data as JSON, for every size or one, 20
+     * Products (1 Dec 2026): its data as JSON, for every size or one, 10
      * entries a page.
      */
     public function show(Request $request, Product $product): JsonResponse
@@ -87,7 +87,8 @@ class ProductStockController extends Controller
             'variants' => $summary['variants'],
             'holds' => $summary['holds'],
             'variant' => $variantId,
-            'movements' => ProductStock::history($product, $variantId, $pageName),
+            // 10 a page, so a whole page fits the pop-up on a laptop screen.
+            'movements' => ProductStock::history($product, $variantId, $pageName, 10),
         ];
     }
 

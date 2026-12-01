@@ -72,9 +72,9 @@ export function StockDialogTop({
     subtitle: ReactNode;
 }) {
     return (
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
+        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4">
             <div className="flex items-start gap-4">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
                     <Icon size={22} />
                 </span>
                 <div className="min-w-0">
@@ -115,7 +115,7 @@ export function StockDialogFooter({
     children: ReactNode;
 }) {
     return (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-6 py-3">
             <p className="text-sm font-bold text-slate-500">{info}</p>
             <div className="flex gap-2">{children}</div>
         </div>
