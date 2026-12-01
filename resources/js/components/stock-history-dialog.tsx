@@ -67,20 +67,16 @@ export default function StockHistoryDialog({
 
     const load = (id: number, variant: number | null, page: number) => {
         setFailed(false);
-        const query = new URLSearchParams();
-
-        if (variant !== null) {
-            query.set('variant', String(variant));
-        }
-
-        if (page > 1) {
-            query.set('page', String(page));
-        }
-
-        const url = ProductStockController.show(id).url;
+        // The product's data address, with the size and page asked for.
+        const url = ProductStockController.show(id, {
+            query: {
+                variant: variant ?? undefined,
+                page: page > 1 ? page : undefined,
+            },
+        }).url;
 
         void http
-            .get(query.size > 0 ? `?${query.toString()}` : url, {
+            .get(url, {
                 onSuccess: (response) => setHistory(response),
                 onHttpException: () => {
                     setFailed(true);
