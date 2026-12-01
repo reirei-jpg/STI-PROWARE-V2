@@ -161,7 +161,7 @@ export default function StockAdjustments({
                     ) : (
                         <TableScroll
                             stickyActions
-                            className="max-h-none [&_th]:px-2.5"
+                            className="max-h-none [&_th]:px-4 [&_th:first-child]:px-2.5"
                         >
                             <table className="w-full min-w-180">
                                 <thead className="bg-slate-50">
@@ -185,7 +185,7 @@ export default function StockAdjustments({
                                             key={product.id}
                                             className="border-t border-slate-100 text-sm transition hover:bg-slate-50"
                                         >
-                                            <td className="min-w-48 px-2.5 py-4">
+                                            <td className="w-full min-w-48 px-2.5 py-4">
                                                 <p className="font-black text-slate-900">
                                                     {product.name}
                                                 </p>
@@ -195,13 +195,13 @@ export default function StockAdjustments({
                                                     </p>
                                                 )}
                                             </td>
-                                            <td className="px-2.5 py-4 whitespace-nowrap text-slate-700">
+                                            <td className="px-4 py-4 whitespace-nowrap text-slate-700">
                                                 {product.status_label}
                                             </td>
-                                            <td className="px-2.5 py-4 text-right text-slate-700">
+                                            <td className="px-4 py-4 text-right text-slate-700">
                                                 {product.variants_count}
                                             </td>
-                                            <td className="px-2.5 py-4 text-right font-black whitespace-nowrap text-slate-900">
+                                            <td className="px-4 py-4 text-right font-black whitespace-nowrap text-slate-900">
                                                 {formatUnits(
                                                     product.stock,
                                                     'Piece',
