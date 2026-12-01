@@ -82,3 +82,30 @@ test('Stock In > Stock History lists the products to choose from, and a product\
 
     $this->actingAs(User::factory()->cashier()->create())->get(route('products.stock-history'))->assertForbidden();
 });
+
+test('Stock History > View loads the product\'s sizes and every stock entry, for every size or one', function () {
+    $product = $this->variant->product;
+    $other = ProductVariant::factory()->for($product)->create(['combination' => 'Size: L', 'choices' => [['option' => 'Size', 'choice' => 'L']], 'stock_on_hand' => 2]);
+    StockMovement::factory()->for($other, 'variant')->create(['type' => StockMovementType::Delivery, 'quantity' => 2, 'balance_after' => 2]);
+    $this->actingAs($this->specialist);
+
+    $this->get(route('products.stock-history'))->assertInertia(fn (Assert $page) => $page->missing('history'));
+    $this->get(route('products.stock-history', ['product' => $product->id]))->assertInertia(fn (Assert $page) => $page
+        ->reloadOnly('history', fn (Assert $reload) => $reload
+            ->where('history.product.name', 'STI Bucket Hat')
+            ->has('history.variants', 2)
+            ->where('history.variant', null)
+            ->where('history.movements.total', 6)
+            ->where('history.movements.data.0.type', 'delivery')));
+
+    $this->get(route('products.stock-history', ['product' => $product->id, 'variant' => $this->variant->id]))->assertInertia(fn (Assert $page) => $page
+        ->reloadOnly('history', fn (Assert $reload) => $reload
+            ->where('history.variant', $this->variant->id)
+            ->where('history.movements.total', 5)
+            ->where('history.movements.data.0.reason_label', null)));
+
+    // A size of another product shows every size of this one.
+    $stranger = ProductVariant::factory()->create();
+    $this->get(route('products.stock-history', ['product' => $product->id, 'variant' => $stranger->id]))->assertInertia(fn (Assert $page) => $page
+        ->reloadOnly('history', fn (Assert $reload) => $reload->where('history.variant', null)->where('history.movements.total', 6)));
+});

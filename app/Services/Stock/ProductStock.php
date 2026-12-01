@@ -86,18 +86,19 @@ final class ProductStock
 
     /**
      * Every change to the product's stock, newest first, 20 at a time,
-     * optionally for one variant.
+     * optionally for one variant. The page number is read from $pageName
+     * (Stock History's pop-up uses its own, apart from the list's).
      *
      * @return LengthAwarePaginator<int, StockChange>
      */
-    public static function history(Product $product, ?int $variantId = null): LengthAwarePaginator
+    public static function history(Product $product, ?int $variantId = null, string $pageName = 'page'): LengthAwarePaginator
     {
         return StockMovement::query()
             ->whereIn('product_variant_id', $product->variants()->select('id'))
             ->when($variantId, fn (Builder $query, int $id) => $query->where('product_variant_id', $id))
             ->with(['variant', 'recorder', 'deliveryItem.delivery', 'deliveryItem.purchaseOrderItem.purchaseOrder', 'orderItem.order.student'])
             ->latest('id')
-            ->paginate(20)
+            ->paginate(20, pageName: $pageName)
             ->withQueryString()
             ->through(fn (StockMovement $movement): array => [
                 'id' => $movement->id,

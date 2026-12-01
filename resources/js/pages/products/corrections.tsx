@@ -13,7 +13,11 @@ import StockCorrectionController from '@/actions/App/Http/Controllers/StockCorre
 import ConfirmDialog from '@/components/confirm-dialog';
 import InputError from '@/components/input-error';
 import PageHeader from '@/components/page-header';
-import ProductStatusBadge from '@/components/product-status-badge';
+import {
+    StockPill,
+    StockProductCells,
+    stockTone,
+} from '@/components/stock-product-cells';
 import Pagination from '@/components/pagination';
 import Panel, { TableHeading, TableScroll } from '@/components/panel';
 import {
@@ -186,83 +190,9 @@ export default function StockAdjustments({
                                             key={product.id}
                                             className="border-t border-slate-100 text-sm transition hover:bg-blue-50/40"
                                         >
-                                            <td className="w-full min-w-48 px-2.5 py-4">
-                                                <p className="text-[15px] font-black text-slate-900">
-                                                    {product.name}
-                                                </p>
-                                                {product.item_code && (
-                                                    <p className="mt-0.5 font-mono text-xs font-bold whitespace-nowrap text-blue-700">
-                                                        {product.item_code}
-                                                    </p>
-                                                )}
-                                            </td>
-                                            <td className="px-4 py-4">
-                                                <ProductStatusBadge
-                                                    status={
-                                                        product.stock <= 0
-                                                            ? 'out_of_stock'
-                                                            : product.status
-                                                    }
-                                                    label={
-                                                        product.stock <= 0
-                                                            ? 'Out of stock'
-                                                            : product.status_label
-                                                    }
-                                                />
-                                            </td>
-                                            <td className="px-4 py-4 text-right">
-                                                <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-black whitespace-nowrap text-slate-700">
-                                                    {product.variants_count}{' '}
-                                                    {product.variants_count ===
-                                                    1
-                                                        ? 'variant'
-                                                        : 'variants'}
-                                                </span>
-                                            </td>
-                                            <td className="px-4 py-4 text-right whitespace-nowrap">
-                                                <p
-                                                    className={cn(
-                                                        'text-base font-black',
-                                                        product.stock <= 0
-                                                            ? 'text-red-600'
-                                                            : 'text-slate-900',
-                                                    )}
-                                                >
-                                                    {formatUnits(
-                                                        product.stock,
-                                                        'Piece',
-                                                    )}
-                                                </p>
-                                                {(product.out_of_stock > 0 ||
-                                                    product.reorder > 0) &&
-                                                    product.stock > 0 && (
-                                                        <p className="mt-0.5 text-xs font-bold">
-                                                            {product.out_of_stock >
-                                                                0 && (
-                                                                <span className="text-red-600">
-                                                                    {
-                                                                        product.out_of_stock
-                                                                    }{' '}
-                                                                    out
-                                                                </span>
-                                                            )}
-                                                            {product.out_of_stock >
-                                                                0 &&
-                                                                product.reorder >
-                                                                    0 &&
-                                                                ' · '}
-                                                            {product.reorder >
-                                                                0 && (
-                                                                <span className="text-amber-700">
-                                                                    {
-                                                                        product.reorder
-                                                                    }{' '}
-                                                                    low
-                                                                </span>
-                                                            )}
-                                                        </p>
-                                                    )}
-                                            </td>
+                                            <StockProductCells
+                                                product={product}
+                                            />
                                             <td className="px-2.5 py-4 text-right">
                                                 <div className="flex justify-end gap-2">
                                                     <button
@@ -358,41 +288,6 @@ function variantName(details: ProductStockDetails, variant: StockVariant) {
     return details.product.has_options ? variant.label : details.product.name;
 }
 
-/**
- * A size's stock status as a coloured pill, in V1's colors: red out of
- * stock, amber to reorder, blue on order, green fine.
- */
-function StockPill({ variant }: { variant: AdjustVariant }) {
-    const status =
-        variant.stock_on_hand <= 0
-            ? 'out_of_stock'
-            : (variant.reorder?.status ?? null);
-
-    if (status === null) {
-        return <span className="text-slate-300">—</span>;
-    }
-
-    const styles = {
-        out_of_stock: 'bg-red-100 text-red-700',
-        reorder: 'bg-amber-100 text-amber-800',
-        on_order: 'bg-blue-100 text-blue-700',
-        ok: 'bg-emerald-100 text-emerald-700',
-    }[status];
-
-    return (
-        <span
-            className={cn(
-                'inline-flex rounded-full px-2.5 py-1 text-xs font-black whitespace-nowrap',
-                styles,
-            )}
-        >
-            {status === 'out_of_stock'
-                ? 'Out of stock'
-                : variant.reorder?.status_label}
-        </span>
-    );
-}
-
 /** View: the product's sizes or colors with their pieces. */
 function ViewDialog({
     opened,
@@ -449,13 +344,7 @@ function ViewDialog({
                                         <td
                                             className={cn(
                                                 'px-5 py-3 text-right font-black whitespace-nowrap',
-                                                variant.stock_on_hand <= 0
-                                                    ? 'text-red-600'
-                                                    : variant.reorder
-                                                            ?.status ===
-                                                        'reorder'
-                                                      ? 'text-amber-700'
-                                                      : 'text-slate-900',
+                                                stockTone(variant),
                                             )}
                                         >
                                             {formatUnits(

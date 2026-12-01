@@ -11,6 +11,7 @@ use App\Services\Stock\ProductStock;
 use App\Services\Stock\StockProductList;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -23,20 +24,46 @@ use Inertia\Response;
 class ProductStockController extends Controller
 {
     /**
-     * Stock In > Stock History (1 Dec 2026): choose a product (search by name
-     * or item code), with its stock on hand and how many sizes or colors are
-     * out of stock or at their reorder point; one opens its Stock History.
+     * Stock In > Stock History (1 Dec 2026): the products (search by name or
+     * item code) with their stock; View opens a pop-up with the product's
+     * sizes and every change to its stock (received, sold, issued free,
+     * adjusted), 20 at a time, for every size or one.
      */
     public function choose(Request $request): Response
     {
-        $search = trim((string) ($request->validate(
-            ['search' => ['nullable', 'string', 'max:120'], 'page' => ['nullable', 'integer', 'min:1']],
-            ['search.max' => 'The search may not be longer than 120 characters.'],
-        )['search'] ?? ''));
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:120'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'product' => ['nullable', 'integer', Rule::exists('products', 'id')],
+            'variant' => ['nullable', 'integer'],
+            'history_page' => ['nullable', 'integer', 'min:1'],
+        ], [
+            'search.max' => 'The search may not be longer than 120 characters.',
+            'product.exists' => 'That product was not found. Choose one from the list.',
+        ]);
+        $search = trim((string) ($validated['search'] ?? ''));
 
         return Inertia::render('products/stock-history', [
             'products' => StockProductList::page($search === '' ? null : $search),
             'filters' => ['search' => $search === '' ? null : $search],
+            // The product opened with View: its sizes and its stock entries.
+            'history' => Inertia::optional(function () use ($request): ?array {
+                if (! $request->filled('product')) {
+                    return null;
+                }
+
+                $product = Product::query()->findOrFail($request->integer('product'));
+                $summary = ProductStock::summary($product);
+                // Only one of this product's sizes; any other id shows every size.
+                $variantId = $product->variants()->whereKey($request->integer('variant'))->value('id');
+
+                return [
+                    'product' => $summary['product'],
+                    'variants' => $summary['variants'],
+                    'variant' => $variantId,
+                    'movements' => ProductStock::history($product, $variantId, 'history_page'),
+                ];
+            }),
         ]);
     }
 
