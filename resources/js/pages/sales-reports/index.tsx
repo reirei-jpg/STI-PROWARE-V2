@@ -163,8 +163,8 @@ export default function SalesReportsIndex({
             query.tab = merged.tab;
         }
 
-        // This Month is the default (panel revision D2), so it stays out of the address.
-        if (merged.period !== 'month') {
+        // All Time is the default (1 Dec 2026; was This Month), so it stays out of the address.
+        if (merged.period !== 'all') {
             query.period = merged.period;
         }
 

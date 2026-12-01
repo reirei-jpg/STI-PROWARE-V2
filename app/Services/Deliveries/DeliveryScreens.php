@@ -28,20 +28,17 @@ final class DeliveryScreens
     public const WEB_PER_PAGE = 5;
 
     /**
-     * Recorded deliveries, newest first, searchable by SI #, DR # or Order #;
-     * this month's only, or only those with items not in stock yet, when
-     * asked. Each with its first item and how many items it had. The
-     * website shows WEB_PER_PAGE at a time; the phone app loads 20 as the
-     * Specialist scrolls.
+     * Recorded deliveries, newest first, searchable by SI #, DR # or Order #,
+     * received between the two days when given. Each with its first item and
+     * how many items it had. The website shows WEB_PER_PAGE at a time; the
+     * phone app loads 20 as the Specialist scrolls.
      *
      * @return LengthAwarePaginator<int, RecordedDelivery>
      */
-    public static function recorded(?string $search, ?string $dateFrom = null, ?string $dateTo = null, ?string $only = null, int $perPage = 20): LengthAwarePaginator
+    public static function recorded(?string $search, ?string $dateFrom = null, ?string $dateTo = null, int $perPage = 20): LengthAwarePaginator
     {
         return Delivery::query()
             ->with(['recorder', 'items.purchaseOrderItem.purchaseOrder', 'items.stockMovements.variant.product'])
-            ->when($only === 'this_month', fn (Builder $query) => $query->whereDate('received_on', '>=', now()->startOfMonth()->toDateString()))
-            ->when($only === 'not_in_stock', fn (Builder $query) => $query->whereHas('items', fn (Builder $items) => $items->whereDoesntHave('stockMovements')))
             ->withCount(['items as items_not_in_stock_count' => fn (Builder $query) => $query->whereDoesntHave('stockMovements')])
             ->addSelect(['pieces_added_to_stock' => StockMovement::query()
                 ->selectRaw('coalesce(sum(stock_movements.quantity), 0)')
@@ -147,14 +144,14 @@ final class DeliveryScreens
 
     /**
      * Purchase orders still waiting for (part of) their delivery, the
-     * oldest Date Ordered first; only those not complete after the
-     * follow-up days when asked. Searchable by Order #.
+     * oldest Date Ordered first; only the delayed ones (not complete after
+     * the follow-up days) when asked. Searchable by Order #.
      *
      * @return LengthAwarePaginator<int, WaitingOrder>
      */
-    public static function waitingOrders(?string $search, ?string $only = null, int $perPage = 20): LengthAwarePaginator
+    public static function waitingOrders(?string $search, bool $delayedOnly = false, int $perPage = 20): LengthAwarePaginator
     {
-        return ($only === 'follow_up' ? FollowUp::dueOrders() : FollowUp::openOrders())
+        return ($delayedOnly ? FollowUp::dueOrders() : FollowUp::openOrders())
             ->withCount('items')
             ->when($search, fn (Builder $query, string $term) => $query->whereLike('order_number', "%{$term}%"))
             ->orderBy('date_ordered')
@@ -178,27 +175,23 @@ final class DeliveryScreens
     }
 
     /**
-     * The numbers at the top of the Deliveries page.
+     * The three cards of Receive Stock (1 Dec 2026): the purchase orders
+     * awaiting delivery, the delayed ones (not complete after the follow-up
+     * days set in Maintenance), and the deliveries received between the two
+     * days (from the first one when there is no first day).
      *
-     * @return array{follow_up: int, follow_up_days: int, waiting: int, this_month: array{deliveries: int, pieces: int}, not_in_stock: int}
+     * @return array{awaiting: int, delayed: int, follow_up_days: int, received: int}
      */
-    public static function summary(): array
+    public static function cards(?string $dateFrom, string $dateTo): array
     {
-        $monthStart = now()->startOfMonth()->toDateString();
-
         return [
-            'follow_up' => FollowUp::dueOrders()->count(),
+            'awaiting' => FollowUp::openOrders()->count(),
+            'delayed' => FollowUp::dueOrders()->count(),
             'follow_up_days' => FollowUp::days(),
-            'waiting' => FollowUp::openOrders()->count(),
-            'this_month' => [
-                'deliveries' => Delivery::query()->whereDate('received_on', '>=', $monthStart)->count(),
-                'pieces' => (int) StockMovement::query()
-                    ->join('delivery_items', 'delivery_items.id', '=', 'stock_movements.delivery_item_id')
-                    ->join('deliveries', 'deliveries.id', '=', 'delivery_items.delivery_id')
-                    ->whereDate('deliveries.received_on', '>=', $monthStart)
-                    ->sum('stock_movements.quantity'),
-            ],
-            'not_in_stock' => DeliveryItem::query()->whereDoesntHave('stockMovements')->count(),
+            'received' => Delivery::query()
+                ->when($dateFrom, fn (Builder $query, string $date) => $query->whereDate('received_on', '>=', $date))
+                ->whereDate('received_on', '<=', $dateTo)
+                ->count(),
         ];
     }
 
@@ -304,8 +297,8 @@ final class DeliveryScreens
 
         if ($notLinked->isNotEmpty()) {
             $message .= $notLinked->count() === 1
-                ? ' Not added to stock yet, because it is not linked to a product: '.self::listed($notLinked->all()).'. Link it in Products › Items to Link.'
-                : ' Not added to stock yet, because they are not linked to a product: '.self::listed($notLinked->all()).'. Link them in Products › Items to Link.';
+                ? ' Not added to stock yet, because it is not linked to a product: '.self::listed($notLinked->all()).'. Link it in Products › Unlinked Items.'
+                : ' Not added to stock yet, because they are not linked to a product: '.self::listed($notLinked->all()).'. Link them in Products › Unlinked Items.';
         }
 
         return ['type' => $notLinked->isNotEmpty() ? 'warning' : 'success', 'message' => $message];

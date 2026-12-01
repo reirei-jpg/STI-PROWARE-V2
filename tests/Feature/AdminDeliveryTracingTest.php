@@ -435,7 +435,7 @@ test('the school admin sees every delivery, and who recorded it', function () {
     ]);
 
     $this->actingAs($this->schoolAdmin)
-        ->get(route('deliveries.index'))
+        ->get(route('deliveries.index', ['show' => 'received', 'period' => 'all']))
         ->assertInertia(fn (Assert $page) => $page
             ->where('deliveries.data.0.recorded_by', 'Carlo Mendoza')
             ->where('deliveries.data.0.orders', [['id' => $order->id, 'order_number' => '30801']])

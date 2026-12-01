@@ -13,12 +13,19 @@ use Illuminate\Validation\Validator;
 /**
  * The Sales Reports filters, read from the page address: the period
  * (today, this week, this month, this semester, this school year, all time,
- * or From / To days up to today; this month by default, panel revision D2),
+ * or From / To days up to today; All Time by default since 1 Dec 2026),
  * which tab, and a product search.
  */
 class SalesReportRequest extends FormRequest
 {
     public const PERIODS = [...SchoolCalendar::PERIODS, 'custom'];
+
+    /**
+     * The Specialist's reports, Stock Movements and Receive Stock open on All
+     * Time (the user, 1 Dec 2026; was This Month). The School Admin's
+     * dashboard keeps SchoolCalendar::DEFAULT_PERIOD.
+     */
+    public const DEFAULT_PERIOD = 'all';
 
     public const TABS = ['spent', 'sold', 'sales_trend', 'best', 'size', 'color', 'grade', 'fast', 'slow', 'movement', 'trend', 'free'];
 
@@ -132,7 +139,7 @@ class SalesReportRequest extends FormRequest
 
     public function period(): string
     {
-        return $this->string('period')->toString() ?: SchoolCalendar::DEFAULT_PERIOD;
+        return $this->string('period')->toString() ?: self::DEFAULT_PERIOD;
     }
 
     /**

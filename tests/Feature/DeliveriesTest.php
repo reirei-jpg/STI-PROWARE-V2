@@ -25,7 +25,7 @@ test('recording part of an order marks it partially received', function () {
                 ['purchase_order_item_id' => itemOf($order, 'UTMS02-03'), 'quantity_received' => 20],
             ],
         ])
-        ->assertRedirect(route('deliveries.index'))
+        ->assertRedirect(route('deliveries.index', ['show' => 'received']))
         ->assertSessionHasNoErrors();
 
     $order->refresh();
@@ -236,17 +236,17 @@ test('an order not complete after the follow-up days is shown to follow up with 
     $arrived->refreshDeliveryProgress();
 
     $this->actingAs($this->specialist)->get(route('deliveries.index'))->assertInertia(fn (Assert $page) => $page
-        ->where('summary.follow_up', 1)
-        ->where('summary.follow_up_days', 30)
-        ->where('summary.waiting', 2));
+        ->where('cards.delayed', 1)
+        ->where('cards.follow_up_days', 30)
+        ->where('cards.awaiting', 2));
 
-    $this->get(route('deliveries.index', ['show' => 'follow_up']))->assertInertia(fn (Assert $page) => $page
+    $this->get(route('deliveries.index', ['show' => 'delayed']))->assertInertia(fn (Assert $page) => $page
         ->has('waitingOrders.data', 1)
         ->where('waitingOrders.data.0.id', $due->id)
         ->where('waitingOrders.data.0.days_since_ordered', 30));
 
     $this->travelTo(CarbonImmutable::parse('2026-10-28 09:00', 'Asia/Manila'));
-    $this->get(route('deliveries.index'))->assertInertia(fn (Assert $page) => $page->where('summary.follow_up', 0));
+    $this->get(route('deliveries.index'))->assertInertia(fn (Assert $page) => $page->where('cards.delayed', 0));
 });
 
 test('the Specialist chooses after how many days orders are followed up', function () {
@@ -263,8 +263,8 @@ test('the Specialist chooses after how many days orders are followed up', functi
         ->where('followUpDays.value', 14)
         ->where('followUpDays.changed_by', 'Carlo Mendoza'));
     $this->get(route('deliveries.index'))->assertInertia(fn (Assert $page) => $page
-        ->where('summary.follow_up', 1)
-        ->where('summary.follow_up_days', 14));
+        ->where('cards.delayed', 1)
+        ->where('cards.follow_up_days', 14));
 
     $this->actingAs(User::factory()->schoolAdmin()->create())
         ->patch(route('maintenance.follow-up-days'), ['follow_up_days' => 30])
@@ -359,13 +359,13 @@ test('deliveries can be searched by SI # or Order #', function () {
         'items' => [['purchase_order_item_id' => itemOf($other, 'UTMS02-03'), 'quantity_received' => 1]],
     ]);
 
-    $this->get(route('deliveries.index', ['search' => '31492']))
+    $this->get(route('deliveries.index', ['show' => 'received', 'search' => '31492']))
         ->assertInertia(fn (Assert $page) => $page
             ->has('deliveries.data', 1)
             ->where('deliveries.data.0.order_numbers', ['30650'])
         );
 
-    $this->get(route('deliveries.index', ['search' => '#30722']))
+    $this->get(route('deliveries.index', ['show' => 'received', 'search' => '#30722']))
         ->assertInertia(fn (Assert $page) => $page
             ->has('deliveries.data', 1)
             ->where('deliveries.data.0.sales_invoice_number', '1210000039999')
@@ -385,19 +385,12 @@ test('the deliveries page shows what arrived, what is still to come, and a deliv
     ])->assertSessionHasNoErrors();
     $delivery = Delivery::sole();
 
+    // Awaiting Delivery opens first; the cards count every list.
     $this->get(route('deliveries.index'))->assertInertia(fn (Assert $page) => $page
-        ->where('filters.show', 'received')
-        ->where('deliveries.data.0.first_item.item_code', 'UTMS04-01')
-        ->where('deliveries.data.0.first_item.product', null)
-        ->where('deliveries.data.0.items_count', 1)
-        ->where('waitingOrders', null)
-        ->where('summary.follow_up', 1)
-        ->where('summary.waiting', 2)
-        ->where('summary.this_month.deliveries', 1)
-        ->where('summary.not_in_stock', 1)
-    );
-
-    $this->get(route('deliveries.index', ['show' => 'waiting']))->assertInertia(fn (Assert $page) => $page
+        ->where('filters.show', 'awaiting')
+        ->where('cards.awaiting', 2)
+        ->where('cards.delayed', 1)
+        ->where('cards.received', 1)
         ->where('deliveries', null)
         ->where('waitingOrders.data.0.id', $older->id)
         ->where('waitingOrders.data.0.days_since_ordered', 40)
@@ -405,9 +398,25 @@ test('the deliveries page shows what arrived, what is still to come, and a deliv
         ->where('waitingOrders.data.1.quantity_remaining', 10)
         ->has('waitingOrders.data', 2)
     );
-    $this->get(route('deliveries.index', ['show' => 'follow_up']))->assertInertia(fn (Assert $page) => $page
+    $this->get(route('deliveries.index', ['show' => 'delayed']))->assertInertia(fn (Assert $page) => $page
         ->has('waitingOrders.data', 1)
         ->where('waitingOrders.data.0.order_number', '30650'));
+
+    $this->get(route('deliveries.index', ['show' => 'received']))->assertInertia(fn (Assert $page) => $page
+        ->where('filters.period', 'all')
+        ->where('deliveries.data.0.first_item.item_code', 'UTMS04-01')
+        ->where('deliveries.data.0.first_item.product', null)
+        ->where('deliveries.data.0.items_count', 1)
+        ->where('deliveries.data.0.items_not_in_stock', 1)
+        ->where('waitingOrders', null));
+
+    // The Received card and list follow the period.
+    $lastYear = ['show' => 'received', 'period' => 'custom', 'date_from' => now()->subYear()->startOfMonth()->toDateString(), 'date_to' => now()->subYear()->endOfMonth()->toDateString()];
+    $this->get(route('deliveries.index', $lastYear))->assertInertia(fn (Assert $page) => $page
+        ->where('cards.received', 0)
+        ->has('deliveries.data', 0));
+
+    $this->get(route('deliveries.index', ['show' => 'waiting']))->assertSessionHasErrors(['show' => 'Choose Awaiting Delivery, Delayed Deliveries or Received.']);
 
     $this->get(route('deliveries.index', ['details' => $delivery->id]))->assertInertia(fn (Assert $page) => $page
         ->missing('details')
@@ -439,14 +448,14 @@ test('the deliveries page shows 5 deliveries or waiting orders a page', function
     }
 
     $this->actingAs($this->specialist);
-    $this->get(route('deliveries.index'))->assertInertia(fn (Assert $page) => $page
+    $this->get(route('deliveries.index', ['show' => 'received', 'period' => 'all']))->assertInertia(fn (Assert $page) => $page
         ->has('deliveries.data', 5)
         ->where('deliveries.data.0.received_on', '2026-10-06')
         ->where('deliveries.last_page', 2));
-    $this->get(route('deliveries.index', ['page' => 2]))->assertInertia(fn (Assert $page) => $page
+    $this->get(route('deliveries.index', ['show' => 'received', 'period' => 'all', 'page' => 2]))->assertInertia(fn (Assert $page) => $page
         ->has('deliveries.data', 1)
         ->where('deliveries.data.0.received_on', '2026-10-01'));
-    $this->get(route('deliveries.index', ['show' => 'waiting', 'page' => 2]))->assertInertia(fn (Assert $page) => $page
+    $this->get(route('deliveries.index', ['page' => 2]))->assertInertia(fn (Assert $page) => $page
         ->has('waitingOrders.data', 1)
         ->where('waitingOrders.data.0.order_number', '30656'));
 });

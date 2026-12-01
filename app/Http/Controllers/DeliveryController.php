@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Deliveries\RecordDelivery;
-use App\Http\Requests\FilterDeliveriesRequest;
+use App\Http\Requests\FilterReceiveStockRequest;
 use App\Http\Requests\RecordDeliveryRequest;
 use App\Services\Deliveries\DeliveryScreens;
 use App\Services\Deliveries\FollowUp;
@@ -20,25 +20,30 @@ use Inertia\Response;
 class DeliveryController extends Controller
 {
     /**
-     * Received deliveries (newest first, searchable by SI #, DR # or
-     * Order #) or the purchase orders still waiting for their delivery,
-     * with the numbers at the top and one delivery's details when asked.
+     * Stock In > Receive Stock (cleaned up 1 Dec 2026): three cards that
+     * choose the list (Awaiting Delivery by default, Delayed Deliveries,
+     * Received), the received deliveries of the period (as on the reports),
+     * a search by Order #, SI # or DR #, and one delivery's details when asked.
      */
-    public function index(FilterDeliveriesRequest $request): Response
+    public function index(FilterReceiveStockRequest $request): Response
     {
+        [$from, $to] = $request->range();
         $show = $request->show();
-        $waiting = $request->showsWaiting();
+        $received = $show === 'received';
+        // All Time: every delivery, even one dated before the first order.
+        $receivedFrom = $request->period() === 'all' ? null : $from->toDateString();
 
         return Inertia::render('deliveries/index', [
-            'deliveries' => $waiting ? null : DeliveryScreens::recorded($request->search(), $request->dateFrom(), $request->dateTo(), $show, DeliveryScreens::WEB_PER_PAGE),
-            'waitingOrders' => $waiting ? DeliveryScreens::waitingOrders($request->search(), $show, DeliveryScreens::WEB_PER_PAGE) : null,
-            'summary' => DeliveryScreens::summary(),
+            'deliveries' => $received ? DeliveryScreens::recorded($request->search(), $receivedFrom, $to->toDateString(), DeliveryScreens::WEB_PER_PAGE) : null,
+            'waitingOrders' => $received ? null : DeliveryScreens::waitingOrders($request->search(), $show === 'delayed', DeliveryScreens::WEB_PER_PAGE),
+            'cards' => DeliveryScreens::cards($receivedFrom, $to->toDateString()),
             'details' => Inertia::optional(fn (): ?array => $request->filled('details') ? DeliveryScreens::details($request->integer('details')) : null),
             'filters' => [
                 'show' => $show,
+                'period' => $request->period(),
+                'date_from' => $from->toDateString(),
+                'date_to' => $to->toDateString(),
                 'search' => $request->search(),
-                'date_from' => $request->dateFrom(),
-                'date_to' => $request->dateTo(),
             ],
         ]);
     }
@@ -71,6 +76,6 @@ class DeliveryController extends Controller
         Inertia::flash('toast', DeliveryScreens::recordedMessage($delivery));
 
         // Recorded from a purchase order's popup: stay on that page.
-        return $request->boolean('stay_on_page') ? back() : to_route('deliveries.index');
+        return $request->boolean('stay_on_page') ? back() : to_route('deliveries.index', ['show' => 'received']);
     }
 }

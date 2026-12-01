@@ -80,8 +80,8 @@ export default function StockMovements({
         const merged = { ...filters, ...next };
         const values: Record<string, string> = {};
 
-        // This Month is the default, so it stays out of the address.
-        if (merged.period !== 'month') {
+        // All Time is the default, so it stays out of the address.
+        if (merged.period !== 'all') {
             values.period = merged.period;
         }
 
