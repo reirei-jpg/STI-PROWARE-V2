@@ -8,6 +8,7 @@ use App\Http\Requests\FilterStockHistoryRequest;
 use App\Models\Product;
 use App\Services\Stock\ProductStock;
 use App\Services\Stock\StockProductList;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -47,26 +48,47 @@ class ProductStockController extends Controller
             'filters' => ['search' => $search === '' ? null : $search],
             // The product opened with View (or named in a link, which opens
             // the pop-up at once): its row, sizes, holds and stock entries.
-            'history' => function () use ($request): ?array {
-                if (! $request->filled('product')) {
-                    return null;
-                }
-
-                $product = Product::query()->findOrFail($request->integer('product'));
-                $summary = ProductStock::summary($product);
-                // Only one of this product's sizes; any other id shows every size.
-                $variantId = $product->variants()->whereKey($request->integer('variant'))->value('id');
-
-                return [
-                    'row' => StockProductList::find($product->id),
-                    'product' => $summary['product'],
-                    'variants' => $summary['variants'],
-                    'holds' => $summary['holds'],
-                    'variant' => $variantId,
-                    'movements' => ProductStock::history($product, $variantId, 'history_page'),
-                ];
-            },
+            'history' => fn (): ?array => $request->filled('product')
+                ? $this->history(Product::query()->findOrFail($request->integer('product')), $request->integer('variant'), 'history_page')
+                : null,
         ]);
+    }
+
+    /**
+     * The same Stock History pop-up opened in place on other pages, e.g.
+     * Products (1 Dec 2026): its data as JSON, for every size or one, 20
+     * entries a page.
+     */
+    public function show(Request $request, Product $product): JsonResponse
+    {
+        $request->validate([
+            'variant' => ['nullable', 'integer'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        return response()->json($this->history($product, $request->integer('variant')));
+    }
+
+    /**
+     * What the Stock History pop-up shows: the product's row, its sizes and
+     * holds, and its stock entries (only one size's when it is one of this
+     * product's; any other id shows every size).
+     *
+     * @return array<string, mixed>
+     */
+    private function history(Product $product, int $variant, string $pageName = 'page'): array
+    {
+        $summary = ProductStock::summary($product);
+        $variantId = $variant > 0 ? $product->variants()->whereKey($variant)->value('id') : null;
+
+        return [
+            'row' => StockProductList::find($product->id),
+            'product' => $summary['product'],
+            'variants' => $summary['variants'],
+            'holds' => $summary['holds'],
+            'variant' => $variantId,
+            'movements' => ProductStock::history($product, $variantId, $pageName),
+        ];
     }
 
     /**

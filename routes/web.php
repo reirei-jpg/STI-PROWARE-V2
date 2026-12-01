@@ -127,6 +127,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('products/{product}/sale', [ProductSaleController::class, 'destroy'])->name('products.sale.destroy');
         Route::get('products/stock-history', [ProductStockController::class, 'choose'])->name('products.stock-history');
         Route::get('products/{product}/stock', [ProductStockController::class, 'index'])->name('products.stock');
+        // The Stock History pop-up opened in place, e.g. on Products (1 Dec 2026).
+        Route::get('products/{product}/stock-history', [ProductStockController::class, 'show'])->name('products.stock-history.show');
         Route::post('products/{product}/stock-corrections', [ProductStockController::class, 'store'])->name('products.stock.correct');
         // Stock In > Stock Adjustments: the products; View their sizes, Edit adjusts several at once (1 Dec 2026).
         Route::get('products/corrections', [StockCorrectionController::class, 'index'])->name('products.corrections.index');

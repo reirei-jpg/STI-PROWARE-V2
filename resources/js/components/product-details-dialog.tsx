@@ -2,7 +2,6 @@ import { Link } from '@inertiajs/react';
 import { Boxes, Flame, LoaderCircle, Package, Pencil, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import ProductController from '@/actions/App/Http/Controllers/ProductController';
-import ProductStockController from '@/actions/App/Http/Controllers/ProductStockController';
 import EndSaleButton from '@/components/end-sale-button';
 import ProductStatusBadge from '@/components/product-status-badge';
 import ReorderBadge, { reorderLine } from '@/components/reorder-badge';
@@ -29,6 +28,7 @@ export default function ProductDetailsDialog({
     details,
     onClose,
     onPutOnSale,
+    onShowHistory,
     only = null,
 }: {
     /** The row that was opened; null when the popup is closed. */
@@ -37,6 +37,8 @@ export default function ProductDetailsDialog({
     details: ProductDetails | null | undefined;
     onClose: () => void;
     onPutOnSale: (productId: number) => void;
+    /** Opens the product's Stock History pop-up on this page. */
+    onShowHistory: (productId: number) => void;
     /**
      * Opened from the Draft, Low stock or Out of stock list: only those
      * sizes or colors are shown.
@@ -115,15 +117,15 @@ export default function ProductDetailsDialog({
                                     <Pencil size={18} />
                                     Edit
                                 </Link>
-                                <Link
-                                    href={ProductStockController.choose({
-                                        query: { product: product.id },
-                                    })}
+                                {/* Opens the Stock History pop-up here, without leaving Products. */}
+                                <button
+                                    type="button"
+                                    onClick={() => onShowHistory(product.id)}
                                     className="inline-flex h-12 items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 text-base font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
                                 >
                                     <Boxes size={18} />
                                     Stock History
-                                </Link>
+                                </button>
                                 {canSell && (
                                     <button
                                         type="button"

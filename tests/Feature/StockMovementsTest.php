@@ -97,6 +97,22 @@ test('Stock In > Stock History lists the products, and a link naming one opens i
     $this->actingAs(User::factory()->cashier()->create())->get(route('products.stock-history'))->assertForbidden();
 });
 
+test('the Stock History pop-up opened in place (e.g. on Products) loads the same data, for the Specialist and the School Admin only', function () {
+    $product = $this->variant->product;
+
+    $this->actingAs($this->specialist)->getJson(route('products.stock-history.show', $product))
+        ->assertOk()
+        ->assertJsonPath('row.name', 'STI Bucket Hat')
+        ->assertJsonPath('variant', null)
+        ->assertJsonPath('movements.total', 6)
+        ->assertJsonPath('movements.data.1.reason_label', 'Recount');
+    $this->getJson(route('products.stock-history.show', ['product' => $product, 'variant' => $this->variant->id, 'page' => 1]))
+        ->assertJsonPath('variant', $this->variant->id);
+
+    $this->actingAs(User::factory()->schoolAdmin()->create())->getJson(route('products.stock-history.show', $product))->assertOk();
+    $this->actingAs(User::factory()->cashier()->create())->getJson(route('products.stock-history.show', $product))->assertForbidden();
+});
+
 test('Stock History > View loads the product\'s sizes and every stock entry, for every size or one', function () {
     $product = $this->variant->product;
     $other = ProductVariant::factory()->for($product)->create(['combination' => 'Size: L', 'choices' => [['option' => 'Size', 'choice' => 'L']], 'stock_on_hand' => 2]);
