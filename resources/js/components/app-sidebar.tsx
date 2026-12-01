@@ -1,4 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
 import {
     Banknote,
     CalendarClock,
@@ -264,6 +265,33 @@ function useStaffMenuSections(): NavSection[] {
     ];
 }
 
+const OPEN_GROUPS_KEY = 'proware.sidebar.open-groups';
+
+/** The sidebar groups left open, as this browser remembers them. */
+function readOpenGroups(): string[] {
+    try {
+        const saved: unknown = JSON.parse(
+            window.localStorage.getItem(OPEN_GROUPS_KEY) ?? '[]',
+        );
+
+        return Array.isArray(saved)
+            ? saved.filter(
+                  (title): title is string => typeof title === 'string',
+              )
+            : [];
+    } catch {
+        return [];
+    }
+}
+
+function saveOpenGroups(groups: string[]): void {
+    try {
+        window.localStorage.setItem(OPEN_GROUPS_KEY, JSON.stringify(groups));
+    } catch {
+        // Not remembered (e.g. a private window); the sidebar still works.
+    }
+}
+
 /** A small count of what needs doing; nothing when 0. */
 function Badge({ count, onWhite }: { count?: number; onWhite: boolean }) {
     if (!count) {
@@ -308,6 +336,41 @@ export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
         .filter(({ path }) => matches(path))
         .sort((a, b) => b.path.length - a.path.length)[0]?.href;
 
+    // The group holding the current page.
+    const currentGroup = items.find((item) =>
+        (item.children ?? []).some((child) => toUrl(child.href) === activePath),
+    )?.title;
+
+    // Groups opened or closed by a click (1 Dec 2026): several can be open,
+    // and they stay so from page to page (remembered by this browser).
+    const [openGroups, setOpenGroups] = useState<string[]>(() => {
+        const saved = readOpenGroups();
+
+        return currentGroup && !saved.includes(currentGroup)
+            ? [...saved, currentGroup]
+            : saved;
+    });
+
+    // Going to a page of a closed group (e.g. from the Dashboard) opens it.
+    useEffect(() => {
+        if (currentGroup) {
+            setOpenGroups((groups) =>
+                groups.includes(currentGroup)
+                    ? groups
+                    : [...groups, currentGroup],
+            );
+        }
+    }, [currentGroup]);
+
+    useEffect(() => saveOpenGroups(openGroups), [openGroups]);
+
+    const toggle = (title: string) =>
+        setOpenGroups((groups) =>
+            groups.includes(title)
+                ? groups.filter((group) => group !== title)
+                : [...groups, title],
+        );
+
     return (
         <nav className="space-y-4">
             {sections.map((section) => (
@@ -319,64 +382,78 @@ export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
                         {section.items.map((item) => {
                             const Icon = item.icon;
                             const children = item.children ?? [];
+                            const isGroup = children.length > 0;
                             const open =
-                                children.length > 0 &&
-                                [item, ...children].some(
-                                    (link) => toUrl(link.href) === activePath,
-                                );
+                                isGroup && openGroups.includes(item.title);
+                            const holdsCurrent = item.title === currentGroup;
                             const active =
-                                children.length === 0 &&
-                                toUrl(item.href) === activePath;
+                                !isGroup && toUrl(item.href) === activePath;
+                            const rowClasses = cn(
+                                'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold transition',
+                                active
+                                    ? 'bg-white text-[#0D6EFD] shadow-sm'
+                                    : holdsCurrent
+                                      ? 'bg-white/15 text-white'
+                                      : 'text-blue-50 hover:bg-white/10 hover:text-white',
+                            );
+                            const row = (
+                                <>
+                                    {Icon && (
+                                        <Icon size={18} className="shrink-0" />
+                                    )}
+                                    <span className="flex-1 truncate">
+                                        {item.title}
+                                    </span>
+                                    {/* The group's badge hides while its list (with its own) is open. */}
+                                    {!open && (
+                                        <Badge
+                                            count={item.badge}
+                                            onWhite={active}
+                                        />
+                                    )}
+                                    {/* Every row keeps the arrow's space, so the badges line up. */}
+                                    {isGroup ? (
+                                        <ChevronDown
+                                            size={16}
+                                            className={cn(
+                                                'shrink-0 transition',
+                                                !open &&
+                                                    '-rotate-90 opacity-70',
+                                            )}
+                                        />
+                                    ) : (
+                                        <span
+                                            aria-hidden="true"
+                                            className="w-4 shrink-0"
+                                        />
+                                    )}
+                                </>
+                            );
 
                             return (
                                 <div key={item.title}>
-                                    <Link
-                                        href={item.href}
-                                        onClick={onNavigate}
-                                        aria-current={
-                                            active ? 'page' : undefined
-                                        }
-                                        aria-expanded={
-                                            children.length > 0
-                                                ? open
-                                                : undefined
-                                        }
-                                        className={cn(
-                                            'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition',
-                                            active
-                                                ? 'bg-white text-[#0D6EFD] shadow-sm'
-                                                : open
-                                                  ? 'bg-white/15 text-white'
-                                                  : 'text-blue-50 hover:bg-white/10 hover:text-white',
-                                        )}
-                                    >
-                                        {Icon && (
-                                            <Icon
-                                                size={18}
-                                                className="shrink-0"
-                                            />
-                                        )}
-                                        <span className="flex-1 truncate">
-                                            {item.title}
-                                        </span>
-                                        {/* The parent's badge hides while its sub-menu (with its own) is open. */}
-                                        {!open && (
-                                            <Badge
-                                                count={item.badge}
-                                                onWhite={active}
-                                            />
-                                        )}
-                                        {children.length > 0 && (
-                                            <ChevronDown
-                                                size={16}
-                                                className={cn(
-                                                    'shrink-0 transition',
-                                                    !open &&
-                                                        '-rotate-90 opacity-70',
-                                                )}
-                                            />
-                                        )}
-                                    </Link>
+                                    {/* A group opens or closes its list on a click; it does not change the page. */}
+                                    {isGroup ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => toggle(item.title)}
+                                            aria-expanded={open}
+                                            className={rowClasses}
+                                        >
+                                            {row}
+                                        </button>
+                                    ) : (
+                                        <Link
+                                            href={item.href}
+                                            onClick={onNavigate}
+                                            aria-current={
+                                                active ? 'page' : undefined
+                                            }
+                                            className={rowClasses}
+                                        >
+                                            {row}
+                                        </Link>
+                                    )}
                                     {open && (
                                         <div className="mt-1 ml-5 space-y-0.5 border-l border-white/25 pl-3">
                                             {children.map((child) => {
@@ -395,7 +472,7 @@ export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
                                                                 : undefined
                                                         }
                                                         className={cn(
-                                                            'flex items-center gap-2 rounded-lg px-3 py-1.5 text-[13px] font-semibold transition',
+                                                            'flex items-center gap-3 rounded-lg px-3 py-1.5 text-[13px] font-semibold transition',
                                                             childActive
                                                                 ? 'bg-white text-[#0D6EFD] shadow-sm'
                                                                 : 'text-blue-50/90 hover:bg-white/10 hover:text-white',
@@ -409,6 +486,11 @@ export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
                                                             onWhite={
                                                                 childActive
                                                             }
+                                                        />
+                                                        {/* Same space as the arrow above, so the badges line up. */}
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className="w-4 shrink-0"
                                                         />
                                                     </Link>
                                                 );
