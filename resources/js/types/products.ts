@@ -276,6 +276,8 @@ export type StockProduct = {
 export type StockVariant = {
     id: number;
     label: string;
+    /** Each option's choice, e.g. Size: S, Program: BSIT, Color: Navy Blue. */
+    choices?: { option: string; choice: string }[];
     /** Hidden from buyers (not sold yet), so never low or out of stock. */
     is_draft: boolean;
     stock_on_hand: number;

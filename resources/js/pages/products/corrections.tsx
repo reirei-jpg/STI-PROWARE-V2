@@ -7,7 +7,7 @@ import {
     Search,
     SearchX,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import StockCorrectionController from '@/actions/App/Http/Controllers/StockCorrectionController';
 import ConfirmDialog from '@/components/confirm-dialog';
 import InputError from '@/components/input-error';
@@ -33,6 +33,7 @@ import { confirmLeave } from '@/lib/back-guard';
 import { priceInput, wholeNumberInput } from '@/lib/number-input';
 import { formatUnits } from '@/lib/units';
 import { cn, isSameSearch } from '@/lib/utils';
+import { groupVariants } from '@/lib/variant-groups';
 import type {
     Paginated,
     StockCorrectionReasonOption,
@@ -250,6 +251,20 @@ export default function StockAdjustments({
     );
 }
 
+/** A group's heading row in the View and Edit tables, e.g. "Grade 12 (Senior High)". */
+function GroupHeading({ name, colSpan }: { name: string; colSpan: number }) {
+    return (
+        <tr className="border-t-2 border-blue-100 bg-blue-50">
+            <td
+                colSpan={colSpan}
+                className="px-5 py-3 text-base font-black text-blue-800"
+            >
+                {name}
+            </td>
+        </tr>
+    );
+}
+
 /** A size or color's name; the product's name when it has none. */
 function variantName(details: ProductStockDetails, variant: StockVariant) {
     return details.product.has_options ? variant.label : details.product.name;
@@ -296,33 +311,66 @@ function ViewDialog({
                                 </tr>
                             </thead>
                             <tbody>
-                                {details.variants.map((variant) => (
-                                    <tr
-                                        key={variant.id}
-                                        className="border-t border-slate-100"
-                                    >
-                                        <td className="px-5 py-3 font-bold text-slate-900">
-                                            {variantName(details, variant)}
-                                        </td>
-                                        <td className="px-5 py-3 font-mono text-xs text-slate-600">
-                                            {variant.estore_item_code ?? '—'}
-                                        </td>
-                                        <td
-                                            className={cn(
-                                                'px-5 py-3 text-right font-black whitespace-nowrap',
-                                                stockTone(variant),
+                                {groupVariants(details.variants).map(
+                                    (group) => (
+                                        <Fragment key={group.name ?? 'all'}>
+                                            {group.name && (
+                                                <GroupHeading
+                                                    name={group.name}
+                                                    colSpan={4}
+                                                />
                                             )}
-                                        >
-                                            {formatUnits(
-                                                variant.stock_on_hand,
-                                                'Piece',
+                                            {group.items.map(
+                                                ({ variant, label }) => (
+                                                    <tr
+                                                        key={variant.id}
+                                                        className="border-t border-slate-100"
+                                                    >
+                                                        <td
+                                                            className={cn(
+                                                                'py-3 pr-5 font-bold text-slate-900',
+                                                                group.name
+                                                                    ? 'pl-10'
+                                                                    : 'pl-5',
+                                                            )}
+                                                        >
+                                                            {details.product
+                                                                .has_options
+                                                                ? label
+                                                                : details
+                                                                      .product
+                                                                      .name}
+                                                        </td>
+                                                        <td className="px-5 py-3 font-mono text-xs text-slate-600">
+                                                            {variant.estore_item_code ??
+                                                                '—'}
+                                                        </td>
+                                                        <td
+                                                            className={cn(
+                                                                'px-5 py-3 text-right font-black whitespace-nowrap',
+                                                                stockTone(
+                                                                    variant,
+                                                                ),
+                                                            )}
+                                                        >
+                                                            {formatUnits(
+                                                                variant.stock_on_hand,
+                                                                'Piece',
+                                                            )}
+                                                        </td>
+                                                        <td className="px-5 py-3">
+                                                            <StockPill
+                                                                variant={
+                                                                    variant
+                                                                }
+                                                            />
+                                                        </td>
+                                                    </tr>
+                                                ),
                                             )}
-                                        </td>
-                                        <td className="px-5 py-3">
-                                            <StockPill variant={variant} />
-                                        </td>
-                                    </tr>
-                                ))}
+                                        </Fragment>
+                                    ),
+                                )}
                             </tbody>
                         </table>
                     </div>
@@ -599,123 +647,173 @@ function AdjustForm({
                                 </tr>
                             </thead>
                             <tbody>
-                                {rows.map((row) => (
-                                    <tr
-                                        key={row.variant.id}
-                                        className="border-t border-slate-100 align-top"
-                                    >
-                                        <td className="px-5 py-3">
-                                            <p className="font-bold text-slate-900">
-                                                {variantName(
-                                                    details,
-                                                    row.variant,
-                                                )}
-                                            </p>
-                                            {row.variant.estore_item_code && (
-                                                <p className="font-mono text-xs text-slate-500">
-                                                    {
-                                                        row.variant
-                                                            .estore_item_code
-                                                    }
-                                                </p>
-                                            )}
-                                        </td>
-                                        <td className="px-5 py-3 text-right font-bold whitespace-nowrap text-slate-700">
-                                            {formatUnits(
-                                                row.variant.stock_on_hand,
-                                                'Piece',
-                                            )}
-                                        </td>
-                                        <td className="w-40 px-5 py-2">
-                                            <input
-                                                value={row.text}
-                                                disabled={reason === undefined}
-                                                onChange={(event) =>
-                                                    setData('amounts', {
-                                                        ...data.amounts,
-                                                        [row.variant.id]:
-                                                            wholeNumberInput(
-                                                                event.target
-                                                                    .value,
-                                                                1000000,
-                                                            ),
-                                                    })
-                                                }
-                                                inputMode="numeric"
-                                                placeholder="—"
-                                                aria-label={`${reason?.removes_pieces === false ? 'Count on shelf' : 'Pieces to take out'} of ${variantName(details, row.variant)}`}
-                                                className={cn(
-                                                    inputClasses,
-                                                    'h-10 text-right',
-                                                    row.problem &&
-                                                        'border-red-300',
-                                                )}
+                                {groupVariants(
+                                    rows.map((row) => ({
+                                        label: row.variant.label,
+                                        choices: row.variant.choices,
+                                        row,
+                                    })),
+                                ).map((group) => (
+                                    <Fragment key={group.name ?? 'all'}>
+                                        {group.name && (
+                                            <GroupHeading
+                                                name={group.name}
+                                                colSpan={4}
                                             />
-                                            {row.asksCost && (
-                                                <label className="mt-2 grid gap-1">
-                                                    <span className="text-xs font-bold text-slate-600">
-                                                        Never delivered: eStore
-                                                        price per piece
-                                                    </span>
-                                                    <input
-                                                        value={
-                                                            data.costs[
-                                                                row.variant.id
-                                                            ] ?? ''
-                                                        }
-                                                        onChange={(event) =>
-                                                            setData('costs', {
-                                                                ...data.costs,
-                                                                [row.variant
-                                                                    .id]:
-                                                                    priceInput(
-                                                                        event
-                                                                            .target
-                                                                            .value,
-                                                                    ),
-                                                            })
-                                                        }
-                                                        inputMode="decimal"
-                                                        placeholder="₱0.00"
-                                                        className={cn(
-                                                            inputClasses,
-                                                            'h-10 text-right',
-                                                            row.costError &&
-                                                                'border-red-300',
-                                                        )}
-                                                    />
-                                                </label>
-                                            )}
-                                            <InputError
-                                                className="mt-1 text-right"
-                                                message={
-                                                    row.problem ?? row.costError
-                                                }
-                                            />
-                                        </td>
-                                        <td className="px-5 py-3 text-right font-black whitespace-nowrap">
-                                            {row.after === null ? (
-                                                <span className="text-slate-300">
-                                                    —
-                                                </span>
-                                            ) : (
-                                                <span
-                                                    className={
-                                                        row.after >
-                                                        row.variant
-                                                            .stock_on_hand
-                                                            ? 'text-emerald-700'
-                                                            : 'text-red-600'
-                                                    }
+                                        )}
+                                        {group.items.map(
+                                            ({ variant: { row }, label }) => (
+                                                <tr
+                                                    key={row.variant.id}
+                                                    className="border-t border-slate-100 align-top"
                                                 >
-                                                    {formatUnits(
-                                                        row.after,
-                                                        'Piece',
-                                                    )}
-                                                </span>
-                                            )}
-                                        </td>
-                                    </tr>
+                                                    <td
+                                                        className={cn(
+                                                            'py-3 pr-5',
+                                                            group.name
+                                                                ? 'pl-10'
+                                                                : 'pl-5',
+                                                        )}
+                                                    >
+                                                        <p className="font-bold text-slate-900">
+                                                            {details.product
+                                                                .has_options
+                                                                ? label
+                                                                : details
+                                                                      .product
+                                                                      .name}
+                                                        </p>
+                                                        {row.variant
+                                                            .estore_item_code && (
+                                                            <p className="font-mono text-xs text-slate-500">
+                                                                {
+                                                                    row.variant
+                                                                        .estore_item_code
+                                                                }
+                                                            </p>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-5 py-3 text-right font-bold whitespace-nowrap text-slate-700">
+                                                        {formatUnits(
+                                                            row.variant
+                                                                .stock_on_hand,
+                                                            'Piece',
+                                                        )}
+                                                    </td>
+                                                    <td className="w-40 px-5 py-2">
+                                                        <input
+                                                            value={row.text}
+                                                            disabled={
+                                                                reason ===
+                                                                undefined
+                                                            }
+                                                            onChange={(event) =>
+                                                                setData(
+                                                                    'amounts',
+                                                                    {
+                                                                        ...data.amounts,
+                                                                        [row
+                                                                            .variant
+                                                                            .id]:
+                                                                            wholeNumberInput(
+                                                                                event
+                                                                                    .target
+                                                                                    .value,
+                                                                                1000000,
+                                                                            ),
+                                                                    },
+                                                                )
+                                                            }
+                                                            inputMode="numeric"
+                                                            placeholder="—"
+                                                            aria-label={`${reason?.removes_pieces === false ? 'Count on shelf' : 'Pieces to take out'} of ${variantName(details, row.variant)}`}
+                                                            className={cn(
+                                                                inputClasses,
+                                                                'h-10 text-right',
+                                                                row.problem &&
+                                                                    'border-red-300',
+                                                            )}
+                                                        />
+                                                        {row.asksCost && (
+                                                            <label className="mt-2 grid gap-1">
+                                                                <span className="text-xs font-bold text-slate-600">
+                                                                    Never
+                                                                    delivered:
+                                                                    eStore price
+                                                                    per piece
+                                                                </span>
+                                                                <input
+                                                                    value={
+                                                                        data
+                                                                            .costs[
+                                                                            row
+                                                                                .variant
+                                                                                .id
+                                                                        ] ?? ''
+                                                                    }
+                                                                    onChange={(
+                                                                        event,
+                                                                    ) =>
+                                                                        setData(
+                                                                            'costs',
+                                                                            {
+                                                                                ...data.costs,
+                                                                                [row
+                                                                                    .variant
+                                                                                    .id]:
+                                                                                    priceInput(
+                                                                                        event
+                                                                                            .target
+                                                                                            .value,
+                                                                                    ),
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                    inputMode="decimal"
+                                                                    placeholder="₱0.00"
+                                                                    className={cn(
+                                                                        inputClasses,
+                                                                        'h-10 text-right',
+                                                                        row.costError &&
+                                                                            'border-red-300',
+                                                                    )}
+                                                                />
+                                                            </label>
+                                                        )}
+                                                        <InputError
+                                                            className="mt-1 text-right"
+                                                            message={
+                                                                row.problem ??
+                                                                row.costError
+                                                            }
+                                                        />
+                                                    </td>
+                                                    <td className="px-5 py-3 text-right font-black whitespace-nowrap">
+                                                        {row.after === null ? (
+                                                            <span className="text-slate-300">
+                                                                —
+                                                            </span>
+                                                        ) : (
+                                                            <span
+                                                                className={
+                                                                    row.after >
+                                                                    row.variant
+                                                                        .stock_on_hand
+                                                                        ? 'text-emerald-700'
+                                                                        : 'text-red-600'
+                                                                }
+                                                            >
+                                                                {formatUnits(
+                                                                    row.after,
+                                                                    'Piece',
+                                                                )}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ),
+                                        )}
+                                    </Fragment>
                                 ))}
                             </tbody>
                         </table>

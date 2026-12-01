@@ -19,6 +19,7 @@ import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
 import { formatDateOrdered } from '@/lib/format';
 import { formatUnits } from '@/lib/units';
 import { cn, isSameSearch } from '@/lib/utils';
+import { groupVariants } from '@/lib/variant-groups';
 import type {
     Paginated,
     StockMovementRow,
@@ -250,7 +251,7 @@ function HistoryBody({
     return (
         <>
             {variantChips.length > 0 && (
-                <div className="flex flex-wrap gap-2 border-b border-slate-100 px-6 py-4">
+                <div className="max-h-64 space-y-3 overflow-y-auto border-b border-slate-100 px-6 py-4">
                     <Chip
                         active={variant === null}
                         onClick={() => onShow(null, 1)}
@@ -260,19 +261,42 @@ function HistoryBody({
                             {formatUnits(product.stock_on_hand, 'Piece')}
                         </span>
                     </Chip>
-                    {variantChips.map((option) => (
-                        <Chip
-                            key={option.id}
-                            active={variant === option.id}
-                            onClick={() => onShow(option.id, 1)}
+                    {/* With a Program (or another option), one row per group (1 Dec 2026). */}
+                    {groupVariants(variantChips).map((group) => (
+                        <div
+                            key={group.name ?? 'all'}
+                            className="flex flex-col gap-2 sm:flex-row sm:items-start"
                         >
-                            <span>{option.label}</span>
-                            <span
-                                className={cn('font-black', stockTone(option))}
-                            >
-                                {formatUnits(option.stock_on_hand, 'Piece')}
-                            </span>
-                        </Chip>
+                            {group.name && (
+                                <p className="pt-1.5 text-base font-black text-blue-800 sm:w-52 sm:shrink-0">
+                                    {group.name}
+                                </p>
+                            )}
+                            <div className="flex flex-wrap gap-2">
+                                {group.items.map(
+                                    ({ variant: option, label }) => (
+                                        <Chip
+                                            key={option.id}
+                                            active={variant === option.id}
+                                            onClick={() => onShow(option.id, 1)}
+                                        >
+                                            <span>{label}</span>
+                                            <span
+                                                className={cn(
+                                                    'font-black',
+                                                    stockTone(option),
+                                                )}
+                                            >
+                                                {formatUnits(
+                                                    option.stock_on_hand,
+                                                    'Piece',
+                                                )}
+                                            </span>
+                                        </Chip>
+                                    ),
+                                )}
+                            </div>
+                        </div>
                     ))}
                 </div>
             )}
