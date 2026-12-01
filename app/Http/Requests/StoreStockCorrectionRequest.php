@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Enums\StockCorrectionReason;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Services\Stock\StockCost;
 use App\Services\Stock\Units;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -15,8 +16,8 @@ use Illuminate\Validation\Validator;
  * Stock Adjustments > Edit (1 Dec 2026): one product's sizes or colors
  * adjusted at once, with one Reason (Other: what happened, typed). For Damaged, Lost and
  * Returned to Head Office each size gets the pieces to take out; for Recount
- * and Other, the count on the shelf (a count that adds pieces needs their
- * eStore price per piece). Only the sizes with a number are sent.
+ * and Other, the count on the shelf; a count that goes up asks why there are
+ * more pieces. Only the sizes with a number are sent.
  */
 class StoreStockCorrectionRequest extends FormRequest
 {
@@ -30,12 +31,13 @@ class StoreStockCorrectionRequest extends FormRequest
         return [
             // Free uniforms are recorded on the Free Uniforms page.
             'reason' => ['required', Rule::enum(StockCorrectionReason::class)->except([StockCorrectionReason::GivenFree])],
-            // Only Other asks what happened (as on V1).
+            // Other asks what happened (as on V1); a count that goes up asks
+            // why there are more pieces (checked below).
             'note' => [
                 Rule::requiredIf($this->input('reason') === StockCorrectionReason::Other->value),
                 'nullable',
                 'string',
-                Rule::when($this->input('reason') === StockCorrectionReason::Other->value, ['min:5']),
+                'min:5',
                 'max:200',
             ],
             'items' => ['required', 'array', 'min:1', 'max:200'],
@@ -78,8 +80,9 @@ class StoreStockCorrectionRequest extends FormRequest
 
     /**
      * Each size must change, cannot lose more pieces than it has, cannot
-     * keep fewer than are held for orders and arrived preorders, and pieces
-     * added need their eStore price per piece.
+     * keep fewer than are held for orders and arrived preorders. Pieces
+     * added need a reason typed (why there are more) and take the size's last
+     * eStore price per piece; a size never delivered needs it typed.
      *
      * @return array<int, callable(Validator): void>
      */
@@ -92,6 +95,7 @@ class StoreStockCorrectionRequest extends FormRequest
                 }
 
                 $variants = ProductVariant::query()->findMany(collect($this->input('items'))->pluck('product_variant_id'))->keyBy('id');
+                $addsPieces = false;
 
                 foreach ((array) $this->input('items') as $index => $item) {
                     $variant = $variants->get((int) $item['product_variant_id']);
@@ -111,12 +115,25 @@ class StoreStockCorrectionRequest extends FormRequest
                         $validator->errors()->add("items.{$index}.amount", 'The stock is already '.Units::count($stock, 'Piece').', so nothing would change.');
                     } elseif ($after < $held) {
                         $validator->errors()->add("items.{$index}.amount", Units::count($held, 'Piece').($held === 1 ? ' is' : ' are').' held for orders and arrived preorders, so the shelf cannot have fewer. Cancel those first, or count again.');
-                    } elseif ($after > $stock && ! (is_numeric($item['unit_cost'] ?? null) && (float) $item['unit_cost'] > 0)) {
-                        $validator->errors()->add("items.{$index}.unit_cost", 'Enter the eStore price per piece of the '.Units::count($after - $stock, 'Piece').' being added, so every piece has a cost.');
+                    } elseif ($after > $stock) {
+                        $addsPieces = true;
+
+                        if (! self::isPrice($item['unit_cost'] ?? null) && StockCost::lastPieceCost($variant->id) === null) {
+                            $validator->errors()->add("items.{$index}.unit_cost", 'This size was never delivered, so enter the eStore price per piece of the '.Units::count($after - $stock, 'Piece').' being added.');
+                        }
                     }
+                }
+
+                if ($addsPieces && trim((string) $this->input('note')) === '') {
+                    $validator->errors()->add('note', 'Write why there are more pieces, e.g. Found 1 in the back room.');
                 }
             },
         ];
+    }
+
+    private static function isPrice(mixed $value): bool
+    {
+        return is_numeric($value) && (float) $value > 0;
     }
 
     public function reason(): StockCorrectionReason
@@ -125,18 +142,20 @@ class StoreStockCorrectionRequest extends FormRequest
     }
 
     /**
-     * What happened, typed for Other; null for the other reasons.
+     * What happened (Other) or why there are more pieces, as typed; null
+     * when nothing was asked.
      */
     public function note(): ?string
     {
         $note = trim((string) $this->input('note'));
 
-        return $this->reason() === StockCorrectionReason::Other && $note !== '' ? $note : null;
+        return $note === '' ? null : $note;
     }
 
     /**
      * Each size to adjust: pieces to take out or the count on the shelf, and
-     * the eStore price per piece in centavos (null when not given).
+     * the eStore price per piece in centavos for pieces added (as typed, else
+     * the size's last one).
      *
      * @return list<array{variant: ProductVariant, amount: int, centavos_per_piece: int|null}>
      */
@@ -148,7 +167,9 @@ class StoreStockCorrectionRequest extends FormRequest
         return $items->map(fn (array $item): array => [
             'variant' => $variants->get((int) $item['product_variant_id']),
             'amount' => (int) $item['amount'],
-            'centavos_per_piece' => is_numeric($item['unit_cost'] ?? null) ? (int) round((float) $item['unit_cost'] * 100) : null,
+            'centavos_per_piece' => self::isPrice($item['unit_cost'] ?? null)
+                ? (int) round((float) $item['unit_cost'] * 100)
+                : StockCost::lastPieceCost((int) $item['product_variant_id']),
         ])->values()->all();
     }
 

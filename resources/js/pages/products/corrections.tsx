@@ -35,7 +35,15 @@ import type {
     StockVariant,
 } from '@/types';
 
-type ProductStockDetails = { product: StockProduct; variants: StockVariant[] };
+/** A size with what one piece last cost on the eStore (null: never delivered). */
+type AdjustVariant = StockVariant & {
+    last_piece_cost_centavos?: number | null;
+};
+
+type ProductStockDetails = {
+    product: StockProduct;
+    variants: AdjustVariant[];
+};
 
 type Opened = { id: number; name: string; mode: 'view' | 'edit' };
 
@@ -495,13 +503,15 @@ function AdjustForm({
         }
 
         const addsPieces = after !== null && after > variant.stock_on_hand;
-        const costMissing = addsPieces && !(Number(data.costs[variant.id]) > 0);
+        // Added pieces take the size's last eStore price; one never delivered asks for it.
+        const asksCost = addsPieces && variant.last_piece_cost_centavos == null;
+        const costMissing = asksCost && !(Number(data.costs[variant.id]) > 0);
 
         return {
             variant,
             text,
             after,
-            addsPieces,
+            asksCost,
             costMissing,
             problem:
                 problem ??
@@ -513,13 +523,18 @@ function AdjustForm({
     });
 
     const toAdjust = rows.filter((row) => row.after !== null);
-    // Only Other asks what happened (at least 5 characters).
+    // Other asks what happened; a count that goes up asks why there are more
+    // pieces (at least 5 characters either way).
     const isOther = data.reason === 'other';
+    const goesUp = toAdjust.some(
+        (row) => (row.after ?? 0) > row.variant.stock_on_hand,
+    );
+    const asksNote = isOther || goesUp;
     const noteTooShort =
-        isOther && data.note.trim() !== '' && data.note.trim().length < 5;
+        asksNote && data.note.trim() !== '' && data.note.trim().length < 5;
     const canSave =
         reason !== undefined &&
-        (!isOther || data.note.trim().length >= 5) &&
+        (!asksNote || data.note.trim().length >= 5) &&
         typed.length > 0 &&
         rows.every((row) => row.text === '' || row.after !== null) &&
         rows.every((row) => !row.costMissing);
@@ -527,7 +542,7 @@ function AdjustForm({
     const save = () => {
         form.transform((values) => ({
             reason: values.reason,
-            note: values.reason === 'other' ? values.note : null,
+            note: asksNote ? values.note : null,
             items: typed.map((variant) => ({
                 product_variant_id: variant.id,
                 amount: values.amounts[variant.id],
@@ -561,7 +576,7 @@ function AdjustForm({
                 <ConfirmDialog
                     open={confirming}
                     title={`Adjust the stock of ${details.product.name}?`}
-                    description={`${summary}. Reason: ${isOther ? data.note.trim() : reason.label}. It is kept in the Stock History with your name. This cannot be undone.`}
+                    description={`${summary}. Reason: ${reason.label}${asksNote ? ` (${data.note.trim()})` : ''}. It is kept in the Stock History with your name. This cannot be undone.`}
                     cancelLabel="Check again"
                     confirmLabel="Save Adjustment"
                     busy={processing}
@@ -606,35 +621,6 @@ function AdjustForm({
                         </div>
                         <InputError message={errors.reason} />
                     </fieldset>
-                    {isOther && (
-                        <label className="grid gap-1.5">
-                            <span className="text-sm font-black text-slate-700">
-                                Describe what happened{' '}
-                                <span className="text-red-600">*</span>
-                            </span>
-                            <input
-                                value={data.note}
-                                onChange={(event) =>
-                                    setData('note', event.target.value)
-                                }
-                                maxLength={200}
-                                placeholder="e.g. Found 2 mixed up with another size"
-                                autoFocus
-                                className={cn(
-                                    inputClasses,
-                                    (noteTooShort || errors.note) &&
-                                        'border-red-300',
-                                )}
-                            />
-                            <InputError
-                                message={
-                                    noteTooShort
-                                        ? 'Write at least 5 characters.'
-                                        : errors.note
-                                }
-                            />
-                        </label>
-                    )}
                 </div>
 
                 <section className="space-y-2">
@@ -716,10 +702,11 @@ function AdjustForm({
                                                         'border-red-300',
                                                 )}
                                             />
-                                            {row.addsPieces && (
+                                            {row.asksCost && (
                                                 <label className="mt-2 grid gap-1">
                                                     <span className="text-xs font-bold text-slate-600">
-                                                        eStore price per piece
+                                                        Never delivered: eStore
+                                                        price per piece
                                                     </span>
                                                     <input
                                                         value={
@@ -744,8 +731,7 @@ function AdjustForm({
                                                         className={cn(
                                                             inputClasses,
                                                             'h-10 text-right',
-                                                            (row.costError ||
-                                                                row.costMissing) &&
+                                                            row.costError &&
                                                                 'border-red-300',
                                                         )}
                                                     />
@@ -787,6 +773,41 @@ function AdjustForm({
                     </div>
                     <InputError message={errors.items} />
                 </section>
+
+                {asksNote && (
+                    <label className="grid gap-1.5">
+                        <span className="text-sm font-black text-slate-700">
+                            {goesUp
+                                ? 'Why are there more pieces?'
+                                : 'Describe what happened'}{' '}
+                            <span className="text-red-600">*</span>
+                        </span>
+                        <input
+                            value={data.note}
+                            onChange={(event) =>
+                                setData('note', event.target.value)
+                            }
+                            maxLength={200}
+                            placeholder={
+                                goesUp
+                                    ? 'e.g. Found 1 in the back room'
+                                    : 'e.g. Found 2 mixed up with another size'
+                            }
+                            className={cn(
+                                inputClasses,
+                                (noteTooShort || errors.note) &&
+                                    'border-red-300',
+                            )}
+                        />
+                        <InputError
+                            message={
+                                noteTooShort
+                                    ? 'Write at least 5 characters.'
+                                    : errors.note
+                            }
+                        />
+                    </label>
+                )}
             </div>
 
             <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-6 py-4">

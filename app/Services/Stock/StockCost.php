@@ -34,6 +34,24 @@ final class StockCost
     }
 
     /**
+     * What one piece of this size last cost on the eStore: from its latest
+     * delivery (or adjustment that added costed pieces); null when it was
+     * never delivered. Used for pieces a recount finds (1 Dec 2026).
+     */
+    public static function lastPieceCost(int $variantId): ?int
+    {
+        $movement = StockMovement::query()
+            ->where('product_variant_id', $variantId)
+            ->whereIn('type', [StockMovementType::Delivery, StockMovementType::Correction])
+            ->where('quantity', '>', 0)
+            ->whereNotNull('cost_centavos')
+            ->latest('id')
+            ->first();
+
+        return $movement === null ? null : (int) round($movement->cost_centavos / $movement->quantity);
+    }
+
+    /**
      * Replay the variant's stock history, oldest first, and save what each
      * sale cost on its stock movement and order item, and how many pieces
      * in stock now have no eStore price.

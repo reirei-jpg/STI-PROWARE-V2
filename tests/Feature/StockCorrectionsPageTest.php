@@ -87,14 +87,14 @@ test('Other needs a description of what happened, at least 5 characters', functi
         ->and($this->medium->refresh()->stock_on_hand)->toBe(9);
 });
 
-test('a Recount sets the count on the shelf; added pieces need their eStore price per piece', function () {
+test('a Recount sets the count on the shelf; a size never delivered needs the eStore price of the pieces added', function () {
     $this->actingAs($this->specialist);
-    $recount = fn (array $items) => $this->post(route('products.corrections.store', $this->product), ['reason' => 'recount', 'items' => $items]);
+    $recount = fn (array $items) => $this->post(route('products.corrections.store', $this->product), ['reason' => 'recount', 'note' => 'Found 2 in the back room', 'items' => $items]);
 
     $recount([['product_variant_id' => $this->medium->id, 'amount' => '10']])
         ->assertSessionHasErrors(['items.0.amount' => 'The stock is already 10 pcs, so nothing would change.']);
     $recount([['product_variant_id' => $this->medium->id, 'amount' => '8'], ['product_variant_id' => $this->large->id, 'amount' => '7']])
-        ->assertSessionHasErrors(['items.1.unit_cost' => 'Enter the eStore price per piece of the 2 pcs being added, so every piece has a cost.']);
+        ->assertSessionHasErrors(['items.1.unit_cost' => 'This size was never delivered, so enter the eStore price per piece of the 2 pcs being added.']);
 
     $recount([['product_variant_id' => $this->medium->id, 'amount' => '8'], ['product_variant_id' => $this->large->id, 'amount' => '7', 'unit_cost' => '250']])
         ->assertSessionHasNoErrors();
@@ -102,6 +102,28 @@ test('a Recount sets the count on the shelf; added pieces need their eStore pric
     expect($this->medium->refresh()->stock_on_hand)->toBe(8)
         ->and($this->large->refresh()->stock_on_hand)->toBe(7)
         ->and(StockMovement::query()->where('product_variant_id', $this->large->id)->sole()->cost_centavos)->toBe(2 * 25000);
+});
+
+test('a count that goes up asks why there are more pieces, takes the size\'s last eStore price, and shows in the Stock History', function () {
+    StockMovement::factory()->for($this->large, 'variant')->create(['type' => StockMovementType::Delivery, 'quantity' => 5, 'balance_after' => 5, 'cost_centavos' => 5 * 18000]);
+    $this->actingAs($this->specialist);
+    $found = fn (?string $note) => $this->post(route('products.corrections.store', $this->product), ['reason' => 'recount', 'note' => $note, 'items' => [['product_variant_id' => $this->large->id, 'amount' => '6']]]);
+
+    $found(null)->assertSessionHasErrors(['note' => 'Write why there are more pieces, e.g. Found 1 in the back room.']);
+    $found('one')->assertSessionHasErrors(['note' => 'Write at least 5 characters.']);
+    expect($this->large->refresh()->stock_on_hand)->toBe(5);
+
+    $found('Found 1 in the back room')->assertSessionHasNoErrors();
+    $adjustment = StockMovement::query()->where('type', StockMovementType::Correction)->sole();
+    expect($this->large->refresh()->stock_on_hand)->toBe(6)
+        ->and($adjustment->cost_centavos)->toBe(18000);
+
+    $this->get(route('products.stock', $this->product))->assertInertia(fn (Assert $page) => $page
+        ->where('movements.data.0.id', $adjustment->id)
+        ->where('movements.data.0.reason_label', 'Recount')
+        ->where('movements.data.0.note', 'Found 1 in the back room')
+        ->where('movements.data.0.quantity', 1)
+        ->where('movements.data.0.recorded_by', 'Carlo Mendoza'));
 });
 
 test('Stock Adjustments are the Specialist\'s and the School Admin\'s only', function () {

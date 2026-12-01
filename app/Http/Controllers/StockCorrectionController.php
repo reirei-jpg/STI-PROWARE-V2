@@ -8,6 +8,7 @@ use App\Http\Requests\FilterStockCorrectionsRequest;
 use App\Http\Requests\StoreStockCorrectionRequest;
 use App\Models\Product;
 use App\Services\Stock\ProductStock;
+use App\Services\Stock\StockCost;
 use App\Services\Stock\StockProductList;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -31,9 +32,28 @@ class StockCorrectionController extends Controller
             'reasons' => StockCorrectionReason::options(),
             // The product opened with View or Edit: its sizes and stock.
             'product_stock' => Inertia::optional(fn (): ?array => $request->filled('product')
-                ? array_intersect_key(ProductStock::summary(Product::query()->findOrFail($request->integer('product'))), array_flip(['product', 'variants']))
+                ? $this->productStock(Product::query()->findOrFail($request->integer('product')))
                 : null),
         ]);
+    }
+
+    /**
+     * The product and its sizes with their stock, and what a piece of each
+     * last cost on the eStore (null when never delivered: Edit then asks).
+     *
+     * @return array{product: array<string, mixed>, variants: list<array<string, mixed>>}
+     */
+    private function productStock(Product $product): array
+    {
+        $summary = ProductStock::summary($product);
+
+        return [
+            'product' => $summary['product'],
+            'variants' => array_map(fn (array $variant): array => [
+                ...$variant,
+                'last_piece_cost_centavos' => StockCost::lastPieceCost($variant['id']),
+            ], $summary['variants']),
+        ];
     }
 
     /**
