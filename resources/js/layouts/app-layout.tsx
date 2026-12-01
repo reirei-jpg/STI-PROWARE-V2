@@ -11,7 +11,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <AppSidebar />
             <StaffTopBar />
 
-            <main className="min-h-screen px-4 pt-28 pb-10 md:ml-72 md:px-8">
+            <main className="min-h-screen px-4 pt-24 pb-10 md:ml-72 md:px-8">
                 {children}
             </main>
         </div>

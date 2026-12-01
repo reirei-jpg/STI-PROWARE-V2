@@ -1,39 +1,39 @@
-import { usePage } from '@inertiajs/react';
-import { Menu } from 'lucide-react';
-import { useState } from 'react';
-import AccountMenu from '@/components/account-menu';
-import NotificationBell from '@/components/notification-bell';
+import { ChevronRight, Menu } from 'lucide-react';
+import { Fragment, useState } from 'react';
 import {
     StaffSidebarContent,
+    useMenuTrail,
     useWorkspaceName,
 } from '@/components/app-sidebar';
+import NotificationBell from '@/components/notification-bell';
 import {
     Sheet,
     SheetContent,
     SheetDescription,
     SheetTitle,
 } from '@/components/ui/sheet';
-import type { Auth, UserRole } from '@/types';
-
-const workspaceDescriptions: Record<UserRole, string> = {
-    specialist: 'eStore purchase orders and deliveries from STI Head Office',
-    school_admin: 'eStore orders, stock, products, sales and collections',
-    student: 'Official STI merchandise',
-    employee: 'Official STI merchandise',
-    cashier: 'Payments for PROWARE orders and preorders',
-};
 
 /**
- * The white bar across the top (as in V1): workspace name on the left,
- * account menu on the right. On small screens it also opens the menu.
+ * The white bar across the top (redone 1 Dec 2026): where the page is in
+ * the menu on the left (e.g. Inventory › Stock In › Stock Movements), today's
+ * date and the notifications on the right. The user's name and account menu
+ * are at the bottom of the sidebar. On small screens it also opens the menu.
  */
 export default function StaffTopBar() {
-    const { auth } = usePage<{ auth: Auth }>().props;
     const workspaceName = useWorkspaceName();
+    const trail = useMenuTrail();
     const [menuOpen, setMenuOpen] = useState(false);
+    const today = new Intl.DateTimeFormat('en-PH', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+    }).format(new Date());
+    // A page not in the menu (e.g. Settings) shows the workspace's name.
+    const shown = trail.length > 0 ? trail : [workspaceName];
 
     return (
-        <header className="fixed top-0 right-0 left-0 z-20 flex h-20 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 shadow-sm md:left-72 md:px-8">
+        <header className="fixed top-0 right-0 left-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white/90 px-4 backdrop-blur md:left-72 md:px-8">
             <div className="flex min-w-0 items-center gap-3">
                 <button
                     type="button"
@@ -44,19 +44,42 @@ export default function StaffTopBar() {
                     <Menu size={22} />
                 </button>
 
-                <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-slate-900">
-                        {workspaceName}
-                    </p>
-                    <p className="mt-1 hidden truncate text-xs text-slate-500 sm:block">
-                        {workspaceDescriptions[auth.user.role]}
-                    </p>
-                </div>
+                <nav
+                    aria-label="You are here"
+                    className="flex min-w-0 items-center gap-1.5 text-sm"
+                >
+                    {shown.map((part, index) => {
+                        const last = index === shown.length - 1;
+
+                        return (
+                            <Fragment key={`${part}-${index}`}>
+                                {index > 0 && (
+                                    <ChevronRight
+                                        size={15}
+                                        className="shrink-0 text-slate-300"
+                                    />
+                                )}
+                                <span
+                                    aria-current={last ? 'page' : undefined}
+                                    className={
+                                        last
+                                            ? 'truncate font-black text-slate-900'
+                                            : 'hidden shrink-0 font-semibold text-slate-500 sm:inline'
+                                    }
+                                >
+                                    {part}
+                                </span>
+                            </Fragment>
+                        );
+                    })}
+                </nav>
             </div>
 
             <div className="flex shrink-0 items-center gap-4">
+                <span className="hidden text-sm font-semibold text-slate-500 lg:inline">
+                    {today}
+                </span>
                 <NotificationBell />
-                <AccountMenu />
             </div>
 
             <Sheet open={menuOpen} onOpenChange={setMenuOpen}>

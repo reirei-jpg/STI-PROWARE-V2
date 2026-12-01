@@ -1,4 +1,13 @@
-import type { User } from '@/types';
+import type { User, UserRole } from '@/types';
+
+/** Each role as shown under the user's name, e.g. PROWARE Specialist. */
+export const roleLabels: Record<UserRole, string> = {
+    specialist: 'PROWARE Specialist',
+    school_admin: 'School Admin',
+    student: 'Student',
+    employee: 'STI Staff',
+    cashier: 'Cashier',
+};
 
 /**
  * Students and STI staff (teachers and employees) buy from the store; the

@@ -4,6 +4,7 @@ import {
     Banknote,
     CalendarClock,
     ChevronDown,
+    ChevronsUpDown,
     ClipboardList,
     Clock,
     FileScan,
@@ -35,12 +36,19 @@ import ReorderReportController from '@/actions/App/Http/Controllers/ReorderRepor
 import SalesReportController from '@/actions/App/Http/Controllers/SalesReportController';
 import StockCorrectionController from '@/actions/App/Http/Controllers/StockCorrectionController';
 import StockMovementController from '@/actions/App/Http/Controllers/StockMovementController';
-import { roleLabels } from '@/components/account-menu';
 import SidebarBrand from '@/components/sidebar-brand';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { useInitials } from '@/hooks/use-initials';
+import { roleLabels } from '@/lib/roles';
 import { cn, toUrl } from '@/lib/utils';
 import { dashboard, logout } from '@/routes';
+import { edit } from '@/routes/profile';
 import type { Auth, NavItem, NavSection, UserRole } from '@/types';
 
 const workspaceNames: Record<UserRole, string> = {
@@ -316,16 +324,20 @@ function Badge({ count, onWhite }: { count?: number; onWhite: boolean }) {
  * most specific one wins (so "Scan eStore PO" is highlighted on the scan
  * page, not "Purchase Orders").
  */
-export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
-    const sections = useStaffMenuSections();
-    const { currentUrl } = useCurrentUrl();
-    const items = sections.flatMap((section) => section.items);
-
+/**
+ * The address of the menu link for the current page: the most specific one
+ * that matches (sub-menu links count too: /products/corrections is more
+ * specific than /products).
+ */
+function activeHref(
+    sections: NavSection[],
+    currentUrl: string,
+): string | undefined {
     const matches = (path: string): boolean =>
         currentUrl === path || currentUrl.startsWith(`${path}/`);
 
-    // Sub-menu links count too: /products/corrections is more specific than /products.
-    const activePath = items
+    return sections
+        .flatMap((section) => section.items)
         .flatMap((item) => [item, ...(item.children ?? [])])
         .flatMap((item) =>
             [toUrl(item.href), ...(item.alsoActiveOn ?? [])].map((path) => ({
@@ -335,6 +347,42 @@ export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
         )
         .filter(({ path }) => matches(path))
         .sort((a, b) => b.path.length - a.path.length)[0]?.href;
+}
+
+/**
+ * Where the current page is in the menu, for the top bar (1 Dec 2026),
+ * e.g. ["Inventory", "Stock In", "Stock Movements"]; empty when it is not
+ * in the menu.
+ */
+export function useMenuTrail(): string[] {
+    const sections = useStaffMenuSections();
+    const { currentUrl } = useCurrentUrl();
+    const active = activeHref(sections, currentUrl);
+
+    for (const section of sections) {
+        for (const item of section.items) {
+            const child = (item.children ?? []).find(
+                (link) => toUrl(link.href) === active,
+            );
+
+            if (child) {
+                return [section.title, item.title, child.title];
+            }
+
+            if (!item.children?.length && toUrl(item.href) === active) {
+                return [section.title, item.title];
+            }
+        }
+    }
+
+    return [];
+}
+
+export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
+    const sections = useStaffMenuSections();
+    const { currentUrl } = useCurrentUrl();
+    const items = sections.flatMap((section) => section.items);
+    const activePath = activeHref(sections, currentUrl);
 
     // The group holding the current page.
     const currentGroup = items.find((item) =>
@@ -507,35 +555,78 @@ export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
     );
 }
 
-/** The signed-in user at the bottom of the sidebar, with Log out. */
+/**
+ * The signed-in user at the bottom of the sidebar, the only place the name
+ * shows (1 Dec 2026): clicking it opens Settings and Log out.
+ */
 function SidebarProfile() {
     const { auth } = usePage<{ auth: Auth }>().props;
     const getInitials = useInitials();
 
     return (
-        <div className="flex items-center gap-3 rounded-2xl bg-white/10 px-3 py-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-xs font-black text-[#0D6EFD]">
-                {getInitials(auth.user.name)}
-            </span>
-            <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-bold text-white">
-                    {auth.user.name}
-                </span>
-                <span className="block truncate text-xs text-blue-100">
-                    {roleLabels[auth.user.role]}
-                </span>
-            </span>
-            <Link
-                href={logout()}
-                as="button"
-                onClick={() => router.flushAll()}
-                aria-label="Log out"
-                title="Log out"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-blue-100 transition hover:bg-white/15 hover:text-white"
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <button
+                    type="button"
+                    className="flex w-full items-center gap-3 rounded-2xl bg-white/10 px-3 py-2.5 text-left transition outline-none hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white/60"
+                    data-test="account-menu-button"
+                >
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-xs font-black text-[#0D6EFD]">
+                        {getInitials(auth.user.name)}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-bold text-white">
+                            {auth.user.name}
+                        </span>
+                        <span className="block truncate text-xs text-blue-100">
+                            {roleLabels[auth.user.role]}
+                        </span>
+                    </span>
+                    <ChevronsUpDown
+                        size={16}
+                        className="shrink-0 text-blue-100"
+                    />
+                </button>
+            </DropdownMenuTrigger>
+
+            <DropdownMenuContent
+                side="top"
+                align="start"
+                className="w-64 overflow-hidden rounded-2xl border-slate-200 p-0 shadow-xl shadow-slate-900/10"
             >
-                <LogOut size={17} />
-            </Link>
-        </div>
+                <div className="border-b border-slate-100 px-4 py-3">
+                    <p className="truncate text-sm font-black text-slate-900">
+                        {auth.user.name}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-slate-500">
+                        {auth.user.email}
+                    </p>
+                </div>
+                <div className="p-2">
+                    <DropdownMenuItem asChild>
+                        <Link
+                            href={edit()}
+                            className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 focus:bg-blue-50 focus:text-blue-700"
+                        >
+                            <Settings size={17} />
+                            Settings
+                        </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                        <Link
+                            href={logout()}
+                            as="button"
+                            onClick={() => router.flushAll()}
+                            className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-red-600 focus:bg-red-50 focus:text-red-600"
+                            data-test="logout-button"
+                        >
+                            <LogOut size={17} />
+                            Log out
+                        </Link>
+                    </DropdownMenuItem>
+                </div>
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 
