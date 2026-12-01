@@ -13,9 +13,11 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
- * Each size or color's Reorder Point, the standard way (panel revision):
+ * Each size or color's Reorder Point. Since 1 Dec 2026 the Specialist sets it
+ * on Edit Product and PROWARE never changes it on its own; it suggests one
+ * the standard way (panel revision):
  *
- *     Reorder Point = pieces used per day × days Head Office takes to deliver + safety stock
+ *     Suggested = pieces used per day × days Head Office takes to deliver + safety stock
  *
  * Pieces used per day are what the variant sold (and gave free) in the last
  * 30 days, divided by 30. The delivery days are a Maintenance setting; the
@@ -98,7 +100,8 @@ final class ReorderPoints
     }
 
     /**
-     * Works out one variant's Reorder Point again, after its stock changed.
+     * Counts one variant's pieces used in the last 30 days again, after its
+     * stock changed (for the suggested Reorder Point).
      */
     public function refreshVariant(ProductVariant $variant): void
     {
@@ -108,9 +111,10 @@ final class ReorderPoints
     }
 
     /**
-     * Works out the Reorder Points again: one product's (after it was saved)
-     * or every variant's (each night, and after the delivery days changed).
-     * Gives back the variants whose Reorder Point changed.
+     * Counts the pieces used in the last 30 days again: one product's (after
+     * it was saved) or every variant's (each night, and after the delivery
+     * days changed). The Reorder Points the Specialist set stay as they are,
+     * so this gives back the variants whose Reorder Point changed: none.
      *
      * @return Collection<int, ProductVariant>
      */
@@ -129,18 +133,26 @@ final class ReorderPoints
     }
 
     /**
-     * Saves the variant's new numbers; true when its Reorder Point changed.
+     * Saves the variant's pieces used in the last 30 days. Its Reorder Point
+     * is the Specialist's (1 Dec 2026) and is never changed here, so false.
      */
     private function apply(ProductVariant $variant, int $used, int $lead): bool
     {
-        $point = self::pointFor($used, $variant->product->low_stock_alert_at, $lead);
-        $changed = $variant->reorder_point !== $point;
-
-        if ($changed || $variant->used_last_30_days !== $used) {
-            $variant->forceFill(['reorder_point' => $point, 'used_last_30_days' => $used])->save();
+        if ($variant->used_last_30_days !== $used) {
+            $variant->forceFill(['used_last_30_days' => $used])->save();
         }
 
-        return $changed;
+        return false;
+    }
+
+    /**
+     * The Reorder Point suggested for a variant from its last 30 days.
+     */
+    public static function suggestedFor(ProductVariant $variant): int
+    {
+        $variant->loadMissing('product');
+
+        return self::pointFor((int) $variant->used_last_30_days, (int) $variant->product->low_stock_alert_at);
     }
 
     /**
@@ -220,6 +232,7 @@ final class ReorderPoints
 
         return [
             'reorder_point' => $point,
+            'suggested_point' => self::suggestedFor($variant),
             'used_last_30_days' => $used,
             'safety_stock' => (int) $variant->product->low_stock_alert_at,
             'lead_days' => self::leadDays(),
@@ -233,21 +246,23 @@ final class ReorderPoints
     }
 
     /**
-     * How the Reorder Point was worked out, in words: "30 pcs used in the
-     * last 30 days (1 a day) × 14 days to deliver + 5 safety stock = 19".
+     * The Reorder Point set and the one suggested, in words: "Set on Edit
+     * Product: 8 pcs. Suggested: 30 pcs used in the last 30 days (1 a day) ×
+     * 14 days to deliver + 5 safety stock = 19 pcs."
      */
     public static function formula(ProductVariant $variant): string
     {
         $safety = (int) $variant->product->low_stock_alert_at;
         $used = (int) $variant->used_last_30_days;
+        $set = 'Set on Edit Product: '.Units::count((int) $variant->reorder_point, 'Piece').'. ';
 
         if ($used === 0) {
-            return 'Nothing used in the last '.self::SALES_DAYS.' days, so the Reorder Point is the safety stock: '.Units::count($safety, 'Piece').'.';
+            return $set.'Suggested: nothing used in the last '.self::SALES_DAYS.' days, so the safety stock, '.Units::count($safety, 'Piece').'.';
         }
 
         $perDay = rtrim(rtrim(number_format($used / self::SALES_DAYS, 1), '0'), '.');
 
-        return Units::count($used, 'Piece').' used in the last '.self::SALES_DAYS." days ({$perDay} a day) × "
-            .self::leadDays().' days to deliver + '.Units::count($safety, 'Piece').' safety stock = '.Units::count((int) $variant->reorder_point, 'Piece').'.';
+        return $set.'Suggested: '.Units::count($used, 'Piece').' used in the last '.self::SALES_DAYS." days ({$perDay} a day) × "
+            .self::leadDays().' days to deliver + '.Units::count($safety, 'Piece').' safety stock = '.Units::count(self::suggestedFor($variant), 'Piece').'.';
     }
 }

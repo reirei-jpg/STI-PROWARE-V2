@@ -335,6 +335,9 @@ class ProductController extends Controller
                     'estore_pack_key' => $variant->estore_pack_id === null ? '' : (string) $variant->estore_pack_id,
                     'price' => $variant->price_centavos === null ? '' : $this->pesos($variant->price_centavos),
                     'stock_on_hand' => $variant->stock_on_hand,
+                    // Set by the Specialist (1 Dec 2026); the suggestion is from the last 30 days.
+                    'reorder_point' => (string) $variant->reorder_point,
+                    'suggested_reorder_point' => ReorderPoints::pointFor((int) $variant->used_last_30_days, (int) $product->low_stock_alert_at),
                 ])->all(),
             ],
             'fromItem' => null,

@@ -203,12 +203,13 @@ test('products students cannot buy yet are not watched', function (ProductStatus
     'preorder' => [ProductStatus::Preorder],
 ]);
 
-test('lowering the number below the stock lets it be warned again', function () {
+test('lowering the Reorder Point below the stock lets it be warned again', function () {
     $variant = stockedVariant(6);
     $this->actingAs($this->specialist);
     takeOut($variant, 2);
 
-    $variant->product->update(['low_stock_alert_at' => 3]);
+    // Set on Edit Product (1 Dec 2026), which re-arms the warnings.
+    $variant->refresh()->forceFill(['reorder_point' => 3])->save();
     app(LowStockAlerts::class)->rearm($variant->product);
 
     expect($variant->refresh()->low_stock_notified_at)->toBeNull();
