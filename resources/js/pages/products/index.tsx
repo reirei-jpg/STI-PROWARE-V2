@@ -177,7 +177,7 @@ export default function ProductsIndex({
                                 className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
                             >
                                 <Link2 size={18} />
-                                Items to Link
+                                Unlinked Items
                                 {itemsToLinkCount > 0 && (
                                     <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-black text-amber-800">
                                         {itemsToLinkCount.toLocaleString(

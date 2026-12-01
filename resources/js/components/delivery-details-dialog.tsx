@@ -131,7 +131,7 @@ export default function DeliveryDetailsDialog({
                                                     {notLinked === 1
                                                         ? 'it'
                                                         : 'them'}{' '}
-                                                    in Items to Link
+                                                    in Unlinked Items
                                                 </Link>
                                             )}
                                         </span>

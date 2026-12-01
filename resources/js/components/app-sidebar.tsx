@@ -20,6 +20,7 @@ import CashierController from '@/actions/App/Http/Controllers/CashierController'
 import CashierRecordsController from '@/actions/App/Http/Controllers/CashierRecordsController';
 import DeliveryController from '@/actions/App/Http/Controllers/DeliveryController';
 import FreeUniformController from '@/actions/App/Http/Controllers/FreeUniformController';
+import ItemLinkController from '@/actions/App/Http/Controllers/ItemLinkController';
 import MaintenanceController from '@/actions/App/Http/Controllers/MaintenanceController';
 import OrderController from '@/actions/App/Http/Controllers/OrderController';
 import PreorderController from '@/actions/App/Http/Controllers/PreorderController';
@@ -30,6 +31,7 @@ import CancelledReportController from '@/actions/App/Http/Controllers/CancelledR
 import ReorderReportController from '@/actions/App/Http/Controllers/ReorderReportController';
 import SalesReportController from '@/actions/App/Http/Controllers/SalesReportController';
 import StockCorrectionController from '@/actions/App/Http/Controllers/StockCorrectionController';
+import StockMovementController from '@/actions/App/Http/Controllers/StockMovementController';
 import SidebarBrand from '@/components/sidebar-brand';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { toUrl } from '@/lib/utils';
@@ -92,11 +94,18 @@ function useStaffMenuItems(): NavItem[] {
         title: 'Products',
         href: ProductController.index(),
         icon: Package,
+        // Sub-menu (25 Nov 2026; Add Product, Unlinked Items and Stock Movements added 1 Dec).
         children: [
             { title: 'All Products', href: ProductController.index() },
+            { title: 'Add Product', href: ProductController.create() },
+            { title: 'Unlinked Items', href: ItemLinkController.index() },
             {
-                title: 'Corrections',
+                title: 'Stock Adjustments',
                 href: StockCorrectionController.index(),
+            },
+            {
+                title: 'Stock Movements',
+                href: StockMovementController.index(),
             },
         ],
     };
