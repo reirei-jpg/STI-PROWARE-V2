@@ -389,7 +389,6 @@ test('the deliveries page shows what arrived, what is still to come, and a deliv
     $this->get(route('deliveries.index'))->assertInertia(fn (Assert $page) => $page
         ->where('filters.show', 'awaiting')
         ->where('cards.awaiting', 2)
-        ->where('cards.awaiting_items', 2)
         ->where('cards.delayed', 1)
         ->where('cards.received', 1)
         ->where('deliveries', null)

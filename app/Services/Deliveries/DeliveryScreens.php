@@ -176,22 +176,17 @@ final class DeliveryScreens
 
     /**
      * The three cards of Receive Stock (1 Dec 2026): the purchase orders
-     * awaiting delivery (with how many of their items are still to come),
-     * the delayed ones (not complete after the follow-up days set in
-     * Maintenance), and the deliveries received between the two days (from
-     * the first one when there is no first day) with the pieces they added
-     * to stock.
+     * awaiting delivery, the delayed ones (not complete after the follow-up
+     * days set in Maintenance), and the deliveries received between the two
+     * days (from the first one when there is no first day) with the pieces
+     * they added to stock.
      *
-     * @return array{awaiting: int, awaiting_items: int, delayed: int, follow_up_days: int, received: int, received_pieces: int}
+     * @return array{awaiting: int, delayed: int, follow_up_days: int, received: int, received_pieces: int}
      */
     public static function cards(?string $dateFrom, string $dateTo): array
     {
         return [
             'awaiting' => FollowUp::openOrders()->count(),
-            'awaiting_items' => PurchaseOrderItem::query()
-                ->whereIn('purchase_order_id', FollowUp::openOrders()->select('id'))
-                ->whereColumn('quantity_delivered', '<', 'quantity_ordered')
-                ->count(),
             'delayed' => FollowUp::dueOrders()->count(),
             'follow_up_days' => FollowUp::days(),
             'received' => Delivery::query()

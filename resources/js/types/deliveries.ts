@@ -75,8 +75,6 @@ export type DeliveriesShow = 'awaiting' | 'delayed' | 'received';
 export type DeliveriesCards = {
     /** Purchase orders not fully delivered. */
     awaiting: number;
-    /** Their items still to come. */
-    awaiting_items: number;
     /** Orders not complete after the follow-up days (Maintenance). */
     delayed: number;
     follow_up_days: number;

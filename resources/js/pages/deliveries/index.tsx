@@ -122,14 +122,13 @@ export default function DeliveriesIndex({
         value: DeliveriesShow;
         label: string;
         count: number;
-        detail: string;
+        detail?: string;
         alert?: boolean;
     }[] = [
         {
             value: 'awaiting',
             label: 'Awaiting Delivery',
             count: cards.awaiting,
-            detail: `${cards.awaiting_items.toLocaleString('en-PH')} ${cards.awaiting_items === 1 ? 'item' : 'items'} still to come`,
         },
         {
             value: 'delayed',
@@ -205,9 +204,11 @@ export default function DeliveriesIndex({
                                     >
                                         {card.count.toLocaleString('en-PH')}
                                     </span>
-                                    <span className="text-xs font-bold text-slate-500">
-                                        · {card.detail}
-                                    </span>
+                                    {card.detail && (
+                                        <span className="text-xs font-bold text-slate-500">
+                                            · {card.detail}
+                                        </span>
+                                    )}
                                 </span>
                             </button>
                         );
