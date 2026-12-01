@@ -20,16 +20,19 @@ import CashierController from '@/actions/App/Http/Controllers/CashierController'
 import CashierRecordsController from '@/actions/App/Http/Controllers/CashierRecordsController';
 import DeliveryController from '@/actions/App/Http/Controllers/DeliveryController';
 import FreeUniformController from '@/actions/App/Http/Controllers/FreeUniformController';
+import ItemLinkController from '@/actions/App/Http/Controllers/ItemLinkController';
 import MaintenanceController from '@/actions/App/Http/Controllers/MaintenanceController';
 import OrderController from '@/actions/App/Http/Controllers/OrderController';
 import PreorderController from '@/actions/App/Http/Controllers/PreorderController';
 import ProductController from '@/actions/App/Http/Controllers/ProductController';
+import ProductStockController from '@/actions/App/Http/Controllers/ProductStockController';
 import PurchaseOrderController from '@/actions/App/Http/Controllers/PurchaseOrderController';
 import PurchaseOrderScanController from '@/actions/App/Http/Controllers/PurchaseOrderScanController';
 import CancelledReportController from '@/actions/App/Http/Controllers/CancelledReportController';
 import ReorderReportController from '@/actions/App/Http/Controllers/ReorderReportController';
 import SalesReportController from '@/actions/App/Http/Controllers/SalesReportController';
 import StockCorrectionController from '@/actions/App/Http/Controllers/StockCorrectionController';
+import StockMovementController from '@/actions/App/Http/Controllers/StockMovementController';
 import SidebarBrand from '@/components/sidebar-brand';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { toUrl } from '@/lib/utils';
@@ -92,10 +95,31 @@ function useStaffMenuItems(): NavItem[] {
         title: 'Products',
         href: ProductController.index(),
         icon: Package,
+        // Sub-menu (25 Nov 2026; Add Product and Unlinked Items added 1 Dec).
         children: [
             { title: 'All Products', href: ProductController.index() },
+            { title: 'Add Product', href: ProductController.create() },
+            { title: 'Unlinked Items', href: ItemLinkController.index() },
+        ],
+    };
+
+    // Stock In, with everything about the stock under it (1 Dec 2026).
+    const stockMenu: NavItem = {
+        title: 'Stock In',
+        href: DeliveryController.index(),
+        icon: Truck,
+        children: [
+            { title: 'Receive Stock', href: DeliveryController.index() },
             {
-                title: 'Corrections',
+                title: 'Stock History',
+                href: ProductStockController.choose(),
+            },
+            {
+                title: 'Stock Movements',
+                href: StockMovementController.index(),
+            },
+            {
+                title: 'Stock Adjustments',
                 href: StockCorrectionController.index(),
             },
         ],
@@ -119,11 +143,7 @@ function useStaffMenuItems(): NavItem[] {
                 href: PurchaseOrderScanController.create(),
                 icon: FileScan,
             },
-            {
-                title: 'Stock In',
-                href: DeliveryController.index(),
-                icon: Truck,
-            },
+            stockMenu,
             productsMenu,
             {
                 title: 'Payment History',
@@ -150,11 +170,7 @@ function useStaffMenuItems(): NavItem[] {
                 href: PurchaseOrderScanController.create(),
                 icon: FileScan,
             },
-            {
-                title: 'Stock In',
-                href: DeliveryController.index(),
-                icon: Truck,
-            },
+            stockMenu,
             productsMenu,
             {
                 title: 'Preorders',

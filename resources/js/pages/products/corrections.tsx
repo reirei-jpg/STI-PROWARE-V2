@@ -143,12 +143,12 @@ export default function StockCorrections({
 
     return (
         <>
-            <Head title="Corrections" />
+            <Head title="Stock Adjustments" />
 
             <div className="space-y-6">
                 <PageHeader
-                    title="Corrections"
-                    description="Every stock correction: damaged, lost or returned pieces, and shelf counts, with the typed reason and who made it."
+                    title="Stock Adjustments"
+                    description="Every stock adjustment: damaged, lost or returned pieces, and shelf counts, with the reason and who made it."
                     actions={
                         <button
                             type="button"
@@ -156,7 +156,7 @@ export default function StockCorrections({
                             className="inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-blue-700"
                         >
                             <Plus size={17} />
-                            Add Correction
+                            Add Adjustment
                         </button>
                     }
                 />
@@ -209,8 +209,8 @@ export default function StockCorrections({
                             />
                             <p className="mt-4 text-lg font-black text-slate-800">
                                 {filters.search || filters.reason
-                                    ? 'No correction matches'
-                                    : 'No stock has been corrected yet'}
+                                    ? 'No adjustment matches'
+                                    : 'No stock has been adjusted yet'}
                             </p>
                         </div>
                     ) : (
@@ -391,7 +391,7 @@ function KindPill({ row }: { row: StockCorrectionRow }) {
                     'bg-slate-100 text-slate-700',
             )}
         >
-            {row.reason_label ?? 'Correction'}
+            {row.reason_label ?? 'Adjustment'}
         </span>
     );
 }
@@ -401,7 +401,7 @@ function LoadingOverlay({ onClose }: { onClose: () => void }) {
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent className="max-w-sm rounded-3xl border-slate-200">
-                <DialogTitle className="sr-only">Add Correction</DialogTitle>
+                <DialogTitle className="sr-only">Add Adjustment</DialogTitle>
                 <DialogDescription className="flex flex-col items-center gap-3 py-6 text-sm font-bold text-slate-500">
                     <LoaderCircle
                         size={28}
@@ -449,7 +449,7 @@ function ChooseProductDialog({
                 <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
                     <div>
                         <DialogTitle className="text-lg font-black text-slate-900">
-                            Add Correction
+                            Add Adjustment
                         </DialogTitle>
                         <DialogDescription className="text-sm text-slate-500">
                             Choose the product whose stock to correct.
@@ -672,7 +672,7 @@ function EditForm({
             <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
                 <div>
                     <DialogTitle className="text-lg font-black text-slate-900">
-                        Edit Correction
+                        Edit Adjustment
                     </DialogTitle>
                     <DialogDescription className="text-sm text-slate-500">
                         {row.product_name}
@@ -692,7 +692,7 @@ function EditForm({
             <div className="space-y-5 px-6 py-5">
                 <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
                     The pieces cannot be changed. If the count was wrong, add a
-                    new correction.
+                    new adjustment.
                 </p>
 
                 <section className="space-y-2">

@@ -73,11 +73,11 @@ export default function ItemsToLink({
 
     return (
         <>
-            <Head title="Items to Link" />
+            <Head title="Unlinked Items" />
 
             <div className="space-y-7">
                 <PageHeader
-                    title="Items to Link"
+                    title="Unlinked Items"
                     description="eStore items from your uploaded orders that are not linked to a product yet. Link each item once; after that, its deliveries go into stock by themselves."
                     actions={
                         <Link

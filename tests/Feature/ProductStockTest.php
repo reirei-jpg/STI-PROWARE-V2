@@ -479,3 +479,15 @@ test('the cashier cannot link items (the Specialist and the School Admin can)', 
     $this->getJson(route('item-links.products'))->assertForbidden();
     $this->post(route('item-links.store'), [])->assertForbidden();
 });
+
+test('an item ordered under a product\'s own Item Code (before each size had its own code) is not listed as unlinked', function () {
+    // Since 19 Nov 2026 each size has its own code; older orders used the product's code.
+    $product = Product::factory()->create(['name' => 'STI Sweatpants', 'item_code' => 'USW01-001']);
+    ProductVariant::factory()->for($product)->create(['estore_item_code' => 'USW01-001-S']);
+    orderWith(['USW01-001' => 30, 'MCD27-01' => 300], ['order_number' => '30700', 'date_ordered' => '2026-10-19']);
+
+    $this->actingAs($this->specialist)->get(route('item-links.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('items.data', 1)
+            ->where('items.data.0.item_code', 'MCD27-01'));
+});

@@ -36,6 +36,7 @@ export default function ProductStock({
     movements,
     filters,
     reasons,
+    product_options,
 }: {
     product: StockProduct;
     variants: StockVariant[];
@@ -43,6 +44,8 @@ export default function ProductStock({
     movements: Paginated<StockMovementRow>;
     filters: { variant: number | null };
     reasons: StockCorrectionReasonOption[];
+    /** Every product, for the picker on top (1 Dec 2026). */
+    product_options: { id: number; name: string }[];
 }) {
     const [correcting, setCorrecting] = useState(false);
     // Order slips are the Specialist's page; the School Admin sees the number only.
@@ -92,12 +95,36 @@ export default function ProductStock({
                     description={summary}
                     actions={
                         <>
+                            <label className="relative">
+                                <span className="sr-only">Product</span>
+                                <select
+                                    value={product.id}
+                                    onChange={(event) =>
+                                        router.visit(
+                                            ProductStockController.index(
+                                                Number(event.target.value),
+                                            ),
+                                        )
+                                    }
+                                    aria-label="Choose another product"
+                                    className="h-12 w-56 rounded-xl border border-slate-200 bg-white px-3 text-sm font-black text-slate-900 shadow-sm"
+                                >
+                                    {product_options.map((option) => (
+                                        <option
+                                            key={option.id}
+                                            value={option.id}
+                                        >
+                                            {option.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
                             <Link
-                                href={ProductController.index()}
+                                href={ProductStockController.choose()}
                                 className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-black whitespace-nowrap text-slate-700 shadow-sm transition hover:bg-slate-50"
                             >
                                 <ArrowLeft size={18} />
-                                Back to Products
+                                Back to Stock History
                             </Link>
                             <Link
                                 href={ProductController.edit(product.id)}
@@ -112,7 +139,7 @@ export default function ProductStock({
                                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0D6EFD] px-4 py-3 text-sm font-black whitespace-nowrap text-white shadow-lg shadow-blue-500/20 transition hover:bg-blue-700"
                             >
                                 <ClipboardCheck size={18} />
-                                Correct stock
+                                Adjust Stock
                             </button>
                         </>
                     }

@@ -4,16 +4,13 @@ import {
     Eye,
     Hourglass,
     PackageX,
-    Link2,
     Package,
     Plus,
     Search,
     TriangleAlert,
-    Unlink,
     X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import ItemLinkController from '@/actions/App/Http/Controllers/ItemLinkController';
 import ProductController from '@/actions/App/Http/Controllers/ProductController';
 import PageHeader from '@/components/page-header';
 import Pagination from '@/components/pagination';
@@ -90,7 +87,6 @@ function filterQuery(filters: ProductFilters): Record<string, string> {
 export default function ProductsIndex({
     products,
     filters,
-    itemsToLinkCount,
     lowStockCount,
     outOfStockCount,
     slowMovingCount,
@@ -98,7 +94,6 @@ export default function ProductsIndex({
 }: {
     products: Paginated<ProductListItem>;
     filters: ProductFilters;
-    itemsToLinkCount: number;
     /** Shared codes that arrived but are not split by variant yet. */
     lowStockCount: number;
     outOfStockCount: number;
@@ -164,88 +159,16 @@ export default function ProductsIndex({
 
     return (
         <>
-            <Head title="Products" />
+            <Head title="All Products" />
 
             <div className="space-y-7">
                 <PageHeader
-                    title="Products"
+                    title="All Products"
                     description="Merchandise students see on the storefront. Set each product as Draft, Preorder, Available or On Sale."
-                    actions={
-                        <>
-                            <Link
-                                href={ItemLinkController.index()}
-                                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
-                            >
-                                <Link2 size={18} />
-                                Items to Link
-                                {itemsToLinkCount > 0 && (
-                                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-black text-amber-800">
-                                        {itemsToLinkCount.toLocaleString(
-                                            'en-PH',
-                                        )}
-                                    </span>
-                                )}
-                            </Link>
-                            <Link
-                                href={ProductController.create()}
-                                className={primaryButtonClasses}
-                            >
-                                <Plus size={18} />
-                                Add Product
-                            </Link>
-                        </>
-                    }
                 />
-
-                {itemsToLinkCount > 0 && (
-                    <section className="flex flex-col gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-                        <p
-                            className="flex items-center gap-2 text-sm font-bold text-amber-900"
-                            title="Their deliveries are not counted as stock until you link them. Link each item once; after that its deliveries go into stock by themselves."
-                        >
-                            <Unlink size={16} className="shrink-0" />
-                            {itemsToLinkCount === 1
-                                ? '1 eStore item is not linked to a product yet'
-                                : `${itemsToLinkCount.toLocaleString('en-PH')} eStore items are not linked to a product yet`}
-                        </p>
-                        <Link
-                            href={ItemLinkController.index()}
-                            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-2 text-sm font-black text-white shadow-sm transition hover:bg-amber-700"
-                        >
-                            <Link2 size={15} />
-                            Link Items
-                        </Link>
-                    </section>
-                )}
 
                 <Panel>
                     <div className="space-y-4 border-b border-slate-100 px-6 py-5">
-                        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                            <div>
-                                <h2 className="font-black text-slate-900">
-                                    All Products
-                                </h2>
-                                <p className="mt-1 text-sm text-slate-500">
-                                    {filters.stock === 'slow'
-                                        ? 'The fewest sold first.'
-                                        : 'Most recently changed first.'}
-                                </p>
-                            </div>
-                            <label className="flex h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 lg:max-w-xs">
-                                <Search size={18} className="shrink-0" />
-                                <input
-                                    type="search"
-                                    maxLength={120}
-                                    value={search}
-                                    onChange={(event) =>
-                                        setSearch(event.target.value)
-                                    }
-                                    placeholder="Search by product name"
-                                    className="w-full min-w-0 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
-                                    aria-label="Search by product name"
-                                />
-                            </label>
-                        </div>
                         <div className="flex flex-wrap items-center gap-2">
                             {statusChips.map((chip) => (
                                 <button
@@ -364,6 +287,23 @@ export default function ProductsIndex({
                                     {slowMovingCount.toLocaleString('en-PH')}
                                 </span>
                             </button>
+                        </div>
+                        {/* The search under the filter buttons, on the left (1 Dec 2026). */}
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                            <label className="flex h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 sm:w-80">
+                                <Search size={18} className="shrink-0" />
+                                <input
+                                    type="search"
+                                    maxLength={120}
+                                    value={search}
+                                    onChange={(event) =>
+                                        setSearch(event.target.value)
+                                    }
+                                    placeholder="Search by product name"
+                                    className="w-full min-w-0 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
+                                    aria-label="Search by product name"
+                                />
+                            </label>
                         </div>
                         {filters.stock === 'slow' && (
                             <section className="space-y-3 rounded-2xl border border-red-100 bg-red-50/60 p-4 text-sm text-red-900">

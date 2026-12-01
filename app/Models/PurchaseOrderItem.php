@@ -61,7 +61,9 @@ class PurchaseOrderItem extends Model
     /**
      * Ordered items whose eStore Item Code is not on any product variant yet:
      * their deliveries cannot be added to stock until the Specialist links
-     * the code.
+     * the code. A code that is a product's own Item Code is linked too: eStore
+     * orders from before 19 Nov 2026 used one code for the whole product
+     * (now each size has its own), and those were received into stock then.
      *
      * @param  Builder<self>  $query
      */
@@ -71,6 +73,10 @@ class PurchaseOrderItem extends Model
         $query->whereNotExists(fn (QueryBuilder $variants) => $variants
             ->selectRaw('1')
             ->from('product_variants')
-            ->whereColumn('product_variants.estore_item_code', 'purchase_order_items.item_code'));
+            ->whereColumn('product_variants.estore_item_code', 'purchase_order_items.item_code'))
+            ->whereNotExists(fn (QueryBuilder $products) => $products
+                ->selectRaw('1')
+                ->from('products')
+                ->whereColumn('products.item_code', 'purchase_order_items.item_code'));
     }
 }

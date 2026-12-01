@@ -192,7 +192,7 @@ function CorrectionForm({
                     title={`Correct the stock of ${product.name}${product.has_options ? ` (${variant.label})` : ''}?`}
                     description={`${formatUnits(variant.stock_on_hand, 'Piece')} → ${formatUnits(after, 'Piece')} (${after > variant.stock_on_hand ? '+' : '−'}${formatUnits(Math.abs(after - variant.stock_on_hand), 'Piece')}), ${reason.label}. It is kept in the Stock History with your name. This cannot be undone.`}
                     cancelLabel="Check again"
-                    confirmLabel="Save Correction"
+                    confirmLabel="Save Adjustment"
                     busy={processing}
                     onConfirm={save}
                     onClose={() => setConfirming(false)}
@@ -208,7 +208,7 @@ function CorrectionForm({
                             Correct Stock
                         </DialogTitle>
                         <DialogDescription className="text-sm text-slate-500">
-                            {product.name} · the correction is kept in the Stock
+                            {product.name} · the adjustment is kept in the Stock
                             History with your name
                         </DialogDescription>
                     </div>
@@ -434,7 +434,7 @@ function CorrectionForm({
                     ) : (
                         <ClipboardCheck size={17} />
                     )}
-                    Save Correction
+                    Save Adjustment
                 </button>
             </div>
         </form>
