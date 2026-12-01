@@ -12,17 +12,24 @@ use App\Services\Stock\LowStockAlerts;
 use App\Services\Stock\ReorderPoints;
 use Inertia\Testing\AssertableInertia as Assert;
 
+/*
+ * The Reorder Point is set by the Specialist for each size on Edit Product
+ * (1 Dec 2026); PROWARE never changes it on its own and only suggests one:
+ * pieces used per day × days Head Office takes to deliver + safety stock.
+ */
+
 beforeEach(function () {
     $this->specialist = User::factory()->specialist()->create();
 });
 
 /**
- * An Available STI Classic Tee (Black / M) with this many pieces and a
- * safety stock of 5, and the pieces it sold this many days ago.
+ * An Available STI Classic Tee (Black / M) with this many pieces, a safety
+ * stock of 5, the pieces it sold this many days ago, and the Reorder Point
+ * the Specialist set (19 unless given).
  *
  * @param  array<int, int>  $soldDaysAgo  pieces by days ago, e.g. [5 => 30]
  */
-function classicTee(int $pieces, array $soldDaysAgo = [], ?ProductPack $pack = null): ProductVariant
+function classicTee(int $pieces, array $soldDaysAgo = [], ?ProductPack $pack = null, int $reorderPoint = 19): ProductVariant
 {
     $product = Product::factory()->create(['name' => 'STI Classic Tee', 'status' => ProductStatus::Available, 'low_stock_alert_at' => 5]);
     $variant = ProductVariant::factory()->for($product)->create([
@@ -44,24 +51,62 @@ function classicTee(int $pieces, array $soldDaysAgo = [], ?ProductPack $pack = n
     }
 
     app(ReorderPoints::class)->refreshVariant($variant);
+    $variant->forceFill(['reorder_point' => $reorderPoint])->save();
 
     return $variant->refresh();
 }
 
-test('the Reorder Point is the pieces used per day times the delivery days plus the safety stock', function () {
-    // 30 sold in the last 30 days = 1 a day; 14 days to deliver; 5 safety stock.
-    $tee = classicTee(40, [5 => 20, 25 => 10, 45 => 50]);
+test('the Reorder Point is the Specialist\'s; PROWARE only suggests one from the last 30 days', function () {
+    // 30 sold in the last 30 days = 1 a day; 14 days to deliver; 5 safety stock = 19 suggested.
+    $tee = classicTee(40, [5 => 20, 25 => 10, 45 => 50], reorderPoint: 8);
 
     expect($tee->used_last_30_days)->toBe(30)
-        ->and($tee->reorder_point)->toBe(19)
-        ->and(ReorderPoints::formula($tee))->toBe('30 pcs used in the last 30 days (1 a day) × 14 days to deliver + 5 pcs safety stock = 19 pcs.');
+        ->and($tee->reorder_point)->toBe(8)
+        ->and(ReorderPoints::suggestedFor($tee))->toBe(19)
+        ->and(ReorderPoints::view($tee))->toMatchArray(['reorder_point' => 8, 'suggested_point' => 19])
+        ->and(ReorderPoints::formula($tee))->toBe('Set on Edit Product: 8 pcs. Suggested: 30 pcs used in the last 30 days (1 a day) × 14 days to deliver + 5 pcs safety stock = 19 pcs.');
+
+    // More sales are counted for the suggestion; the Reorder Point stays.
+    StockMovement::factory()->for($tee, 'variant')->create(['type' => StockMovementType::Sale, 'quantity' => -30, 'balance_after' => 10, 'units_received' => null]);
+    app(ReorderPoints::class)->refreshVariant($tee);
+
+    expect($tee->refresh()->reorder_point)->toBe(8)
+        ->and(ReorderPoints::suggestedFor($tee))->toBe(33);
 });
 
-test('a size that sold nothing in 30 days reorders at its safety stock', function () {
-    $tee = classicTee(40, [60 => 30]);
+test('a size that sold nothing in 30 days is suggested its safety stock', function () {
+    $tee = classicTee(40, [60 => 30], reorderPoint: 5);
 
     expect($tee->reorder_point)->toBe(5)
-        ->and(ReorderPoints::formula($tee))->toBe('Nothing used in the last 30 days, so the Reorder Point is the safety stock: 5 pcs.');
+        ->and(ReorderPoints::formula($tee))->toBe('Set on Edit Product: 5 pcs. Suggested: nothing used in the last 30 days, so the safety stock, 5 pcs.');
+});
+
+test('the Specialist sets each size\'s Reorder Point on Edit Product; empty keeps it', function () {
+    $tee = classicTee(40, [5 => 30]);
+    $photo = $tee->product->photos()->create(['path' => 'products/tee.jpg', 'position' => 0]);
+    $form = fn (array $variant) => [
+        'name' => 'STI Classic Tee', 'category' => 'proware_merchandise', 'sold_by_piece' => '1', 'price' => '350',
+        'status' => 'available', 'low_stock_alert_at' => '5', 'packs' => [], 'photos' => [['id' => $photo->id, 'label' => '']],
+        'options' => [['name' => 'Color', 'choices' => ['Black']], ['name' => 'Size', 'choices' => ['M']]],
+        'variants' => [['combination' => 'Color: Black | Size: M', 'status' => 'available', 'estore_item_code' => 'CT-01-BLACK-M', 'estore_pack_key' => '', 'price' => '', ...$variant]],
+    ];
+    $this->actingAs($this->specialist);
+
+    $this->get(route('products.edit', $tee->product))->assertInertia(fn (Assert $page) => $page
+        ->where('product.variants.0.reorder_point', '19')
+        ->where('product.variants.0.suggested_reorder_point', 19));
+
+    $this->put(route('products.update', $tee->product), $form(['reorder_point' => '-1']))
+        ->assertSessionHasErrors(['variants.0.reorder_point' => 'The Reorder Point cannot be below 0.']);
+    $this->put(route('products.update', $tee->product), $form(['reorder_point' => '2.5']))
+        ->assertSessionHasErrors(['variants.0.reorder_point' => 'Enter the Reorder Point as a whole number of pieces.']);
+    expect($tee->refresh()->reorder_point)->toBe(19);
+
+    $this->put(route('products.update', $tee->product), $form(['reorder_point' => '12']))->assertSessionHasNoErrors();
+    expect($tee->refresh()->reorder_point)->toBe(12);
+
+    $this->put(route('products.update', $tee->product), $form(['reorder_point' => '']))->assertSessionHasNoErrors();
+    expect($tee->refresh()->reorder_point)->toBe(12);
 });
 
 test('each size gets a status and a suggested order', function (int $pieces, int $coming, string $status, int $suggested) {
@@ -133,13 +178,14 @@ test('Draft sizes and products not for sale have no Reorder status', function ()
     expect(ReorderPoints::view($tee->refresh()))->toBeNull();
 });
 
-test('changing the safety stock works the Reorder Points out again', function () {
+test('changing the safety stock changes the suggestion, not the Reorder Point set', function () {
     $tee = classicTee(40, [5 => 30]);
 
     $tee->product->update(['low_stock_alert_at' => 10]);
     app(LowStockAlerts::class)->rearm($tee->product);
 
-    expect($tee->refresh()->reorder_point)->toBe(24);
+    expect($tee->refresh()->reorder_point)->toBe(19)
+        ->and(ReorderPoints::suggestedFor($tee))->toBe(24);
 });
 
 test('the Specialist sets the days Head Office takes to deliver on the Maintenance page', function () {
@@ -152,10 +198,11 @@ test('the Specialist sets the days Head Office takes to deliver on the Maintenan
     $this->from(route('maintenance.index'))
         ->patch(route('maintenance.reorder-lead-days'), ['lead_days' => '7'])
         ->assertRedirect(route('maintenance.index'))
-        ->assertInertiaFlash('toast.message', 'Head Office now takes 7 days to deliver. The Reorder Points have been worked out again: 1 changed.');
+        ->assertInertiaFlash('toast.message', 'Head Office now takes 7 days to deliver. The suggested Reorder Points use it; the Reorder Points set on Edit Product are kept.');
 
-    // 1 a day × 7 days + 5 safety stock.
-    expect($tee->refresh()->reorder_point)->toBe(12)
+    // 1 a day × 7 days + 5 safety stock is suggested; the one set stays.
+    expect($tee->refresh()->reorder_point)->toBe(19)
+        ->and(ReorderPoints::suggestedFor($tee))->toBe(12)
         ->and(Setting::integer(Setting::REORDER_LEAD_DAYS, 0))->toBe(7);
 
     $this->get(route('maintenance.index'))
@@ -179,25 +226,23 @@ test('only the Specialist changes the delivery days', function () {
     expect(Setting::query()->find(Setting::REORDER_LEAD_DAYS))->toBeNull();
 });
 
-test('each night the Reorder Points are worked out again, and sizes that reach theirs are warned once', function () {
-    $tee = classicTee(15, [5 => 30]);
-    // Worked out yesterday, before these sales were counted.
-    $tee->forceFill(['reorder_point' => 5, 'used_last_30_days' => 0])->save();
+test('each night the pieces used are counted again for the suggestion; the Reorder Points set stay', function () {
+    $tee = classicTee(15, [5 => 30], reorderPoint: 5);
+    // Counted yesterday, before these sales.
+    $tee->forceFill(['used_last_30_days' => 0])->save();
 
     $this->artisan('stock:reorder-points')->assertSuccessful();
-    $this->artisan('stock:reorder-points')->assertSuccessful();
 
-    expect($tee->refresh()->reorder_point)->toBe(19)
-        ->and($this->specialist->notifications()->count())->toBe(1);
+    expect($tee->refresh()->reorder_point)->toBe(5)
+        ->and($tee->used_last_30_days)->toBe(30)
+        ->and($this->specialist->notifications()->count())->toBe(0);
 });
 
-test('the first run only marks the sizes already at their Reorder Point, without a notice for each', function () {
-    $tee = classicTee(15, [5 => 30]);
-    $tee->forceFill(['reorder_point' => 5, 'used_last_30_days' => 0])->save();
+test('the first run without notices changes no Reorder Point and sends no notice', function () {
+    $tee = classicTee(15, [5 => 30], reorderPoint: 5);
 
     $this->artisan('stock:reorder-points', ['--without-notices' => true])->assertSuccessful();
 
-    expect($tee->refresh()->reorder_point)->toBe(19)
-        ->and($tee->low_stock_notified_at)->not->toBeNull()
+    expect($tee->refresh()->reorder_point)->toBe(5)
         ->and($this->specialist->notifications()->count())->toBe(0);
 });

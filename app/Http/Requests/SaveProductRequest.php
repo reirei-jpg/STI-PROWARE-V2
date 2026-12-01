@@ -161,6 +161,9 @@ class SaveProductRequest extends FormRequest
             'variants.*.estore_item_code' => ['nullable', 'string', 'max:40'],
             'variants.*.estore_pack_key' => ['nullable', 'string', 'max:40'],
             'variants.*.price' => ['bail', 'nullable', 'decimal:0,2', 'gt:0', 'max:'.self::MAX_PRICE_PESOS],
+            // Each variant's Reorder Point, set by the Specialist (1 Dec 2026);
+            // empty keeps it (a new variant starts at the safety stock).
+            'variants.*.reorder_point' => ['nullable', 'integer', 'min:0', 'max:100000'],
         ];
     }
 
@@ -184,6 +187,9 @@ class SaveProductRequest extends FormRequest
             'low_stock_alert_at.integer' => 'Enter the safety stock as a whole number of pieces.',
             'low_stock_alert_at.min' => 'The safety stock cannot be below 0.',
             'low_stock_alert_at.max' => 'The safety stock cannot be more than 100,000 pieces.',
+            'variants.*.reorder_point.integer' => 'Enter the Reorder Point as a whole number of pieces.',
+            'variants.*.reorder_point.min' => 'The Reorder Point cannot be below 0.',
+            'variants.*.reorder_point.max' => 'The Reorder Point cannot be more than 100,000 pieces.',
             'most_per_buyer.integer' => 'Enter the most per buyer as a whole number, e.g. 2, or leave it empty for no limit.',
             'most_per_buyer.min' => 'The most per buyer must be at least 1, or leave it empty for no limit.',
             'most_per_buyer.max' => 'The most per buyer cannot be more than '.number_format(ProductBuyerLimit::MAX).'.',

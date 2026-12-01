@@ -288,6 +288,12 @@ class SaveProduct
                 $variant = $product->variants()->create(['combination' => $combination['combination'], ...$attributes]);
             }
 
+            // The Reorder Point the Specialist typed (1 Dec 2026); empty keeps
+            // it (a new variant starts at the safety stock).
+            if (is_numeric($input['reorder_point'] ?? null) && (int) $input['reorder_point'] !== $variant->reorder_point) {
+                $variant->forceFill(['reorder_point' => (int) $input['reorder_point']])->save();
+            }
+
             $keptIds[] = $variant->id;
         }
 

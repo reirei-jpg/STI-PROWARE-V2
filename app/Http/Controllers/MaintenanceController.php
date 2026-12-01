@@ -82,16 +82,14 @@ class MaintenanceController extends Controller
 
         Setting::put(Setting::REORDER_LEAD_DAYS, $days, $request->user());
 
-        $changed = $reorderPoints->refreshAll();
-
-        foreach ($changed as $variant) {
+        // The suggestions use the new days; the Reorder Points set on Edit Product stay.
+        foreach ($reorderPoints->refreshAll() as $variant) {
             $lowStockAlerts->check($variant);
         }
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => "Head Office now takes {$days} ".($days === 1 ? 'day' : 'days').' to deliver. The Reorder Points have been worked out again'
-                .($changed->isEmpty() ? '; none changed.' : ': '.$changed->count().' changed.'),
+            'message' => "Head Office now takes {$days} ".($days === 1 ? 'day' : 'days').' to deliver. The suggested Reorder Points use it; the Reorder Points set on Edit Product are kept.',
         ]);
 
         return back();

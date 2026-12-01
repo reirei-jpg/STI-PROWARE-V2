@@ -85,6 +85,8 @@ type VariantInput = {
     status: VariantStatus;
     code: string;
     code_typed: boolean;
+    /** Set by the Specialist (1 Dec 2026); empty: a new variant starts at the safety stock. */
+    reorder_point: string;
 };
 
 type ProductFormData = {
@@ -120,6 +122,7 @@ const emptyVariantInput: VariantInput = {
     status: 'draft',
     code: '',
     code_typed: false,
+    reorder_point: '',
 };
 
 /** Keeps only digits, so "50 pcs" becomes "50", up to 100,000 (as the server allows). */
@@ -172,7 +175,12 @@ function errorBelongsTo(key: string, field: keyof ProductFormData): boolean {
         case 'variant_inputs':
             return (
                 top === 'variants' &&
-                ['price', 'status', 'estore_item_code'].includes(part)
+                [
+                    'price',
+                    'status',
+                    'estore_item_code',
+                    'reorder_point',
+                ].includes(part)
             );
         case 'item_code_typed':
             return top === 'item_code';
@@ -270,6 +278,7 @@ export default function ProductForm({
                           status: variant.status,
                           code: variant.estore_item_code,
                           code_typed: variant.estore_item_code !== '',
+                          reorder_point: variant.reorder_point,
                       },
                   ]),
               )
@@ -547,6 +556,7 @@ export default function ProductForm({
                     estore_item_code: codeOf(combination.key),
                     estore_pack_key: current.shared_pack_key,
                     price: current.sold_by_piece ? input.price : '',
+                    reorder_point: input.reorder_point,
                 };
             }),
             ...(product ? { _method: 'put' } : {}),
@@ -1776,12 +1786,9 @@ export default function ProductForm({
                             </span>
                             <span className="text-xs leading-5 text-slate-500">
                                 The pieces of each variant always kept on the
-                                shelf. Each variant&apos;s Reorder Point is its
-                                pieces used per day × the days Head Office takes
-                                to deliver (Maintenance) + this safety stock.
-                                When the stock falls to the Reorder Point, you
-                                are notified once with a suggested order. Only
-                                Available and On Sale products are watched.
+                                shelf. It is part of the suggested Reorder Point
+                                below, and a new variant&apos;s Reorder Point
+                                starts at it.
                             </span>
                             <InputError
                                 message={
@@ -1790,6 +1797,96 @@ export default function ProductForm({
                                 }
                             />
                         </label>
+
+                        {/* Each variant's Reorder Point, set by the Specialist (1 Dec 2026). */}
+                        <div className="mt-5 grid gap-2">
+                            <p className="text-sm font-black text-slate-700">
+                                Reorder Point
+                            </p>
+                            <p className="text-xs leading-5 text-slate-500">
+                                When a variant&apos;s pieces free to sell fall
+                                to its Reorder Point, you are notified once with
+                                a suggested order. PROWARE never changes it on
+                                its own. The suggestion is from the last 30
+                                days: pieces used per day × the days Head Office
+                                takes to deliver (Maintenance) + the safety
+                                stock. Only Available and On Sale products are
+                                watched.
+                            </p>
+                            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                                {combinations.map((combination, index) => {
+                                    const input =
+                                        data.variant_inputs[combination.key] ??
+                                        emptyVariantInput;
+                                    const saved = savedVariants.find(
+                                        (variant) =>
+                                            variant.combination ===
+                                            combination.key,
+                                    );
+                                    const name =
+                                        combination.label ||
+                                        data.name ||
+                                        'This product';
+                                    const pointError =
+                                        errors[
+                                            `variants.${index}.reorder_point`
+                                        ];
+
+                                    return (
+                                        <label
+                                            key={combination.key}
+                                            className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2"
+                                        >
+                                            <span className="min-w-0">
+                                                <span className="block truncate text-sm font-bold text-slate-800">
+                                                    {name}
+                                                </span>
+                                                <span className="block text-xs text-slate-500">
+                                                    {saved
+                                                        ? `Suggested: ${formatUnits(saved.suggested_reorder_point, 'Piece')}`
+                                                        : 'New: starts at the safety stock'}
+                                                </span>
+                                                <InputError
+                                                    message={pointError}
+                                                />
+                                            </span>
+                                            <span className="flex shrink-0 items-center gap-1.5 text-sm text-slate-500">
+                                                <input
+                                                    value={input.reorder_point}
+                                                    onChange={(event) =>
+                                                        updateVariant(
+                                                            combination.key,
+                                                            {
+                                                                reorder_point:
+                                                                    digitsOnly(
+                                                                        event
+                                                                            .target
+                                                                            .value,
+                                                                    ),
+                                                            },
+                                                        )
+                                                    }
+                                                    inputMode="numeric"
+                                                    placeholder={
+                                                        data.low_stock_alert_at ||
+                                                        '5'
+                                                    }
+                                                    aria-label={`Reorder Point of ${name}`}
+                                                    aria-invalid={Boolean(
+                                                        pointError,
+                                                    )}
+                                                    className={cn(
+                                                        inputClasses,
+                                                        'h-10 w-20 text-right',
+                                                    )}
+                                                />
+                                                pcs
+                                            </span>
+                                        </label>
+                                    );
+                                })}
+                            </div>
+                        </div>
                     </div>
                     <div className="border-t border-slate-100 px-6 py-5">
                         <label className="grid gap-1.5">

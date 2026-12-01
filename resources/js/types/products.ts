@@ -8,6 +8,8 @@ export type ReorderStatus = 'out_of_stock' | 'reorder' | 'on_order' | 'ok';
  */
 export type ReorderView = {
     reorder_point: number;
+    /** What the last 30 days suggest; the Reorder Point is the Specialist's. */
+    suggested_point: number;
     used_last_30_days: number;
     safety_stock: number;
     lead_days: number;
@@ -225,6 +227,10 @@ export type EditableProduct = {
         estore_pack_key: string;
         price: string;
         stock_on_hand: number;
+        /** Set by the Specialist (1 Dec 2026). */
+        reorder_point: string;
+        /** From the last 30 days: used per day × delivery days + safety stock. */
+        suggested_reorder_point: number;
     }[];
 };
 
