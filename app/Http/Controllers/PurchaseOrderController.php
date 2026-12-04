@@ -20,6 +20,7 @@ use App\Services\EstorePo\UnreadablePurchaseOrderException;
 use App\Services\Preorders\PreorderDemand;
 use App\Services\Stock\LinkedItems;
 use App\Services\Stock\StockTeam;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -37,8 +38,10 @@ use Inertia\Response;
 class PurchaseOrderController extends Controller
 {
     /**
-     * List the saved purchase orders, newest Date Ordered first, optionally
-     * limited to a Date Ordered range. The summary follows the same range.
+     * List the saved purchase orders, still waiting first (or newest Date
+     * Ordered first), for the chosen card (All, Awaiting Delivery, Delayed or
+     * Completed) and Date Ordered period. The cards count the period's
+     * orders; the totals follow the list.
      */
     public function index(FilterPurchaseOrdersRequest $request): Response
     {
@@ -46,15 +49,18 @@ class PurchaseOrderController extends Controller
         $category = $request->category();
         $status = $request->status();
         $sort = $request->sort();
+        $show = $request->show();
         $dateFrom = $request->dateFrom();
         $dateTo = $request->dateTo();
 
-        $filtered = PurchaseOrder::query()
-            ->when($search, fn (Builder $query, string $orderNumber) => $query->whereLike('order_number', "%{$orderNumber}%"))
-            ->when($category, fn (Builder $query, string $name) => $query->where('category', $name))
-            ->when($status, fn (Builder $query, DeliveryStatus $chosen) => $query->where('delivery_status', $chosen))
+        $inPeriod = PurchaseOrder::query()
             ->when($dateFrom, fn (Builder $query, string $date) => $query->whereDate('date_ordered', '>=', $date))
             ->when($dateTo, fn (Builder $query, string $date) => $query->whereDate('date_ordered', '<=', $date));
+
+        $filtered = self::shown(clone $inPeriod, $show)
+            ->when($search, fn (Builder $query, string $orderNumber) => $query->whereLike('order_number', "%{$orderNumber}%"))
+            ->when($category, fn (Builder $query, string $name) => $query->where('category', $name))
+            ->when($status, fn (Builder $query, DeliveryStatus $chosen) => $query->where('delivery_status', $chosen));
 
         $sorted = match ($sort) {
             'newest' => (clone $filtered)
@@ -104,13 +110,20 @@ class PurchaseOrderController extends Controller
                     ->sum('quantity_ordered'),
                 'total_amount_centavos' => (int) (clone $filtered)->sum('total_amount_centavos'),
             ],
+            'cards' => array_combine(FilterPurchaseOrdersRequest::SHOW, array_map(
+                fn (string $card): int => self::shown(clone $inPeriod, $card)->count(),
+                FilterPurchaseOrdersRequest::SHOW,
+            )),
             'filters' => [
+                'show' => $show,
+                'period' => $request->period(),
+                // For the period bar's words: All Time starts at the first order.
+                'date_from' => $dateFrom ?? CarbonImmutable::parse(PurchaseOrder::query()->min('date_ordered') ?? now())->toDateString(),
+                'date_to' => $dateTo ?? now()->toDateString(),
                 'search' => $search,
                 'category' => $category,
                 'status' => $status?->value,
                 'sort' => $sort,
-                'date_from' => $dateFrom,
-                'date_to' => $dateTo,
             ],
             'categories' => PurchaseOrder::query()
                 ->whereNotNull('category')
@@ -120,6 +133,27 @@ class PurchaseOrderController extends Controller
                 ->all(),
             'openPurchaseOrderId' => $request->filled('view') ? $request->integer('view') : null,
         ]);
+    }
+
+    /**
+     * The orders of one card: all; awaiting delivery (nothing or part of it
+     * arrived); delayed (still not complete after the follow-up days, as on
+     * Receive Stock); completed (with or without some missing).
+     *
+     * @param  Builder<PurchaseOrder>  $orders
+     * @return Builder<PurchaseOrder>
+     */
+    private static function shown(Builder $orders, string $card): Builder
+    {
+        $open = [DeliveryStatus::Awaiting, DeliveryStatus::PartiallyReceived];
+
+        return match ($card) {
+            'awaiting' => $orders->whereIn('delivery_status', $open),
+            'delayed' => $orders->whereIn('delivery_status', $open)
+                ->whereDate('date_ordered', '<=', now()->subDays(FollowUp::days())->toDateString()),
+            'completed' => $orders->whereIn('delivery_status', [DeliveryStatus::Completed, DeliveryStatus::CompletedShort]),
+            default => $orders,
+        };
     }
 
     /**

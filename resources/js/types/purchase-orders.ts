@@ -1,4 +1,5 @@
 import type { StockTarget } from './deliveries';
+import type { SalesPeriod } from './sales-reports';
 
 export type ScannedPurchaseOrderItem = {
     row_number: number;
@@ -114,13 +115,19 @@ export type PurchaseOrderDetails = {
     deliveries: OrderDeliveryRecord[];
 } & DeliveryProgress;
 
+/** The cards of the Purchase Orders page, which are its filter (4 Dec 2026). */
+export type PurchaseOrderCard = 'all' | 'awaiting' | 'delayed' | 'completed';
+
 export type PurchaseOrderFilters = {
+    show: PurchaseOrderCard;
+    period: SalesPeriod;
+    /** The period's first and last day (All Time: from the first order). */
+    date_from: string;
+    date_to: string;
     search: string | null;
     category: string | null;
     status: DeliveryStatus | null;
     sort: PurchaseOrderSort;
-    date_from: string | null;
-    date_to: string | null;
 };
 
 export type PurchaseOrderTotals = {

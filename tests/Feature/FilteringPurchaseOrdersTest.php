@@ -31,10 +31,16 @@ function ordersDated(array $dates): array
 test('the Date Ordered filter keeps only orders in the range, including both end dates', function (?string $from, ?string $to, array $expectedDates) {
     ordersDated(['2026-08-31', '2026-09-01', '2026-09-15', '2026-09-30', '2026-10-01']);
 
+    // An older link with From / To and no period counts as From / To days.
     $this->get(route('purchase-orders.index', array_filter(['sort' => 'newest', 'date_from' => $from, 'date_to' => $to])))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('filters', ['search' => null, 'category' => null, 'status' => null, 'sort' => 'newest', 'date_from' => $from, 'date_to' => $to])
+            ->where('filters.period', 'custom')
+            ->where('purchaseOrders.data', fn ($rows) => collect($rows)->pluck('date_ordered')->all() === $expectedDates)
+        );
+
+    $this->get(route('purchase-orders.index', array_filter(['sort' => 'newest', 'period' => 'custom', 'date_from' => $from ?? '2026-01-01', 'date_to' => $to ?? now()->toDateString()])))
+        ->assertInertia(fn (Assert $page) => $page
             ->where('purchaseOrders.data', fn ($rows) => collect($rows)->pluck('date_ordered')->all() === $expectedDates)
         );
 })->with([
@@ -43,6 +49,53 @@ test('the Date Ordered filter keeps only orders in the range, including both end
     'to only' => [null, '2026-09-01', ['2026-09-01', '2026-08-31']],
     'one day' => ['2026-09-15', '2026-09-15', ['2026-09-15']],
 ]);
+
+test('the page opens on All Orders and All Time, and the cards count the period\'s orders and choose the list', function () {
+    $this->travelTo(now()->setDate(2026, 12, 4));
+    $order = fn (string $number, string $date, DeliveryStatus $status) => PurchaseOrder::factory()->create(['order_number' => $number, 'date_ordered' => $date, 'delivery_status' => $status]);
+    // Delayed: still not complete after the follow-up days (30 by default).
+    $order('101', '2026-09-01', DeliveryStatus::Awaiting);
+    $order('102', '2026-10-01', DeliveryStatus::PartiallyReceived);
+    $order('103', '2026-12-01', DeliveryStatus::Awaiting);
+    $order('104', '2026-12-02', DeliveryStatus::Completed);
+    $order('105', '2026-09-10', DeliveryStatus::CompletedShort);
+
+    $this->get(route('purchase-orders.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('filters.show', 'all')
+            ->where('filters.period', 'all')
+            ->where('filters.date_from', '2026-09-01')
+            ->where('cards', ['all' => 5, 'awaiting' => 3, 'delayed' => 2, 'completed' => 2])
+            ->has('purchaseOrders.data', 5));
+
+    $numbers = fn ($rows): array => collect($rows)->pluck('order_number')->sort()->values()->all();
+
+    $this->get(route('purchase-orders.index', ['show' => 'awaiting']))
+        ->assertInertia(fn (Assert $page) => $page->where('purchaseOrders.data', fn ($rows) => $numbers($rows) === ['101', '102', '103']));
+    $this->get(route('purchase-orders.index', ['show' => 'delayed']))
+        ->assertInertia(fn (Assert $page) => $page->where('purchaseOrders.data', fn ($rows) => $numbers($rows) === ['101', '102'])->where('summary.orders_count', 2));
+    $this->get(route('purchase-orders.index', ['show' => 'completed']))
+        ->assertInertia(fn (Assert $page) => $page->where('purchaseOrders.data', fn ($rows) => $numbers($rows) === ['104', '105']));
+
+    // This Month: only December's orders, on the cards too.
+    $this->get(route('purchase-orders.index', ['period' => 'month']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('filters.date_from', '2026-12-01')
+            ->where('cards', ['all' => 2, 'awaiting' => 1, 'delayed' => 0, 'completed' => 1])
+            ->has('purchaseOrders.data', 2));
+});
+
+test('a card or period that does not exist is refused with a message', function () {
+    $this->from(route('purchase-orders.index'))
+        ->get(route('purchase-orders.index', ['show' => 'lost']))
+        ->assertSessionHasErrors(['show' => 'Choose All, Awaiting Delivery, Delayed or Completed.']);
+    $this->from(route('purchase-orders.index'))
+        ->get(route('purchase-orders.index', ['period' => 'decade']))
+        ->assertSessionHasErrors('period');
+    $this->from(route('purchase-orders.index'))
+        ->get(route('purchase-orders.index', ['period' => 'custom']))
+        ->assertSessionHasErrors(['date_from' => 'Choose the "From" date.']);
+});
 
 test('by default the list goes Awaiting, Partially Received, Completed, then Completed (some missing), oldest first in each', function () {
     $order = fn (string $number, string $date, DeliveryStatus $status) => PurchaseOrder::factory()->create(['order_number' => $number, 'date_ordered' => $date, 'delivery_status' => $status]);
