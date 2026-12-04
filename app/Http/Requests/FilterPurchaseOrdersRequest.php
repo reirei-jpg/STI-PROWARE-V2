@@ -48,6 +48,11 @@ class FilterPurchaseOrdersRequest extends FormRequest
     {
         return [
             'show.in' => 'Choose All, Awaiting Delivery, Delayed or Completed.',
+            'search.max' => 'The search may not be longer than 40 characters.',
+            'category.max' => 'Choose a category from the list.',
+            'status.enum' => 'Choose Awaiting Delivery, Partially Received, Completed or Completed (some missing).',
+            'sort.in' => 'Choose Awaiting first or Newest first.',
+            'view.integer' => 'That purchase order link is not valid.',
             'period.in' => 'Choose Today, This Week, This Month, This Semester, This School Year, All Time, or From and To days.',
             'date_from.required' => 'Choose the "From" date.',
             'date_to.required' => 'Choose the "To" date.',

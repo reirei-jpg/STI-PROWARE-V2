@@ -85,6 +85,21 @@ test('the page opens on All Orders and All Time, and the cards count the period\
             ->has('purchaseOrders.data', 2));
 });
 
+test('a wrong filter in the address says what was wrong in plain words', function (array $query, string $field, string $message) {
+    $this->from(route('purchase-orders.index'))
+        ->get(route('purchase-orders.index', $query))
+        ->assertSessionHasErrors([$field => $message]);
+})->with([
+    'search too long' => [['search' => str_repeat('3', 41)], 'search', 'The search may not be longer than 40 characters.'],
+    'status' => [['status' => 'lost'], 'status', 'Choose Awaiting Delivery, Partially Received, Completed or Completed (some missing).'],
+    'sort' => [['sort' => 'random'], 'sort', 'Choose Awaiting first or Newest first.'],
+    'order link' => [['view' => 'abc'], 'view', 'That purchase order link is not valid.'],
+]);
+
+test('an order that does not exist is not found, for its pop-up to say so', function () {
+    $this->getJson(route('purchase-orders.show', 999999))->assertNotFound();
+});
+
 test('a card or period that does not exist is refused with a message', function () {
     $this->from(route('purchase-orders.index'))
         ->get(route('purchase-orders.index', ['show' => 'lost']))

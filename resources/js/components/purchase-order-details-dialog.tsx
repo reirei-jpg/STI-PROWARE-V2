@@ -57,7 +57,12 @@ export default function PurchaseOrderDetailsDialog({
     const isSchoolAdmin = auth.user.role === 'school_admin';
     const http = useHttp<Record<string, never>, PurchaseOrderDetails>({});
     const [details, setDetails] = useState<PurchaseOrderDetails | null>(null);
-    const [failed, setFailed] = useState(false);
+    // Why the order could not be shown; `retry` when trying again can help.
+    const [problem, setProblem] = useState<{
+        title: string;
+        text: string;
+        retry: boolean;
+    } | null>(null);
     const [tab, setTab] = useState<Tab>('items');
     const [closing, setClosing] = useState(false);
     const [recording, setRecording] = useState(false);
@@ -77,23 +82,48 @@ export default function PurchaseOrderDetailsDialog({
             setClosing(false);
         }
 
-        setFailed(false);
+        setProblem(null);
+
+        const couldNotLoad = {
+            title: 'The order could not be loaded',
+            text: 'Something went wrong. Try again.',
+            retry: true,
+        };
 
         void http
             .get(PurchaseOrderController.show(purchaseOrderId).url, {
                 onSuccess: (response) => setDetails(response),
-                onHttpException: () => {
-                    setFailed(true);
+                onHttpException: (response) => {
+                    setProblem(
+                        response.status === 404
+                            ? {
+                                  title: 'This purchase order was not found',
+                                  text: 'It may have been removed. Close this window to go back to the list.',
+                                  retry: false,
+                              }
+                            : response.status === 403
+                              ? {
+                                    title: 'This account cannot open this purchase order',
+                                    text: 'Close this window to go back.',
+                                    retry: false,
+                                }
+                              : couldNotLoad,
+                    );
 
                     return false;
                 },
                 onNetworkError: () => {
-                    setFailed(true);
+                    setProblem({
+                        title: 'You are offline',
+                        text: 'The order could not be loaded. Check your internet connection and try again.',
+                        retry: true,
+                    });
 
                     return false;
                 },
             })
-            .catch(() => setFailed(true));
+            // The request also fails after the messages above: keep theirs.
+            .catch(() => setProblem((current) => current ?? couldNotLoad));
         // Load once per opened order (and after a delivery is saved);
         // `http` changes on every render.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -162,18 +192,29 @@ export default function PurchaseOrderDetailsDialog({
                     />
 
                     <div className="min-h-0 overflow-y-auto">
-                        {failed ? (
-                            <div className="px-6 py-16 text-center">
-                                <ClipboardList
-                                    size={44}
-                                    className="mx-auto text-slate-300"
+                        {problem ? (
+                            <div className="px-6 py-14 text-center">
+                                <CircleAlert
+                                    size={40}
+                                    className="mx-auto text-red-400"
                                 />
                                 <p className="mt-4 font-black text-slate-800">
-                                    The details could not be loaded
+                                    {problem.title}
                                 </p>
-                                <p className="mt-1 text-sm text-slate-500">
-                                    Close this window and try again.
+                                <p className="mx-auto mt-1 max-w-md text-sm text-slate-500">
+                                    {problem.text}
                                 </p>
+                                {problem.retry && (
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setReloads((count) => count + 1)
+                                        }
+                                        className={`mt-5 ${secondaryButtonClassName}`}
+                                    >
+                                        Try again
+                                    </button>
+                                )}
                             </div>
                         ) : !details ? (
                             <StockDialogLoading text="Loading the order..." />
@@ -332,7 +373,7 @@ export default function PurchaseOrderDetailsDialog({
                     </div>
 
                     <StockDialogFooter info="">
-                        {canManageStock && isOpen && !readOnly && (
+                        {canManageStock && isOpen && !readOnly && !problem && (
                             <>
                                 <button
                                     type="button"
