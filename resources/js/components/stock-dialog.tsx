@@ -59,16 +59,21 @@ export function StockDialogHeader({
     );
 }
 
-/** The same top for any Stock In pop-up: icon, small label, title, line under it, close. */
+/**
+ * The same top for any Stock In pop-up: icon, small label, title (with an
+ * optional badge beside it, e.g. the order's status), line under it, close.
+ */
 export function StockDialogTop({
     icon: Icon,
     label,
     title,
+    badge,
     subtitle,
 }: {
     icon: LucideIcon;
     label: string;
     title: string;
+    badge?: ReactNode;
     subtitle: ReactNode;
 }) {
     return (
@@ -81,9 +86,12 @@ export function StockDialogTop({
                     <p className="text-xs font-black tracking-wide text-blue-600 uppercase">
                         {label}
                     </p>
-                    <DialogTitle className="text-xl font-black text-slate-900">
-                        {title}
-                    </DialogTitle>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <DialogTitle className="text-xl font-black text-slate-900">
+                            {title}
+                        </DialogTitle>
+                        {badge}
+                    </div>
                     <DialogDescription className="mt-0.5 text-sm text-slate-500">
                         {subtitle}
                     </DialogDescription>

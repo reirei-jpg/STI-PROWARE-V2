@@ -3,17 +3,25 @@
 namespace App\Http\Requests;
 
 use App\Enums\DeliveryStatus;
+use App\Services\Reports\SchoolCalendar;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
- * The filters on the Purchase Orders list, read from the page address.
+ * The filters on the Purchase Orders list, read from the page address: the
+ * chosen card (All, Awaiting Delivery, Delayed or Completed; 4 Dec 2026), the
+ * period of the Date Ordered as on the reports (All Time by default), and a
+ * search by Order #. Category, status and sort still work from a link.
  */
 class FilterPurchaseOrdersRequest extends FormRequest
 {
     public const SORTS = ['oldest_waiting', 'newest'];
+
+    /** The cards, the first one opening by default. */
+    public const SHOW = ['all', 'awaiting', 'delayed', 'completed'];
 
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
@@ -21,12 +29,14 @@ class FilterPurchaseOrdersRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'show' => ['nullable', Rule::in(self::SHOW)],
+            'period' => ['nullable', Rule::in(SalesReportRequest::PERIODS)],
             'search' => ['nullable', 'string', 'max:40'],
             'category' => ['nullable', 'string', 'max:120'],
             'status' => ['nullable', Rule::enum(DeliveryStatus::class)],
             'sort' => ['nullable', Rule::in(self::SORTS)],
-            'date_from' => ['bail', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
-            'date_to' => ['bail', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'date_from' => ['bail', Rule::requiredIf($this->input('period') === 'custom'), 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'date_to' => ['bail', Rule::requiredIf($this->input('period') === 'custom'), 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'view' => ['nullable', 'integer'],
         ];
     }
@@ -37,6 +47,15 @@ class FilterPurchaseOrdersRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'show.in' => 'Choose All, Awaiting Delivery, Delayed or Completed.',
+            'search.max' => 'The search may not be longer than 40 characters.',
+            'category.max' => 'Choose a category from the list.',
+            'status.enum' => 'Choose Awaiting Delivery, Partially Received, Completed or Completed (some missing).',
+            'sort.in' => 'Choose Awaiting first or Newest first.',
+            'view.integer' => 'That purchase order link is not valid.',
+            'period.in' => 'Choose Today, This Week, This Month, This Semester, This School Year, All Time, or From and To days.',
+            'date_from.required' => 'Choose the "From" date.',
+            'date_to.required' => 'Choose the "To" date.',
             'date_from.date_format' => 'Choose a valid "From" date.',
             'date_to.date_format' => 'Choose a valid "To" date.',
             'date_from.before_or_equal' => 'The "From" date cannot be after today.',
@@ -63,6 +82,26 @@ class FilterPurchaseOrdersRequest extends FormRequest
                 }
             },
         ];
+    }
+
+    public function show(): string
+    {
+        return $this->string('show')->toString() ?: self::SHOW[0];
+    }
+
+    /**
+     * Today … All Time (the default) or "custom" for From / To days. A link
+     * with only From or To days (before 4 Dec 2026) counts as custom.
+     */
+    public function period(): string
+    {
+        $period = $this->string('period')->toString();
+
+        if ($period === '' && ($this->filled('date_from') || $this->filled('date_to'))) {
+            return 'custom';
+        }
+
+        return $period ?: SalesReportRequest::DEFAULT_PERIOD;
     }
 
     /**
@@ -96,13 +135,23 @@ class FilterPurchaseOrdersRequest extends FormRequest
         return $this->filled('category') ? trim($this->string('category')->toString()) : null;
     }
 
+    /** The first Date Ordered of the period; null for All Time. */
     public function dateFrom(): ?string
     {
-        return $this->filled('date_from') ? $this->string('date_from')->toString() : null;
+        return match ($this->period()) {
+            'all' => null,
+            'custom' => $this->filled('date_from') ? $this->string('date_from')->toString() : null,
+            default => SchoolCalendar::startOf($this->period(), CarbonImmutable::now())->toDateString(),
+        };
     }
 
+    /** The last Date Ordered of the period; null for All Time. */
     public function dateTo(): ?string
     {
-        return $this->filled('date_to') ? $this->string('date_to')->toString() : null;
+        return match ($this->period()) {
+            'all' => null,
+            'custom' => $this->filled('date_to') ? $this->string('date_to')->toString() : null,
+            default => CarbonImmutable::now()->toDateString(),
+        };
     }
 }
