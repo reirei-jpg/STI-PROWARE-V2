@@ -581,9 +581,14 @@ function StockTarget({ item }: { item: PurchaseOrderItemDetails }) {
     );
 }
 
+/** The shortest reason the server takes (ClosePurchaseOrderRequest). */
+const MIN_REASON_LENGTH = 5;
+
 /**
  * Marking that the rest of an order will not arrive (Completed, some
- * missing), with the reason, when Head Office says so.
+ * missing), with the reason, when Head Office says so. A plain white form
+ * (4 Dec 2026): Cancel in red, Yes in blue, and Yes stays off until the
+ * reason is long enough.
  */
 function CloseShortForm({
     details,
@@ -592,15 +597,19 @@ function CloseShortForm({
     details: PurchaseOrderDetails;
     onCancel: () => void;
 }) {
+    const [reason, setReason] = useState('');
+    const typed = reason.trim().length;
+    const reasonReady = typed >= MIN_REASON_LENGTH;
+
     return (
         <Form
             {...PurchaseOrderDeliveryController.close.form(details.id)}
             options={{ preserveScroll: true }}
-            className="rounded-xl border border-red-200 bg-red-50/60 p-4"
+            className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
         >
             {({ processing, errors }) => (
                 <>
-                    <p className="text-sm font-black text-red-800">
+                    <p className="text-sm font-black text-slate-900">
                         {(
                             details.quantity_ordered_total -
                             details.quantity_received_total
@@ -608,36 +617,58 @@ function CloseShortForm({
                         (as ordered on the eStore) have not arrived. Will the
                         rest not come?
                     </p>
-                    <p className="mt-0.5 text-sm text-red-700">
+                    <p className="mt-0.5 text-sm text-slate-500">
                         Use this when Head Office says the rest will not be
                         delivered. The order becomes Completed (some missing),
                         with your reason. This cannot be undone.
                     </p>
                     <label className="mt-3 grid gap-1.5">
                         <span className="text-sm font-black text-slate-700">
-                            Reason
+                            Reason <span className="text-red-600">*</span>
                         </span>
                         <textarea
                             name="reason"
                             rows={2}
                             maxLength={500}
+                            value={reason}
+                            onChange={(event) => setReason(event.target.value)}
                             placeholder="e.g. Head Office said the M/L polos are out of stock and will not be delivered."
-                            className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-800 outline-none focus:border-red-300 focus:ring-2 focus:ring-red-100"
+                            className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
                         />
-                        <InputError message={errors.reason} />
+                        {errors.reason ? (
+                            <InputError message={errors.reason} />
+                        ) : (
+                            <span
+                                className={cn(
+                                    'text-xs font-semibold',
+                                    reasonReady
+                                        ? 'text-slate-400'
+                                        : 'text-amber-700',
+                                )}
+                            >
+                                {reasonReady
+                                    ? `${reason.length}/500`
+                                    : `Write at least ${MIN_REASON_LENGTH} characters to continue (${typed}/${MIN_REASON_LENGTH}).`}
+                            </span>
+                        )}
                     </label>
                     <div className="mt-3 flex justify-end gap-2">
                         <button
                             type="button"
                             onClick={onCancel}
-                            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-700 transition hover:bg-slate-50"
+                            className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-black text-red-700 transition hover:bg-red-100"
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
-                            disabled={processing}
-                            className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-black text-white transition hover:bg-red-700 disabled:opacity-60"
+                            disabled={processing || !reasonReady}
+                            title={
+                                reasonReady
+                                    ? undefined
+                                    : `Write at least ${MIN_REASON_LENGTH} characters first`
+                            }
+                            className={primaryButtonClassName}
                         >
                             {processing && (
                                 <LoaderCircle
