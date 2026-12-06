@@ -384,7 +384,7 @@ test('the cashier undoes a payment recorded by mistake: the receipt becomes VOID
     Notification::assertSentTo($this->juan, PaymentUndone::class, fn (PaymentUndone $notice): bool => $notice->toPush($this->juan)['body']
         === "The cashier undid your ₱80.00 payment (OR# {$payment->or_number} is void): Scanned the wrong slip. Pay at the cashier again to claim your items.");
     Notification::assertSentTo($this->specialist, PaymentUndoneForStaff::class, function (PaymentUndoneForStaff $notice) use ($order): bool {
-        expect($notice->toPush($this->specialist))->title->toBe("Awaiting payment again: {$order->number} · Juan Dela Cruz")
+        expect($notice->toPush($this->specialist))->title->toBe("Pending payment again: {$order->number} · Juan Dela Cruz")
             ->body->toBe('Its payment was undone at the cashier. Release it only once it is paid.')
             ->and($notice->toArray($this->specialist))->not->toHaveKeys(['reason', 'undone_by', 'receipt_number']);
 
@@ -433,7 +433,7 @@ test('a payment can be undone only by the cashier, with a reason, on the same da
     expect(Payment::query()->whereNotNull('voided_at')->count())->toBe(0);
 });
 
-test('Awaiting Payment lists who still has to pay, the oldest first, and finds them by number, name or ID', function () {
+test('Pending Payment lists who still has to pay, the oldest first, and finds them by number, name or ID', function () {
     $first = lanyardOrder($this->juan, 1);
     $this->travel(5)->minutes();
     lanyardOrder(User::factory()->student()->create(['name' => 'Bea Villareal', 'student_id' => '02000999888']), 1);
@@ -441,13 +441,42 @@ test('Awaiting Payment lists who still has to pay, the oldest first, and finds t
 
     $this->actingAs($this->cashier)->get(route('cashier.awaiting.index'))->assertInertia(fn (Assert $page) => $page
         ->component('cashier/awaiting')
-        ->where('orders.total', 2)
-        ->where('orders.data.0.number', $first->number)
-        ->where('orders.data.0.amount_centavos', 8000));
-    $this->get(route('cashier.awaiting.index', ['search' => 'bea']))->assertInertia(fn (Assert $page) => $page->where('orders.total', 1)->where('orders.data.0.buyer_name', 'Bea Villareal'));
-    $this->get(route('cashier.awaiting.index', ['search' => '999888']))->assertInertia(fn (Assert $page) => $page->where('orders.total', 1));
-    $this->get(route('cashier.awaiting.index', ['search' => strtolower((string) $first->number)]))->assertInertia(fn (Assert $page) => $page->where('orders.data.0.number', $first->number));
+        ->where('show', 'all')
+        ->where('pending.total', 2)
+        ->where('pending.data.0.number', $first->number)
+        ->where('pending.data.0.amount_centavos', 8000)
+        ->where('summary.orders', 2)
+        ->where('summary.orders_centavos', 16000));
+    $this->get(route('cashier.awaiting.index', ['search' => 'bea']))->assertInertia(fn (Assert $page) => $page->where('pending.total', 1)->where('pending.data.0.buyer_name', 'Bea Villareal'));
+    $this->get(route('cashier.awaiting.index', ['search' => '999888']))->assertInertia(fn (Assert $page) => $page->where('pending.total', 1));
+    $this->get(route('cashier.awaiting.index', ['search' => strtolower((string) $first->number)]))->assertInertia(fn (Assert $page) => $page->where('pending.data.0.number', $first->number));
     $this->get(route('cashier.awaiting.index', ['search' => str_repeat('x', 101)]))->assertInertiaFlash('toast.message', 'The search may not be longer than 100 characters. The list is shown without its filters.');
+    $this->get(route('cashier.awaiting.index', ['show' => 'paid']))->assertInertiaFlash('toast.message', 'Choose All Pending, Orders or Preorder Slips. The list is shown without its filters.');
+});
+
+test('Pending Payment lists orders and preorder slips together, the longest waiting first; the cards show only orders or only preorder slips, with how much to collect', function () {
+    $hoodie = Product::factory()->create(['name' => 'STI Hoodie', 'status' => ProductStatus::Preorder, 'price_centavos' => 65000]);
+    $preorder = Preorder::factory()->forVariant(ProductVariant::factory()->for($hoodie)->create())
+        ->create(['user_id' => $this->juan->id, 'status' => PreorderStatus::Active, 'price_centavos' => 65000]);
+    $slip = PreorderSlip::forBatch($preorder);
+    $this->travel(10)->minutes();
+    $order = lanyardOrder(User::factory()->student()->create(), 1);
+
+    $this->actingAs($this->cashier)->get(route('cashier.awaiting.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('pending.total', 2)
+        ->where('pending.data', fn ($rows): bool => collect($rows)->map(fn (array $row): string => "{$row['kind']} {$row['number']}")->all() === ["preorder {$slip->number}", "order {$order->number}"])
+        ->where('summary.slips', 1)
+        ->where('summary.slips_centavos', $slip->amountDue())
+        ->where('summary.orders_centavos', 8000)
+        ->where('summary.total_centavos', $slip->amountDue() + 8000));
+    $this->get(route('cashier.awaiting.index', ['show' => 'orders']))->assertInertia(fn (Assert $page) => $page
+        ->where('show', 'orders')->where('pending.total', 1)->where('pending.data.0.number', $order->number));
+    $this->get(route('cashier.awaiting.index', ['show' => 'slips']))->assertInertia(fn (Assert $page) => $page
+        ->where('show', 'slips')->where('pending.total', 1)->where('pending.data.0.number', $slip->number));
+});
+
+test('Record Payment is not in the menu: opened without a slip it goes to the Dashboard', function () {
+    $this->actingAs($this->cashier)->get(route('cashier.record'))->assertRedirect(route('cashier.index'));
 });
 
 test('Payment History filters by period, method, Order or Preorder, Paid or Void and a search, with the totals of what matches', function () {
@@ -506,7 +535,7 @@ test('Payment History filters by period, method, Order or Preorder, Paid or Void
         ->assertJsonPath('errors', ['date_from' => ['Choose a valid "From" date.']]);
 });
 
-test('a summary card pop-up loads the receipts behind the card, and the slips awaiting payment; only the cashier (and the School Admin for receipts)', function () {
+test('a summary card pop-up loads the receipts behind the card, and the slips pending payment; only the cashier (and the School Admin for receipts)', function () {
     $cash = lanyardOrder($this->juan, 1);
     $gcash = lanyardOrder(User::factory()->student()->create(['name' => 'Bea Villareal']), 1);
     $waiting = lanyardOrder($this->juan, 1);
@@ -523,7 +552,7 @@ test('a summary card pop-up loads the receipts behind the card, and the slips aw
     $this->getJson(route('cashier.payments.preview', ['method' => 'gcash', 'status' => 'paid']))
         ->assertJsonPath('payments.data.0.gcash_reference', '9876543210123');
 
-    // The Awaiting Payment card: what is still to pay, the oldest first.
+    // The Pending Payment card: what is still to pay, the oldest first.
     $this->getJson(route('cashier.awaiting.preview'))->assertOk()
         ->assertJsonPath('orders.total', 1)
         ->assertJsonPath('orders.data.0.number', $waiting->number)

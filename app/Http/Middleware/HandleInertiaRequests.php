@@ -64,7 +64,7 @@ class HandleInertiaRequests extends Middleware
      * The badges on the staff sidebar (1 Dec 2026): what needs doing.
      * Orders: paid orders to release; Stock In: deliveries not complete after
      * the follow-up days; Products: delivered items not linked to a product;
-     * Awaiting Payment: orders and preorder slips the cashier still has to
+     * Pending Payment: orders and preorder slips the cashier still has to
      * take payment for (preorder slips too since 6 Dec 2026).
      *
      * @return array<string, int>|null

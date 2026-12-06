@@ -34,7 +34,7 @@ class CashierController extends Controller
 {
     /**
      * What the cashier sees on opening the account (6 Dec 2026): today's
-     * collections and void payments, what is awaiting payment, and the
+     * collections and void payments, what is pending payment, and the
      * orders and preorder slips waiting the longest. The phone app keeps
      * CashierRecords::dashboard() (with the latest payments).
      */
@@ -48,18 +48,25 @@ class CashierController extends Controller
     }
 
     /**
-     * Record Payment: the slip scanned or typed, what to collect, and Mark as Paid.
+     * Record Payment: the slip scanned or typed, what to collect, and Mark as
+     * Paid. It is opened by a scan or a Record Payment button, not from the
+     * menu (6 Dec 2026), so without a slip it goes to the Dashboard, where
+     * the scanner is.
      */
-    public function record(Request $request): Response
+    public function record(Request $request): Response|RedirectResponse
     {
         $code = trim((string) ($request->validate(
             ['code' => ['nullable', 'string', 'max:120']],
             ['code.max' => 'The slip number is too long. Check the number or scan the QR code again.'],
         )['code'] ?? ''));
 
+        if ($code === '') {
+            return to_route('cashier.index');
+        }
+
         return Inertia::render('cashier/record', [
             'code' => $code,
-            'result' => $code === '' ? null : CashierDesk::lookup($code),
+            'result' => CashierDesk::lookup($code),
         ]);
     }
 

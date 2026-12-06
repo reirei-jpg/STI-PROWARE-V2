@@ -323,7 +323,7 @@ function footerNote(order: SpecialistOrderRow): ReactNode {
         case 'paid':
             return 'Hand over the items, then select Release.';
         case 'placed':
-            return 'Awaiting payment. The items can be released once the cashier records the payment.';
+            return 'Pending payment. The items can be released once the cashier records the payment.';
         case 'picked_up':
             return `Released ${formatDateTime(order.picked_up_at)}${order.handled_by ? ` by ${order.handled_by}` : ''}.`;
         default:

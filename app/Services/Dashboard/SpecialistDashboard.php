@@ -11,7 +11,7 @@ use Carbon\CarbonImmutable;
 /**
  * The Specialist's web dashboard (6 Dec 2026, the user's approved picture):
  *
- * - Today: orders placed today, orders awaiting payment and paid orders
+ * - Today: orders placed today, orders pending payment and paid orders
  *   ready for release.
  * - Sales: a line graph of the sales and the gross profit per day for Last
  *   7 Days, Last 30 Days, This Month (the default) or an earlier month with

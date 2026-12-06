@@ -14,7 +14,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 /**
  * The Preorders card on the Specialist's dashboard (website and phone): a
  * shortcut to the preorder slips still waiting for their items, so the
- * Specialist can see which are paid. "Awaiting payment" (to_verify) are the
+ * Specialist can see which are paid. "Pending payment" (to_verify) are the
  * unpaid slips (the cashier records the payment); "Paid" are the paid slips
  * not yet released. View slip opens the slip, as when it is scanned. The list
  * shows one card per buyer with all their slips, since a buyer who

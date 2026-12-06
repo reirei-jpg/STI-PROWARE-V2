@@ -41,7 +41,7 @@ class FilterOrdersRequest extends SalesReportRequest
     {
         return [
             ...parent::messages(),
-            'show.in' => 'Choose Ready to Release, Awaiting Payment, Released, Cancelled or All.',
+            'show.in' => 'Choose Ready to Release, Pending Payment, Released, Cancelled or All.',
             'search.max' => 'The search may not be longer than 120 characters.',
         ];
     }

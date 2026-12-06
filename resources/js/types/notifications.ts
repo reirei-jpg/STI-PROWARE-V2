@@ -348,7 +348,7 @@ export type PaymentUndoneData = {
     or_number?: string | null;
 };
 
-/** A paid order or preorder slip is awaiting payment again (to the Specialist; no cashier details). */
+/** A paid order or preorder slip is pending payment again (to the Specialist; no cashier details). */
 export type PaymentUndoneStaffData = {
     kind: 'payment_undone_staff';
     order_id: number | null;

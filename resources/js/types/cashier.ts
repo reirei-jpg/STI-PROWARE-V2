@@ -74,7 +74,7 @@ export type PaymentFilters = {
     group: 'day' | 'month';
 };
 
-/** A slip awaiting payment. */
+/** A slip pending payment. */
 export type AwaitingRow = {
     kind: 'order' | 'preorder';
     id: number;

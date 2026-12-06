@@ -33,14 +33,14 @@ test('the sidebar counts paid orders to release, delayed deliveries and unlinked
         ->assertInertia(fn (Assert $page) => $page->where('menu_counts', ['awaiting_payment' => 1]));
 });
 
-test('the cashier\'s Awaiting Payment badge counts preorder slips not paid yet as well as orders', function () {
+test('the cashier\'s Pending Payment badge counts preorder slips not paid yet as well as orders', function () {
     Order::factory()->create(['status' => OrderStatus::Placed]);
     $hoodie = Product::factory()->create(['status' => ProductStatus::Preorder, 'price_centavos' => 65000]);
     $medium = ProductVariant::factory()->for($hoodie)->create();
     $preorder = Preorder::factory()->forVariant($medium)
         ->create(['status' => PreorderStatus::Active, 'price_centavos' => 65000]);
     PreorderSlip::forBatch($preorder);
-    // A paid slip is not awaiting payment.
+    // A paid slip is not pending payment.
     $paid = Preorder::factory()->forVariant($medium)
         ->create(['status' => PreorderStatus::Active, 'price_centavos' => 65000]);
     PreorderSlip::forBatch($paid)->forceFill(['paid_at' => now(), 'paid_centavos' => 65000])->save();

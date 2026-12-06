@@ -22,13 +22,13 @@ import {
 import { formatDateTime, formatPeso } from '@/lib/format';
 import type { AwaitingRow, Paginated } from '@/types';
 
-/** How many slips the window lists; the rest are on Awaiting Payment. */
+/** How many slips the window lists; the rest are on Pending Payment. */
 const SHOWN = 10;
 
 type Answer = { orders: Paginated<AwaitingRow>; slips: Paginated<AwaitingRow> };
 
 /**
- * The pop-up window of the Awaiting Payment card (like V1's "Waiting for
+ * The pop-up window of the Pending Payment card (like V1's "Waiting for
  * Payment"): the orders and preorder slips not paid yet, the oldest first,
  * each with Record Payment, then a button to the whole list. Loaded when
  * the window opens; a list that cannot be loaded says so, with Try again.
@@ -58,14 +58,14 @@ export default function AwaitingListDialog({
                 onSuccess: (response) => setAnswer(response),
                 onHttpException: () => {
                     setProblem(
-                        'The slips awaiting payment could not be loaded. Try again.',
+                        'The pending payments could not be loaded. Try again.',
                     );
 
                     return false;
                 },
                 onNetworkError: () => {
                     setProblem(
-                        'You are offline, so the slips awaiting payment could not be loaded. Check your internet connection and try again.',
+                        'You are offline, so the pending payments could not be loaded. Check your internet connection and try again.',
                     );
 
                     return false;
@@ -75,7 +75,7 @@ export default function AwaitingListDialog({
                 setProblem(
                     (current) =>
                         current ??
-                        'The slips awaiting payment could not be loaded. Try again.',
+                        'The pending payments could not be loaded. Try again.',
                 ),
             );
         // Load each time the window opens (and on Try again); `http` changes on every render.
@@ -100,7 +100,7 @@ export default function AwaitingListDialog({
                         </span>
                         <div>
                             <DialogTitle className="text-lg font-black text-slate-900">
-                                Awaiting Payment
+                                Pending Payment
                             </DialogTitle>
                             <DialogDescription className="text-sm text-slate-500">
                                 {answer
@@ -152,7 +152,7 @@ export default function AwaitingListDialog({
                         </div>
                     ) : rows.length === 0 ? (
                         <p className="px-6 py-10 text-center text-sm text-slate-500">
-                            No orders or preorder slips are awaiting payment.
+                            No orders or preorder slips are pending payment.
                         </p>
                     ) : (
                         <ul

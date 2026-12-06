@@ -704,7 +704,7 @@ type PreorderSlipPage = {
 };
 
 const slipTabs: { key: SlipTab; label: string }[] = [
-    { key: 'to_verify', label: 'Awaiting payment' },
+    { key: 'to_verify', label: 'Pending payment' },
     { key: 'paid', label: 'Paid' },
     { key: 'all', label: 'All' },
 ];
@@ -901,8 +901,8 @@ function PreorderSlipsList({
                                                         <span className="font-bold text-amber-700">
                                                             {row.pay_until ===
                                                             null
-                                                                ? 'Awaiting payment'
-                                                                : `Awaiting payment · pay ${formatDateOrdered(row.pay_from)} to ${formatDateOrdered(row.pay_until)}`}
+                                                                ? 'Pending payment'
+                                                                : `Pending payment · pay ${formatDateOrdered(row.pay_from)} to ${formatDateOrdered(row.pay_until)}`}
                                                         </span>
                                                     )}
                                                 </p>
