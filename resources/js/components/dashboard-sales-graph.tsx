@@ -1,16 +1,35 @@
 import { Link, router } from '@inertiajs/react';
-import { ArrowRight, LoaderCircle, RotateCw } from 'lucide-react';
+import {
+    ArrowRight,
+    Check,
+    ChevronDown,
+    LoaderCircle,
+    RotateCw,
+} from 'lucide-react';
 import { useState } from 'react';
 import SalesReportController from '@/actions/App/Http/Controllers/SalesReportController';
 import { scale } from '@/components/sales-breakdown';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { formatPeso } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 
-export type SalesGraphPeriod = 'last_7_days' | 'last_30_days' | 'this_month';
+/** A named period, or an earlier month with sales such as "2026-11". */
+export type SalesGraphPeriod =
+    | 'last_7_days'
+    | 'last_30_days'
+    | 'this_month'
+    | (string & {});
 
 export type SalesGraphData = {
     period: SalesGraphPeriod;
+    /** The earlier months with sales, newest first: "2026-11", "November 2026". */
+    months: { value: string; label: string }[];
     from: string;
     to: string;
     days: {
@@ -32,7 +51,6 @@ export type SalesGraphData = {
 const periods: { value: SalesGraphPeriod; label: string }[] = [
     { value: 'last_7_days', label: 'Last 7 Days' },
     { value: 'last_30_days', label: 'Last 30 Days' },
-    { value: 'this_month', label: 'This Month' },
 ];
 
 const chart = {
@@ -56,9 +74,10 @@ function shortPeso(pesos: number): string {
 /**
  * The Specialist dashboard's Sales card (6 Dec 2026, the user's approved
  * picture): a line graph of the sales (blue, shaded) and the gross profit
- * (green) per day, labels on the best day and on today, period buttons,
- * and the totals with Open Sales Report. Only released orders count, as
- * in the Sales Report.
+ * (green) per day, labels on the best day and on the last day, period
+ * buttons (This Month opens a list of earlier months with sales), and the
+ * totals with Open Sales Report. Only released orders count, as in the
+ * Sales Report.
  */
 export default function DashboardSalesGraph({
     data,
@@ -133,18 +152,36 @@ export default function DashboardSalesGraph({
         0,
     );
     const nothingSold = totals.sales_centavos === 0;
+    const chosenMonth = data.months.find(
+        (month) => month.value === data.period,
+    );
+    // An earlier month ends on its last day, not today.
+    const lastLabel = chosenMonth ? null : 'Today';
+    const monthButtonActive =
+        chosenMonth !== undefined || data.period === 'this_month';
+    const thisMonthName = new Intl.DateTimeFormat('en-PH', {
+        month: 'long',
+        year: 'numeric',
+    }).format(new Date());
+    const monthButtonClass = (active: boolean) =>
+        cn(
+            'inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[13px] font-black whitespace-nowrap transition disabled:cursor-wait',
+            active
+                ? 'bg-[#0D6EFD] text-white shadow-sm'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
+        );
     const every = Math.max(1, Math.ceil(days.length / 7));
     const dot = days.length > 15 ? 3 : 4.5;
     const hoveredDay = hovered === null ? null : days[hovered];
 
     return (
         <section className="flex flex-col rounded-3xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
                     <h2 className="text-sm font-black tracking-wide text-slate-700 uppercase">
                         Sales
                     </h2>
-                    <div className="flex gap-2.5 text-xs font-bold text-slate-600">
+                    <div className="flex gap-2 text-[11px] font-bold whitespace-nowrap text-slate-600">
                         <span className="flex items-center gap-1.5">
                             <span className="h-0.75 w-3 rounded-full bg-[#0D6EFD]" />
                             Sales
@@ -168,7 +205,7 @@ export default function DashboardSalesGraph({
                             disabled={loading !== null}
                             onClick={() => choose(period.value)}
                             className={cn(
-                                'inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-black transition disabled:cursor-wait',
+                                'inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[13px] font-black whitespace-nowrap transition disabled:cursor-wait',
                                 data.period === period.value
                                     ? 'bg-[#0D6EFD] text-white shadow-sm'
                                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
@@ -183,6 +220,88 @@ export default function DashboardSalesGraph({
                             {period.label}
                         </button>
                     ))}
+                    {data.months.length === 0 ? (
+                        <button
+                            type="button"
+                            aria-pressed={data.period === 'this_month'}
+                            disabled={loading !== null}
+                            onClick={() => choose('this_month')}
+                            className={monthButtonClass(
+                                data.period === 'this_month',
+                            )}
+                        >
+                            {loading === 'this_month' && (
+                                <LoaderCircle
+                                    size={14}
+                                    className="animate-spin"
+                                />
+                            )}
+                            This Month
+                        </button>
+                    ) : (
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <button
+                                    type="button"
+                                    aria-pressed={monthButtonActive}
+                                    disabled={loading !== null}
+                                    className={monthButtonClass(
+                                        monthButtonActive,
+                                    )}
+                                >
+                                    {loading !== null &&
+                                        !periods.some(
+                                            (period) =>
+                                                period.value === loading,
+                                        ) && (
+                                            <LoaderCircle
+                                                size={14}
+                                                className="animate-spin"
+                                            />
+                                        )}
+                                    {chosenMonth?.label ?? 'This Month'}
+                                    <ChevronDown size={14} />
+                                </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent
+                                align="end"
+                                className="w-60 rounded-xl p-1.5"
+                            >
+                                {[
+                                    {
+                                        value: 'this_month',
+                                        label: 'This Month',
+                                        note: thisMonthName,
+                                    },
+                                    ...data.months.map((month) => ({
+                                        ...month,
+                                        note: '',
+                                    })),
+                                ].map((month) => (
+                                    <DropdownMenuItem
+                                        key={month.value}
+                                        onSelect={() => choose(month.value)}
+                                        className={cn(
+                                            'flex cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-bold text-slate-700',
+                                            data.period === month.value &&
+                                                'bg-blue-50 font-black text-blue-700',
+                                        )}
+                                    >
+                                        {month.label}
+                                        <span className="flex items-center gap-1 text-xs font-semibold text-slate-400">
+                                            {month.note}
+                                            {data.period === month.value && (
+                                                <Check
+                                                    size={14}
+                                                    className="text-blue-700"
+                                                />
+                                            )}
+                                        </span>
+                                    </DropdownMenuItem>
+                                ))}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    )}
                 </div>
             </div>
 
@@ -272,7 +391,9 @@ export default function DashboardSalesGraph({
                                 }
                                 className="fill-slate-500 text-[11.5px] font-bold"
                             >
-                                {index === last ? 'Today' : day.label}
+                                {index === last && lastLabel
+                                    ? lastLabel
+                                    : day.label}
                             </text>
                         ) : null,
                     )}
@@ -384,8 +505,8 @@ export default function DashboardSalesGraph({
                         }}
                     >
                         <p className="font-black text-slate-900">
-                            {hovered === last
-                                ? `Today, ${hoveredDay.label}`
+                            {hovered === last && lastLabel
+                                ? `${lastLabel}, ${hoveredDay.label}`
                                 : hoveredDay.label}
                         </p>
                         <p className="font-bold text-blue-700">

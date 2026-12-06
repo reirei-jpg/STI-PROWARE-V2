@@ -103,6 +103,51 @@ test('the sales graph shows the last 7 or 30 days when chosen', function () {
         );
 });
 
+test('the This Month button lists the earlier months with sales, and a chosen month shows the whole month', function () {
+    dashboardSale('2026-08-20 10:00', 10000, 4000);
+    // September had no sales, so it is not listed.
+    dashboardSale('2026-10-02 10:00', 20000, 5000);
+    dashboardSale('2026-10-03 09:00', 30000, 10000);
+    $this->travelTo(CarbonImmutable::parse('2026-12-06 10:00', 'Asia/Manila'));
+    dashboardSale('2026-12-01 10:00', 50000, 10000);
+
+    $this->actingAs($this->specialist)
+        ->get(route('dashboard'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('salesGraph.period', 'this_month')
+            ->where('salesGraph.months', [
+                ['value' => '2026-10', 'label' => 'October 2026'],
+                ['value' => '2026-08', 'label' => 'August 2026'],
+            ])
+            ->where('salesGraph.totals.sales_centavos', 50000)
+        );
+
+    $this->get(route('dashboard', ['sales' => '2026-10']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('salesGraph.period', '2026-10')
+            ->where('salesGraph.from', '2026-10-01')
+            ->where('salesGraph.to', '2026-10-31')
+            ->has('salesGraph.days', 31)
+            ->where('salesGraph.days.30.label', 'Oct 31')
+            ->where('salesGraph.totals', ['orders' => 2, 'sales_centavos' => 50000, 'profit_centavos' => 35000])
+        );
+});
+
+test('a month that is not on the list opens the dashboard on This Month and says why', function (string $month) {
+    dashboardSale('2026-08-20 10:00', 10000, 4000);
+    $this->travelTo(CarbonImmutable::parse('2026-12-06 10:00', 'Asia/Manila'));
+
+    $this->actingAs($this->specialist)
+        ->get(route('dashboard', ['sales' => $month]))
+        ->assertRedirect(route('dashboard'))
+        ->assertInertiaFlash('toast.message', 'Invalid sales period. Showing This Month.');
+})->with([
+    'a month without sales' => '2026-09',
+    'this month written as a month' => '2026-12',
+    'a future month' => '2027-01',
+    'not a month' => 'november',
+]);
+
 test('with no sales the graph still has every day at zero', function () {
     $this->actingAs($this->specialist)
         ->get(route('dashboard', ['sales' => 'last_7_days']))
