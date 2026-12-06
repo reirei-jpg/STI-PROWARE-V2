@@ -2,7 +2,6 @@ import { CalendarDays, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import InputError from '@/components/input-error';
 import { monthBefore, todayIso } from '@/lib/dates';
-import { formatDateOrdered } from '@/lib/format';
 import { openCalendar } from '@/lib/open-calendar';
 import { cn } from '@/lib/utils';
 import type { PaymentFilters, PaymentPeriod } from '@/types';
@@ -13,85 +12,62 @@ const periods: { value: Exclude<PaymentPeriod, 'custom'>; label: string }[] = [
     { value: 'month', label: 'This Month' },
 ];
 
-/** Every payment since the first one (Payment History, 6 Dec 2026). */
+/** Every payment since the first one (6 Dec 2026). */
 const allTime = { value: 'all', label: 'All Time' } as const;
 
 /**
- * The period of the cashier's Payment History and Collections, as on Sales
- * Reports: Today, This week, This month, or From / To days (e.g. January 1
- * to February 28). Days after today cannot be picked, and "To" cannot be
- * before "From"; the server checks it again (at most one year).
- *
- * The "bar" look (Payment History, 6 Dec 2026): white buttons on the page,
- * the From / To days as the last button, and the page's actions (e.g. Export
- * to Excel) on the right. No period in words: the chosen button already says it.
+ * The period bar of the cashier's Payment History and Collection Report
+ * (6 Dec 2026): Today, This Week, This Month, All Time, and the From / To
+ * days as the last button (e.g. January 1 to February 28), as white
+ * buttons on the page, with the page's actions (e.g. Export to Excel) on
+ * the right. No period in words: the chosen button already says it. Days
+ * after today cannot be picked, and "To" cannot be before "From"; the
+ * server checks it again (at most one year).
  */
 export default function PaymentPeriodFilter({
     filters,
     clearTo,
     error,
     onChange,
-    look = 'panel',
     actions,
-    withAllTime = false,
 }: {
     filters: PaymentFilters;
     /** The period that clearing the dates goes back to. */
     clearTo: Exclude<PaymentPeriod, 'custom'>;
     error?: string;
     onChange: (next: Partial<PaymentFilters>) => void;
-    /** "panel": inside a card (Collections); "bar": white buttons on the page (Payment History). */
-    look?: 'panel' | 'bar';
     /** On the right of the bar, e.g. Export to Excel. */
     actions?: ReactNode;
-    /** Show All Time after This Month. */
-    withAllTime?: boolean;
 }) {
-    const bar = look === 'bar';
     const pickedDates = filters.period === 'custom';
     const today = todayIso();
-    /** The period in words, under the buttons of the "panel" look only. */
-    const periodText =
-        filters.date_from === filters.date_to
-            ? formatDateOrdered(filters.date_from)
-            : `${formatDateOrdered(filters.date_from)} to ${formatDateOrdered(filters.date_to)}`;
 
     return (
         <div>
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex flex-wrap items-center gap-2">
-                    {(withAllTime ? [...periods, allTime] : periods).map(
-                        (period) => (
-                            <button
-                                key={period.value}
-                                type="button"
-                                onClick={() =>
-                                    onChange({ period: period.value })
-                                }
-                                aria-pressed={filters.period === period.value}
-                                className={cn(
-                                    'rounded-xl px-4 py-2.5 text-sm font-black transition',
-                                    bar && 'border shadow-sm',
-                                    filters.period === period.value
-                                        ? 'border-blue-600 bg-blue-600 text-white'
-                                        : bar
-                                          ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
-                                )}
-                            >
-                                {period.label}
-                            </button>
-                        ),
-                    )}
+                    {[...periods, allTime].map((period) => (
+                        <button
+                            key={period.value}
+                            type="button"
+                            onClick={() => onChange({ period: period.value })}
+                            aria-pressed={filters.period === period.value}
+                            className={cn(
+                                'rounded-xl border px-4 py-2.5 text-sm font-black shadow-sm transition',
+                                filters.period === period.value
+                                    ? 'border-blue-600 bg-blue-600 text-white'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+                            )}
+                        >
+                            {period.label}
+                        </button>
+                    ))}
                     <span
                         className={cn(
-                            'inline-flex flex-wrap items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-black',
-                            bar && 'border shadow-sm',
+                            'inline-flex flex-wrap items-center gap-2 rounded-xl border px-3 py-1.5 text-sm font-black shadow-sm',
                             pickedDates
                                 ? 'border-blue-600 bg-blue-600 text-white'
-                                : bar
-                                  ? 'border-slate-200 bg-white text-slate-700'
-                                  : 'bg-slate-100 text-slate-600',
+                                : 'border-slate-200 bg-white text-slate-700',
                         )}
                     >
                         <CalendarDays size={16} />
@@ -163,21 +139,14 @@ export default function PaymentPeriodFilter({
                         )}
                     </span>
                 </div>
-                {bar ? (
-                    <div className="flex flex-wrap items-center gap-3 lg:ml-auto">
-                        {actions}
-                    </div>
-                ) : (
-                    <p className="text-base font-black text-slate-900">
-                        {periodText}
-                    </p>
-                )}
+                <div className="flex flex-wrap items-center gap-3 lg:ml-auto">
+                    {actions}
+                </div>
             </div>
             <InputError className="mt-2 font-semibold" message={error} />
         </div>
     );
 }
-
 /**
  * The filters as a page address query: only what differs from the defaults.
  */

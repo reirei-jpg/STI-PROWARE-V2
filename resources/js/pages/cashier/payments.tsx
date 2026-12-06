@@ -261,8 +261,6 @@ export default function PaymentHistory({
                 </section>
 
                 <PaymentPeriodFilter
-                    look="bar"
-                    withAllTime
                     filters={filters}
                     clearTo="all"
                     error={errors.date_from ?? errors.date_to}

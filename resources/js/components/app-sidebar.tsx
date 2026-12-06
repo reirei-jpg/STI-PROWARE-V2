@@ -128,7 +128,7 @@ function useStaffMenuSections(): NavSection[] {
                         icon: ReceiptText,
                     },
                     {
-                        title: 'Collections',
+                        title: 'Collection Report',
                         href: CashierRecordsController.collections(),
                         icon: Wallet,
                     },
@@ -201,7 +201,7 @@ function useStaffMenuSections(): NavSection[] {
                         icon: ReceiptText,
                     },
                     {
-                        title: 'Collections',
+                        title: 'Collection Report',
                         href: CashierRecordsController.collections(),
                         icon: Wallet,
                     },

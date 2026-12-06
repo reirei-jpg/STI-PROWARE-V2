@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The cashier's records, the same on the website and the phone: Payment
- * Receipts, Payment History, Collections and the daily collection report,
+ * Receipts, Payment History, Collection Report and the daily collection report,
  * the dashboard, and the slips pending payment. Built only from payments
  * recorded by the cashier (the record starts with the cashier role); a void
  * payment is listed but never counted. Cashier data: the Specialist never
@@ -232,11 +232,12 @@ final class CashierRecords
     }
 
     /**
-     * Collections: the totals of the period, and one row a day or a month
-     * (only days or months with payments), the latest first.
+     * Collection Report: the totals of the period, and one row a day or a month
+     * (only days or months with payments), the latest first. A chosen card
+     * (method and Paid or Voided) keeps only its payments.
      *
      * @param  Filters  $filters
-     * @return array{totals: Totals, rows: list<array{period: string, label: string, count: int, total_centavos: int, cash_centavos: int, gcash_centavos: int, void_count: int}>}
+     * @return array{totals: Totals, rows: list<array{period: string, label: string, count: int, total_centavos: int, cash_centavos: int, gcash_centavos: int, void_count: int, void_centavos: int}>}
      */
     public static function collections(array $filters): array
     {
@@ -247,12 +248,13 @@ final class CashierRecords
             $key = $byMonth ? $payment->paid_at->format('Y-m') : $payment->paid_at->toDateString();
             $rows[$key] ??= [
                 'period' => $key,
-                'label' => $byMonth ? $payment->paid_at->format('F Y') : $payment->paid_at->format('M j, Y (D)'),
-                'count' => 0, 'total_centavos' => 0, 'cash_centavos' => 0, 'gcash_centavos' => 0, 'void_count' => 0,
+                'label' => $byMonth ? $payment->paid_at->format('F Y') : $payment->paid_at->format('D, M j, Y'),
+                'count' => 0, 'total_centavos' => 0, 'cash_centavos' => 0, 'gcash_centavos' => 0, 'void_count' => 0, 'void_centavos' => 0,
             ];
 
             if ($payment->isVoid()) {
                 $rows[$key]['void_count']++;
+                $rows[$key]['void_centavos'] += $payment->amount_centavos;
 
                 return;
             }

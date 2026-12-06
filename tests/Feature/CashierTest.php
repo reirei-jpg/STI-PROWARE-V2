@@ -608,7 +608,7 @@ test('a summary card pop-up loads the receipts behind the card, and the slips pe
     }
 });
 
-test('Collections add up the money by day or by month (void payments apart), and both lists download for Excel', function () {
+test('the Collection Report adds up the money by day or by month (void payments apart), All Time by default, and both lists download for Excel', function () {
     $this->travelTo(CarbonImmutable::parse('2026-10-15 10:00', 'Asia/Manila'));
     payAtCashier(lanyardOrder($this->juan, 1), $this->cashier);
     $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00', 'Asia/Manila'));
@@ -624,16 +624,30 @@ test('Collections add up the money by day or by month (void payments apart), and
         ->where('rows.1.label', 'October 2026')
         ->where('rows.1.cash_centavos', 8000)
         ->where('totals.total_centavos', 16000));
-    $this->get(route('cashier.collections.index', $range))->assertInertia(fn (Assert $page) => $page->where('filters.group', 'day')->where('rows.0.label', 'Nov 20, 2026 (Fri)'));
-    // This month by default.
-    $this->get(route('cashier.collections.index'))->assertInertia(fn (Assert $page) => $page->where('filters.period', 'month')->where('totals.count', 1));
+    $this->get(route('cashier.collections.index', $range))->assertInertia(fn (Assert $page) => $page->where('filters.group', 'day')->where('rows.0.label', 'Fri, Nov 20, 2026'));
+    // All Time by default, like Payment History; This Month still works.
+    $this->get(route('cashier.collections.index'))->assertInertia(fn (Assert $page) => $page->where('filters.period', 'all')->where('filters.date_from', '2026-10-15')->where('totals.count', 2)->has('rows', 2));
+    $this->get(route('cashier.collections.index', ['period' => 'month']))->assertInertia(fn (Assert $page) => $page->where('totals.count', 1));
+    // A card keeps only its payments in the table, on the same page; the cards keep the whole period.
+    $this->get(route('cashier.collections.index', ['method' => 'gcash', 'status' => 'paid']))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('cashier/collections')
+        ->has('rows', 1)
+        ->where('rows.0.label', 'Fri, Nov 20, 2026')
+        ->where('totals.gcash_count', 1)
+        ->where('totals.cash_count', 0)
+        ->where('cards.count', 2)
+        ->where('cards.cash_centavos', 8000));
+    $this->get(route('cashier.collections.index', ['status' => 'void']))->assertInertia(fn (Assert $page) => $page
+        ->has('rows', 0)
+        ->where('totals.void_count', 0)
+        ->where('cards.total_centavos', 16000));
 
     $csv = $this->get(route('cashier.payments.export', $range))->assertOk()->assertHeader('content-type', 'text/csv; charset=UTF-8')->streamedContent();
     expect($csv)->toStartWith("\xEF\xBB\xBF".'OR#,"Date and time",For,"Slip No.",Buyer,ID,Method,Amount')
         ->toContain("\n0012399,")
         ->toContain('GCash,80.00,,,"=""1111222233334"""')
         ->toContain('"Cashier 1",Paid');
-    $csv = $this->get(route('cashier.collections.export', [...$range, 'group' => 'month']))->assertOk()->streamedContent();
+    $csv = $this->get(route('cashier.collections.export', [...$range, 'group' => 'month']))->assertOk()->assertDownload('collection-report-2026-10-01-to-2026-11-30.csv')->streamedContent();
     expect($csv)->toContain('"Total collected","Voided payments"')
         ->toContain('"October 2026",1,80.00,0.00,80.00,0')->toContain('Total,2,80.00,80.00,160.00,0');
 });
@@ -657,7 +671,7 @@ test('the daily collection report lists the day\'s receipts and totals by method
     expect(session('errors')->get('date'))->toBe(['Choose a valid date.']);
 });
 
-test('the School Admin views Payment History and Collections read-only, with the OR#s; recording and downloads are the cashier\'s', function () {
+test('the School Admin views Payment History and the Collection Report read-only, with the OR#s; recording and downloads are the cashier\'s', function () {
     $order = lanyardOrder($this->juan, 1);
     payAtCashier($order, $this->cashier);
     $payment = Payment::sole();

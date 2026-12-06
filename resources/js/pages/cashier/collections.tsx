@@ -1,27 +1,22 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
 import {
+    Ban,
     Banknote,
     Download,
+    Eye,
     Printer,
     ReceiptText,
     Smartphone,
-    XCircle,
 } from 'lucide-react';
-import { useState } from 'react';
+import type { ReactNode } from 'react';
 import CashierRecordsController from '@/actions/App/Http/Controllers/CashierRecordsController';
-import InputError from '@/components/input-error';
 import PageHeader from '@/components/page-header';
-import Panel from '@/components/panel';
+import Panel, { TableHeading, TableScroll } from '@/components/panel';
 import PaymentPeriodFilter, {
     paymentQuery,
 } from '@/components/payment-period-filter';
-import PaymentListDialog from '@/components/payment-list-dialog';
-import type { PaymentListRequest } from '@/components/payment-list-dialog';
-import SummaryCard from '@/components/summary-card';
-import { todayIso } from '@/lib/dates';
 import { formatPeso, receiptCount } from '@/lib/format';
-import { openCalendar } from '@/lib/open-calendar';
 import { cn } from '@/lib/utils';
 import type { PaymentFilters, PaymentTotals } from '@/types';
 
@@ -33,245 +28,360 @@ type CollectionRow = {
     cash_centavos: number;
     gcash_centavos: number;
     void_count: number;
+    void_centavos: number;
+};
+
+type Card = 'total' | 'cash' | 'gcash' | 'void';
+
+/** One column of the table: its heading, a row's value, the Total row's value. */
+type Column = {
+    heading: string;
+    cell: (row: CollectionRow) => ReactNode;
+    total: (totals: PaymentTotals) => ReactNode;
 };
 
 /**
- * Collections: the money the cashier collected in a period (this month by
- * default, or any From / To days, e.g. January to February), by day or by
- * month, split into Cash and GCash; void payments are listed apart and not
- * counted. The cashier downloads it for Excel and prints the daily
- * collection report; the School Admin views it read-only.
+ * The four cards, in Payment History's colours, each with the payments it
+ * keeps (a method, and Paid or Voided). Clicking one changes the table on
+ * this page; clicking the chosen one again shows them all.
  */
-export default function Collections({
+const cards: Record<
+    Card,
+    {
+        label: string;
+        icon: LucideIcon;
+        tone: string;
+        iconBox: string;
+        chosen: string;
+        filter: Pick<PaymentFilters, 'method' | 'status'>;
+        amount: (totals: PaymentTotals) => number;
+        detail: (totals: PaymentTotals) => string;
+        empty: string;
+    }
+> = {
+    total: {
+        label: 'Total Collected',
+        icon: ReceiptText,
+        tone: 'text-slate-700',
+        iconBox: 'bg-slate-100',
+        chosen: 'border-slate-400 bg-slate-50 ring-2 ring-slate-200 hover:bg-slate-50',
+        filter: { method: '', status: '' },
+        amount: (totals) => totals.total_centavos,
+        detail: (totals) => receiptCount(totals.count),
+        empty: 'No payments were recorded in this period.',
+    },
+    cash: {
+        label: 'Cash',
+        icon: Banknote,
+        tone: 'text-emerald-700',
+        iconBox: 'bg-emerald-100',
+        chosen: 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-100 hover:bg-emerald-50',
+        filter: { method: 'cash', status: 'paid' },
+        amount: (totals) => totals.cash_centavos,
+        detail: (totals) => receiptCount(totals.cash_count),
+        empty: 'No cash payments were recorded in this period.',
+    },
+    gcash: {
+        label: 'GCash',
+        icon: Smartphone,
+        tone: 'text-blue-700',
+        iconBox: 'bg-blue-100',
+        chosen: 'border-blue-500 bg-blue-50 ring-2 ring-blue-100 hover:bg-blue-50',
+        filter: { method: 'gcash', status: 'paid' },
+        amount: (totals) => totals.gcash_centavos,
+        detail: (totals) => receiptCount(totals.gcash_count),
+        empty: 'No GCash payments were recorded in this period.',
+    },
+    void: {
+        label: 'Voided',
+        icon: Ban,
+        tone: 'text-red-700',
+        iconBox: 'bg-red-100',
+        chosen: 'border-red-500 bg-red-50 ring-2 ring-red-100 hover:bg-red-50',
+        filter: { method: '', status: 'void' },
+        amount: (totals) => totals.void_centavos,
+        detail: (totals) => `${receiptCount(totals.void_count)}, not counted`,
+        empty: 'No payments were voided in this period.',
+    },
+};
+
+const cash = (centavos: number) => (
+    <span className="font-bold text-emerald-700">{formatPeso(centavos)}</span>
+);
+const gcash = (centavos: number) => (
+    <span className="font-bold text-blue-700">{formatPeso(centavos)}</span>
+);
+const total = (centavos: number) => (
+    <span className="font-black text-slate-900">{formatPeso(centavos)}</span>
+);
+const voidCount = (count: number) =>
+    count > 0 ? (
+        <span className="font-black text-red-700">{count}</span>
+    ) : (
+        <span className="text-slate-300">—</span>
+    );
+
+/** The table's columns after the day, for each card. */
+const columns: Record<Card, Column[]> = {
+    total: [
+        {
+            heading: 'Payments',
+            cell: (row) => row.count,
+            total: (totals) => totals.count,
+        },
+        {
+            heading: 'Cash',
+            cell: (row) => cash(row.cash_centavos),
+            total: (totals) => formatPeso(totals.cash_centavos),
+        },
+        {
+            heading: 'GCash',
+            cell: (row) => gcash(row.gcash_centavos),
+            total: (totals) => formatPeso(totals.gcash_centavos),
+        },
+        {
+            heading: 'Total Collected',
+            cell: (row) => total(row.total_centavos),
+            total: (totals) => formatPeso(totals.total_centavos),
+        },
+        {
+            heading: 'Voided',
+            cell: (row) => voidCount(row.void_count),
+            total: (totals) => (
+                <span className="text-red-700">
+                    {totals.void_count > 0 ? totals.void_count : ''}
+                </span>
+            ),
+        },
+    ],
+    cash: [
+        {
+            heading: 'Cash Payments',
+            cell: (row) => row.count,
+            total: (totals) => totals.cash_count,
+        },
+        {
+            heading: 'Cash Collected',
+            cell: (row) => cash(row.cash_centavos),
+            total: (totals) => formatPeso(totals.cash_centavos),
+        },
+    ],
+    gcash: [
+        {
+            heading: 'GCash Payments',
+            cell: (row) => row.count,
+            total: (totals) => totals.gcash_count,
+        },
+        {
+            heading: 'GCash Collected',
+            cell: (row) => gcash(row.gcash_centavos),
+            total: (totals) => formatPeso(totals.gcash_centavos),
+        },
+    ],
+    void: [
+        {
+            heading: 'Voided Payments',
+            cell: (row) => voidCount(row.void_count),
+            total: (totals) => (
+                <span className="text-red-700">{totals.void_count}</span>
+            ),
+        },
+        {
+            heading: 'Amount Voided',
+            cell: (row) => (
+                <span className="font-bold text-red-700">
+                    {formatPeso(row.void_centavos)}
+                </span>
+            ),
+            total: (totals) => (
+                <span className="text-red-700">
+                    {formatPeso(totals.void_centavos)}
+                </span>
+            ),
+        },
+    ],
+};
+
+/**
+ * Collection Report (renamed from Collections and new look 6 Dec 2026, from
+ * the approved pictures): the money collected for PROWARE, All Time by
+ * default. Four cards (Total Collected, Cash, GCash, Voided) show the whole
+ * period's totals and choose the table on this page, as on Payment History
+ * (the user: no going to another page). Below them the period bar with
+ * Export to Excel; then the chosen card's totals By Day or By Month, the
+ * latest first, with a Total row. View (solid blue) opens that day's or
+ * month's payments in Payment History; Print (blue outline) opens that
+ * day's collection report for paper. The School Admin views it read-only
+ * (no Export, no Print).
+ */
+export default function CollectionReport({
+    cards: cardTotals,
     totals,
     rows,
     filters,
     readOnly,
 }: {
+    cards: PaymentTotals;
     totals: PaymentTotals;
     rows: CollectionRow[];
     filters: PaymentFilters;
     readOnly: boolean;
 }) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
-    const [reportDay, setReportDay] = useState(todayIso());
+    const byMonth = filters.group === 'month';
+    const chosenCard =
+        (Object.keys(cards) as Card[]).find(
+            (card) =>
+                cards[card].filter.method === filters.method &&
+                cards[card].filter.status === filters.status,
+        ) ?? 'total';
 
     const show = (next: Partial<PaymentFilters>) => {
         router.get(
             CashierRecordsController.collections().url,
-            paymentQuery({ ...filters, ...next }, 'month'),
+            paymentQuery({ ...filters, ...next }, 'all'),
             { preserveState: true, preserveScroll: true, replace: true },
         );
     };
 
-    const [popup, setPopup] = useState<PaymentListRequest | null>(null);
+    /** Payment History for a row's days, with the chosen card. */
+    const historyUrl = (row: CollectionRow) =>
+        CashierRecordsController.history({
+            query: paymentQuery(
+                {
+                    ...filters,
+                    ...rowDays(row),
+                    type: '',
+                    search: '',
+                    group: 'day',
+                },
+                'all',
+            ),
+        }).url;
 
-    /**
-     * A card's pop-up window: the receipts behind it for this same period,
-     * and a button to Payment History showing them all.
-     */
-    const open = (
-        method: PaymentFilters['method'],
-        status: PaymentFilters['status'],
-        title: string,
-        icon: LucideIcon,
-        empty: string,
-        extra: Partial<PaymentListRequest> = {},
-    ) => {
-        const query = paymentQuery(
-            { ...filters, method, status, type: '', search: '', group: 'day' },
-            'today',
-        );
+    /** A row's days, kept inside the report's period (a month may be cut). */
+    const rowDays = (row: CollectionRow): Partial<PaymentFilters> => {
+        if (!byMonth) {
+            return {
+                period: 'custom',
+                date_from: row.period,
+                date_to: row.period,
+            };
+        }
 
-        setPopup({
-            title,
-            icon,
-            query,
-            empty,
-            action: {
-                label: 'Open Payment History',
-                href: CashierRecordsController.history({ query }).url,
-            },
-            ...extra,
-        });
+        const [year, month] = row.period.split('-').map(Number);
+        const lastDay = new Date(year, month, 0).getDate();
+        const first = `${row.period}-01`;
+        const last = `${row.period}-${String(lastDay).padStart(2, '0')}`;
+
+        return {
+            period: 'custom',
+            date_from: first > filters.date_from ? first : filters.date_from,
+            date_to: last < filters.date_to ? last : filters.date_to,
+        };
     };
 
     const exportUrl = CashierRecordsController.collectionsCsv({
-        query: paymentQuery(filters, 'month'),
+        query: paymentQuery(filters, 'all'),
     }).url;
 
     return (
         <>
-            <Head title="Collections" />
+            <Head title="Collection Report" />
 
-            <div className="space-y-6">
+            <div className="space-y-4">
                 <PageHeader
-                    title="Collections"
+                    title="Collection Report"
                     description={
                         readOnly
-                            ? 'The money collected at the cashier for PROWARE, by day or by month. View only.'
-                            : 'The money collected for PROWARE, by day or by month. Choose any period, e.g. January 1 to February 28.'
+                            ? 'The money collected at the cashier for PROWARE, by day or by month. Voided payments are not counted. View only.'
+                            : 'The money collected for PROWARE, by day or by month. Voided payments are not counted.'
                     }
+                />
+
+                <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    {(Object.keys(cards) as Card[]).map((card) => {
+                        const look = cards[card];
+                        const Icon = look.icon;
+                        const active = chosenCard === card;
+
+                        return (
+                            <button
+                                key={card}
+                                type="button"
+                                data-test={`card-${card}`}
+                                // The chosen card clicked again shows them all.
+                                onClick={() =>
+                                    show(
+                                        cards[
+                                            active && card !== 'total'
+                                                ? 'total'
+                                                : card
+                                        ].filter,
+                                    )
+                                }
+                                aria-pressed={active}
+                                className={cn(
+                                    'flex items-center justify-between gap-3 rounded-2xl border bg-white px-4 py-2.5 text-left shadow-sm transition hover:bg-slate-50',
+                                    active ? look.chosen : 'border-slate-200',
+                                )}
+                            >
+                                <span className="flex min-w-0 flex-col">
+                                    <span
+                                        className={cn(
+                                            'text-xs font-black tracking-wide uppercase',
+                                            look.tone,
+                                        )}
+                                    >
+                                        {look.label}
+                                    </span>
+                                    <span className="mt-0.5 text-xl font-black tracking-tight whitespace-nowrap text-slate-900">
+                                        {formatPeso(look.amount(cardTotals))}
+                                    </span>
+                                    <span className="text-xs font-bold text-slate-500">
+                                        {look.detail(cardTotals)}
+                                    </span>
+                                </span>
+                                <span
+                                    className={cn(
+                                        'flex size-10 shrink-0 items-center justify-center rounded-xl',
+                                        look.iconBox,
+                                        look.tone,
+                                    )}
+                                >
+                                    <Icon size={19} />
+                                </span>
+                            </button>
+                        );
+                    })}
+                </section>
+
+                <PaymentPeriodFilter
+                    filters={filters}
+                    clearTo="all"
+                    error={errors.date_from ?? errors.date_to}
+                    onChange={show}
                     actions={
                         !readOnly && (
                             <a
                                 href={exportUrl}
                                 data-test="download-collections"
-                                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-700 shadow-sm hover:bg-slate-50"
+                                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
                             >
-                                <Download size={17} />
-                                Download CSV (Excel)
+                                <Download size={16} />
+                                Export to Excel
                             </a>
                         )
                     }
                 />
 
-                <section className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
-                    <SummaryCard
-                        label="Total Collected"
-                        value={formatPeso(totals.total_centavos)}
-                        description={`${receiptCount(totals.count)} in this period`}
-                        icon={ReceiptText}
-                        onClick={() =>
-                            open(
-                                '',
-                                'paid',
-                                'Total Collected',
-                                ReceiptText,
-                                'No payments were recorded in this period.',
-                                { split: true },
-                            )
-                        }
-                        actionLabel="View payments"
-                        testId="card-total"
-                    />
-                    <SummaryCard
-                        label="Cash Payments"
-                        value={formatPeso(totals.cash_centavos)}
-                        description={receiptCount(totals.cash_count)}
-                        icon={Banknote}
-                        onClick={() =>
-                            open(
-                                'cash',
-                                'paid',
-                                'Cash Payments',
-                                Banknote,
-                                'No cash payments were recorded in this period.',
-                            )
-                        }
-                        actionLabel="View Cash payments"
-                        testId="card-cash"
-                    />
-                    <SummaryCard
-                        label="GCash Payments"
-                        value={formatPeso(totals.gcash_centavos)}
-                        description={receiptCount(totals.gcash_count)}
-                        icon={Smartphone}
-                        onClick={() =>
-                            open(
-                                'gcash',
-                                'paid',
-                                'GCash Payments',
-                                Smartphone,
-                                'No GCash payments were recorded in this period.',
-                            )
-                        }
-                        actionLabel="View GCash payments"
-                        testId="card-gcash"
-                    />
-                    <SummaryCard
-                        label="Voided Payments"
-                        value={formatPeso(totals.void_centavos)}
-                        description={`${receiptCount(totals.void_count)}, not counted in the total`}
-                        icon={XCircle}
-                        onClick={() =>
-                            open(
-                                '',
-                                'void',
-                                'Voided Payments',
-                                XCircle,
-                                'No payments were voided in this period.',
-                                { voided: true },
-                            )
-                        }
-                        actionLabel="View voided payments"
-                        testId="card-void"
-                    />
-                </section>
-
-                <PaymentListDialog
-                    request={popup}
-                    onClose={() => setPopup(null)}
-                />
-
-                {!readOnly && (
-                    <Panel
-                        title="Daily collection report"
-                        description="One day's payments with their OR#s and totals by method, with Prepared by and Checked by lines, for the end-of-day cash count."
-                    >
-                        <div className="flex flex-wrap items-end gap-3 px-6 py-5">
-                            <label className="grid gap-1">
-                                <span className="text-xs font-bold tracking-wide text-slate-400 uppercase">
-                                    Day
-                                </span>
-                                <input
-                                    type="date"
-                                    onClick={openCalendar}
-                                    value={reportDay}
-                                    max={todayIso()}
-                                    onChange={(event) =>
-                                        setReportDay(event.target.value)
-                                    }
-                                    className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                                    aria-label="Day of the report"
-                                />
-                            </label>
-                            <a
-                                href={
-                                    reportDay === ''
-                                        ? undefined
-                                        : CashierRecordsController.daily({
-                                              query: { date: reportDay },
-                                          }).url
-                                }
-                                target="_blank"
-                                rel="noopener"
-                                aria-disabled={reportDay === ''}
-                                data-test="print-daily-report"
-                                className={cn(
-                                    'inline-flex h-11 items-center gap-2 rounded-xl bg-[#0D6EFD] px-4 text-sm font-black text-white shadow-sm hover:bg-blue-700',
-                                    reportDay === '' &&
-                                        'pointer-events-none opacity-50',
-                                )}
-                            >
-                                <Printer size={17} />
-                                Print daily report
-                            </a>
-                            <InputError
-                                message={
-                                    reportDay === ''
-                                        ? 'Choose the day of the report.'
-                                        : errors.date
-                                }
-                                className="w-full font-semibold"
-                            />
-                        </div>
-                    </Panel>
-                )}
-
                 <Panel>
-                    <div className="space-y-4 border-b border-slate-100 px-6 py-4">
-                        <PaymentPeriodFilter
-                            filters={filters}
-                            clearTo="month"
-                            error={errors.date_from ?? errors.date_to}
-                            onChange={show}
-                        />
-                        <div className="flex gap-2">
+                    <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-3">
+                        <div className="flex flex-wrap gap-2">
                             {(
                                 [
-                                    ['day', 'By day'],
-                                    ['month', 'By month'],
+                                    ['day', 'By Day'],
+                                    ['month', 'By Month'],
                                 ] as const
                             ).map(([value, label]) => (
                                 <button
@@ -279,8 +389,9 @@ export default function Collections({
                                     type="button"
                                     onClick={() => show({ group: value })}
                                     aria-pressed={filters.group === value}
+                                    data-test={`group-${value}`}
                                     className={cn(
-                                        'rounded-xl px-4 py-2 text-sm font-black transition',
+                                        'rounded-full px-4 py-1.5 text-sm font-black transition',
                                         filters.group === value
                                             ? 'bg-slate-900 text-white'
                                             : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
@@ -290,89 +401,110 @@ export default function Collections({
                                 </button>
                             ))}
                         </div>
+                        <span className="ml-auto text-sm font-semibold text-slate-500">
+                            Newest first
+                        </span>
                     </div>
 
                     {rows.length === 0 ? (
                         <p className="px-6 py-12 text-center text-sm text-slate-500">
-                            No payments were recorded in this period.
+                            {cards[chosenCard].empty}
                         </p>
                     ) : (
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-sm">
-                                <thead className="bg-slate-50 text-left text-xs font-black tracking-wide text-slate-500 uppercase">
+                        <TableScroll stickyActions>
+                            <table className="w-full">
+                                <thead className="bg-slate-50">
                                     <tr>
-                                        <th className="px-5 py-3">
-                                            {filters.group === 'month'
-                                                ? 'Month'
-                                                : 'Day'}
-                                        </th>
-                                        <th className="px-5 py-3 text-right">
-                                            Payments
-                                        </th>
-                                        <th className="px-5 py-3 text-right">
-                                            Cash
-                                        </th>
-                                        <th className="px-5 py-3 text-right">
-                                            GCash
-                                        </th>
-                                        <th className="px-5 py-3 text-right">
-                                            Total collected
-                                        </th>
-                                        <th className="px-5 py-3 text-right">
-                                            Void
-                                        </th>
+                                        <TableHeading>
+                                            {byMonth ? 'Month' : 'Day'}
+                                        </TableHeading>
+                                        {columns[chosenCard].map((column) => (
+                                            <TableHeading
+                                                key={column.heading}
+                                                align="right"
+                                            >
+                                                {column.heading}
+                                            </TableHeading>
+                                        ))}
+                                        <TableHeading align="right">
+                                            <span className="sr-only">
+                                                View
+                                            </span>
+                                        </TableHeading>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                <tbody>
                                     {rows.map((row) => (
-                                        <tr key={row.period}>
-                                            <td className="px-5 py-3 font-bold text-slate-800">
+                                        <tr
+                                            key={row.period}
+                                            className="border-t border-slate-100 transition hover:bg-slate-50/70"
+                                        >
+                                            <td className="px-5 py-3 text-sm font-black whitespace-nowrap text-slate-900">
                                                 {row.label}
                                             </td>
-                                            <td className="px-5 py-3 text-right text-slate-700">
-                                                {row.count}
-                                            </td>
-                                            <td className="px-5 py-3 text-right text-slate-700">
-                                                {formatPeso(row.cash_centavos)}
-                                            </td>
-                                            <td className="px-5 py-3 text-right text-slate-700">
-                                                {formatPeso(row.gcash_centavos)}
-                                            </td>
-                                            <td className="px-5 py-3 text-right font-black text-slate-900">
-                                                {formatPeso(row.total_centavos)}
-                                            </td>
-                                            <td className="px-5 py-3 text-right text-red-700">
-                                                {row.void_count > 0
-                                                    ? row.void_count
-                                                    : ''}
+                                            {columns[chosenCard].map(
+                                                (column) => (
+                                                    <td
+                                                        key={column.heading}
+                                                        className="px-5 py-3 text-right text-sm whitespace-nowrap text-slate-700"
+                                                    >
+                                                        {column.cell(row)}
+                                                    </td>
+                                                ),
+                                            )}
+                                            <td className="px-5 py-3 text-right">
+                                                <span className="inline-flex gap-2">
+                                                    <Link
+                                                        href={historyUrl(row)}
+                                                        data-test="view-row"
+                                                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0D6EFD] px-3.5 text-sm font-black text-white transition hover:bg-blue-700"
+                                                    >
+                                                        <Eye size={15} />
+                                                        View
+                                                    </Link>
+                                                    {!byMonth && !readOnly && (
+                                                        <a
+                                                            href={
+                                                                CashierRecordsController.daily(
+                                                                    {
+                                                                        query: {
+                                                                            date: row.period,
+                                                                        },
+                                                                    },
+                                                                ).url
+                                                            }
+                                                            target="_blank"
+                                                            rel="noopener"
+                                                            data-test="print-row"
+                                                            className="inline-flex h-9 items-center gap-1.5 rounded-xl border-[1.5px] border-[#0D6EFD] bg-white px-3.5 text-sm font-black text-[#0D6EFD] transition hover:bg-blue-50"
+                                                        >
+                                                            <Printer
+                                                                size={15}
+                                                            />
+                                                            Print
+                                                        </a>
+                                                    )}
+                                                </span>
                                             </td>
                                         </tr>
                                     ))}
                                 </tbody>
-                                <tfoot className="bg-slate-50 font-black text-slate-900">
-                                    <tr>
+                                <tfoot>
+                                    <tr className="border-t border-slate-200 bg-slate-50 text-sm font-black text-slate-900">
                                         <td className="px-5 py-3">Total</td>
-                                        <td className="px-5 py-3 text-right">
-                                            {totals.count}
-                                        </td>
-                                        <td className="px-5 py-3 text-right">
-                                            {formatPeso(totals.cash_centavos)}
-                                        </td>
-                                        <td className="px-5 py-3 text-right">
-                                            {formatPeso(totals.gcash_centavos)}
-                                        </td>
-                                        <td className="px-5 py-3 text-right">
-                                            {formatPeso(totals.total_centavos)}
-                                        </td>
-                                        <td className="px-5 py-3 text-right text-red-700">
-                                            {totals.void_count > 0
-                                                ? totals.void_count
-                                                : ''}
-                                        </td>
+                                        {columns[chosenCard].map((column) => (
+                                            <td
+                                                key={column.heading}
+                                                className="px-5 py-3 text-right whitespace-nowrap"
+                                            >
+                                                {column.total(totals)}
+                                            </td>
+                                        ))}
+                                        <td className="bg-slate-50 px-5 py-3" />
                                     </tr>
                                 </tfoot>
                             </table>
-                        </div>
+                        </TableScroll>
                     )}
                 </Panel>
             </div>
