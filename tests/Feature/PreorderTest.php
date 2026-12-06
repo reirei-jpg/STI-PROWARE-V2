@@ -211,7 +211,7 @@ test('the specialist sees how many students preordered each size, not counting c
     Preorder::factory()->forVariant($large)->cancelled()->create(['quantity' => 9]);
 
     $this->actingAs(User::factory()->specialist()->create())
-        ->get(route('preorders.index'))
+        ->get(route('preorders.index', ['stage' => 'all']))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('preorders/index')
@@ -251,7 +251,7 @@ test('preorder products move from taking preorders to to order to arrived', func
         ->status->toBe(PreorderStatus::Held)
         ->arrived_at->not->toBeNull();
 
-    $this->get(route('preorders.index'))->assertInertia(fn (Assert $page) => $page
+    $this->get(route('preorders.index', ['stage' => 'all']))->assertInertia(fn (Assert $page) => $page
         ->where('products.data.0.name', 'STI Mug')
         ->where('products.data.0.stage', 'to_order')
         ->where('products.data.1.name', 'Intramurals Jersey')
@@ -266,9 +266,13 @@ test('preorder products move from taking preorders to to order to arrived', func
             'arrived' => ['products' => 1, 'students' => 1, 'pieces' => 3],
         ])
     );
-    $this->get(route('preorders.index', ['stage' => 'to_order']))->assertInertia(fn (Assert $page) => $page
-        ->has('products.data', 1)
-        ->where('products.data.0.name', 'STI Mug'));
+    // The page opens on To order in eStore, as Orders opens on Ready to Release.
+    foreach ([[], ['stage' => 'to_order']] as $query) {
+        $this->get(route('preorders.index', $query))->assertInertia(fn (Assert $page) => $page
+            ->where('filters.stage', 'to_order')
+            ->has('products.data', 1)
+            ->where('products.data.0.name', 'STI Mug'));
+    }
 
     // The CSV is what to order: only closed preorders, not open or arrived ones.
     $csv = $this->get(route('preorders.export'))->streamedContent();

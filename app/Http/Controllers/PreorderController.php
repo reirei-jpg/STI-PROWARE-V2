@@ -45,10 +45,11 @@ class PreorderController extends Controller
     public const DETAILS_SHOWN = 100;
 
     /**
-     * Products by stage (all by default: to order and waiting for restock
-     * first, then those taking preorders closing soonest, then arrived
-     * ones), with a search, the numbers per stage, and one product's details
-     * when asked.
+     * Products by stage (To order in eStore by default since 6 Dec 2026, as
+     * Orders opens on Ready to Release; All lists to order and waiting for
+     * restock first, then those taking preorders closing soonest, then
+     * arrived ones), with a search, the numbers per stage, and one product's
+     * details when asked.
      */
     public function index(Request $request): Response
     {
@@ -58,7 +59,7 @@ class PreorderController extends Controller
             'details' => ['nullable', 'integer'],
         ]);
         $search = trim((string) ($validated['search'] ?? ''));
-        $stage = $validated['stage'] ?? 'all';
+        $stage = $validated['stage'] ?? 'to_order';
         $today = now()->toDateString();
 
         $products = $this->withPreorderTotals($this->inStage(Product::query(), $stage))
