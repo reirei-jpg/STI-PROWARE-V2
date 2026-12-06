@@ -113,7 +113,7 @@ test('the cashier scans the slip and marks it paid; the buyer is told and the sl
             ->where('result.payment.or_number', '0012345'));
     $this->get(route('cashier.payments.index'))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('totals.total_centavos', 205000)
+            ->where('cards.total_centavos', 205000)
             ->where('payments.data.0.number', $slip->number));
 
     // The Specialist sees it paid, and can no longer mark slips paid.

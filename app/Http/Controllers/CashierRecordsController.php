@@ -48,14 +48,14 @@ class CashierRecordsController extends Controller
     }
 
     /**
-     * Payment History: today by default; the latest first, 20 a page, with the totals of what matches.
+     * Payment History: All Time by default (6 Dec 2026, at the user's word); the latest first, 20 a page, with the totals of what matches.
      */
     public function history(FilterPaymentsRequest $request): Response
     {
-        $filters = $request->filters();
+        $filters = $request->filters('all');
 
         return Inertia::render('cashier/payments', [
-            ...CashierRecords::history($filters),
+            ...CashierRecords::historyPage($filters),
             'filters' => $filters,
             'readOnly' => ! $request->user()->isCashier(),
         ]);
@@ -102,7 +102,7 @@ class CashierRecordsController extends Controller
      */
     public function historyCsv(FilterPaymentsRequest $request): StreamedResponse
     {
-        $filters = $request->filters();
+        $filters = $request->filters('all');
         $payments = CashierRecords::query($filters)->with(['cashier', 'voider', 'buyer', 'order', 'preorderSlip.preorders'])->orderBy('paid_at')->orderBy('id');
 
         return $this->csv("payment-history-{$filters['date_from']}-to-{$filters['date_to']}.csv", [

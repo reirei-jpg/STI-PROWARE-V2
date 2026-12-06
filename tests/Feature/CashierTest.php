@@ -356,7 +356,7 @@ test('an order of an older held preorder, paid at the cashier, is in today\'s pa
     payAtCashier($order, $this->cashier);
 
     $this->actingAs($this->cashier)->get(route('cashier.payments.index'))->assertInertia(fn (Assert $page) => $page
-        ->where('totals.total_centavos', 8000)
+        ->where('cards.total_centavos', 8000)
         ->where('payments.data.0.number', $order->number));
 });
 
@@ -393,7 +393,7 @@ test('the cashier undoes a payment recorded by mistake: the receipt becomes VOID
 
     // Today's list keeps it as VOID, out of the total; the Specialist can no longer release it.
     $this->get(route('cashier.payments.index'))->assertInertia(fn (Assert $page) => $page
-        ->where('totals.total_centavos', 16000)
+        ->where('cards.total_centavos', 16000)
         ->where('payments.data', fn ($rows): bool => collect($rows)->where('void', true)->pluck('number')->all() === [$order->number]));
     $this->actingAs($this->specialist)->post(route('orders.release', $order))
         ->assertInertiaFlash('toast.message', "Order {$order->number} has not been paid. The buyer must pay at the cashier before the items can be released.");
@@ -479,7 +479,7 @@ test('Record Payment is not in the menu: opened without a slip it goes to the Da
     $this->actingAs($this->cashier)->get(route('cashier.record'))->assertRedirect(route('cashier.index'));
 });
 
-test('Payment History filters by period, method, Order or Preorder, Paid or Void and a search, with the totals of what matches', function () {
+test('Payment History filters by period, card (method, Paid or Void), Order or Preorder and a search; the cards and the chips keep their own counts', function () {
     $cash = lanyardOrder($this->juan, 1);
     $gcash = lanyardOrder(User::factory()->student()->create(['name' => 'Bea Villareal']), 1);
     $this->actingAs($this->cashier)->post(route('cashier.orders.paid', $cash), [...paidInCash('100'), 'or_number' => 'A-0055501']);
@@ -489,26 +489,38 @@ test('Payment History filters by period, method, Order or Preorder, Paid or Void
     $this->actingAs($this->cashier)->post(route('cashier.orders.paid', $voided), paidInCash('80'));
     $this->post(route('cashier.orders.undo-payment', $voided), ['reason' => 'Recorded by mistake.']);
 
-    // Today by default: the void one only, not counted.
+    // All Time by default: every payment, the void one apart.
     $this->get(route('cashier.payments.index'))->assertInertia(fn (Assert $page) => $page
         ->component('cashier/payments')
+        ->where('filters.period', 'all')
+        ->where('payments.total', 3)
+        ->where('cards.count', 2));
+    // Today: the void one only, not counted.
+    $this->get(route('cashier.payments.index', ['period' => 'today']))->assertInertia(fn (Assert $page) => $page
         ->where('filters.period', 'today')
         ->where('payments.total', 1)
         ->where('payments.data.0.void', true)
-        ->where('totals.count', 0)
-        ->where('totals.void_count', 1)
+        ->where('cards.count', 0)
+        ->where('cards.void_count', 1)
         ->where('readOnly', false));
 
     $week = ['period' => 'custom', 'date_from' => '2026-11-20', 'date_to' => '2026-11-21'];
     $this->get(route('cashier.payments.index', $week))->assertInertia(fn (Assert $page) => $page
         ->where('payments.total', 3)
-        ->where('totals.total_centavos', 16000)
-        ->where('totals.count', 2)
-        ->where('totals.cash_count', 1)
-        ->where('totals.cash_centavos', 8000)
-        ->where('totals.gcash_count', 1)
-        ->where('totals.gcash_centavos', 8000));
-    $this->get(route('cashier.payments.index', [...$week, 'method' => 'gcash']))->assertInertia(fn (Assert $page) => $page->where('payments.total', 1)->where('payments.data.0.gcash_reference', '9876543210123'));
+        ->where('cards.total_centavos', 16000)
+        ->where('cards.count', 2)
+        ->where('cards.cash_count', 1)
+        ->where('cards.cash_centavos', 8000)
+        ->where('cards.gcash_count', 1)
+        ->where('cards.gcash_centavos', 8000)
+        ->where('types', ['all' => 3, 'order' => 3, 'preorder' => 0]));
+    // The GCash card lists only GCash payments; the cards keep the period's amounts, the chips count what the card shows.
+    $this->get(route('cashier.payments.index', [...$week, 'method' => 'gcash', 'status' => 'paid']))->assertInertia(fn (Assert $page) => $page
+        ->where('payments.total', 1)
+        ->where('payments.data.0.gcash_reference', '9876543210123')
+        ->where('cards.cash_centavos', 8000)
+        ->where('cards.void_count', 1)
+        ->where('types', ['all' => 1, 'order' => 1, 'preorder' => 0]));
     $this->get(route('cashier.payments.index', [...$week, 'status' => 'void']))->assertInertia(fn (Assert $page) => $page->where('payments.total', 1));
     $this->get(route('cashier.payments.index', [...$week, 'status' => 'paid', 'search' => 'bea']))->assertInertia(fn (Assert $page) => $page->where('payments.total', 1)->where('payments.data.0.buyer_name', 'Bea Villareal'));
     $this->get(route('cashier.payments.index', [...$week, 'search' => '6543210']))->assertInertia(fn (Assert $page) => $page->where('payments.total', 1));
@@ -516,7 +528,10 @@ test('Payment History filters by period, method, Order or Preorder, Paid or Void
     $this->get(route('cashier.payments.index', [...$week, 'search' => 'a-00555']))->assertInertia(fn (Assert $page) => $page
         ->where('payments.total', 1)
         ->where('payments.data.0.or_number', 'A-0055501'));
-    $this->get(route('cashier.payments.index', [...$week, 'type' => 'preorder']))->assertInertia(fn (Assert $page) => $page->where('payments.total', 0));
+    $this->get(route('cashier.payments.index', [...$week, 'type' => 'preorder']))->assertInertia(fn (Assert $page) => $page
+        ->where('payments.total', 0)
+        ->where('cards.count', 0)
+        ->where('types', ['all' => 3, 'order' => 3, 'preorder' => 0]));
 
     // Wrong filters are refused with a reason, never dropped quietly.
     $this->get(route('cashier.payments.index', ['period' => 'custom', 'date_from' => '2026-11-21', 'date_to' => '2026-11-20']))
@@ -533,6 +548,26 @@ test('Payment History filters by period, method, Order or Preorder, Paid or Void
     $this->getJson(route('api.v1.cashier.payments', ['period' => 'custom', 'date_from' => '2026-02-30', 'date_to' => '2026-03-01']))
         ->assertUnprocessable()
         ->assertJsonPath('errors', ['date_from' => ['Choose a valid "From" date.']]);
+});
+
+test('All Time on Payment History shows every payment since the first one, even older than a year; the From / To days stay at most a year', function () {
+    $this->travelTo(CarbonImmutable::parse('2025-06-02 10:00', 'Asia/Manila'));
+    $old = lanyardOrder($this->juan, 1);
+    payAtCashier($old, $this->cashier);
+    $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00', 'Asia/Manila'));
+    payAtCashier(lanyardOrder(User::factory()->student()->create(), 1), $this->cashier);
+
+    $this->actingAs($this->cashier)->get(route('cashier.payments.index', ['period' => 'all']))->assertInertia(fn (Assert $page) => $page
+        ->where('filters.period', 'all')
+        ->where('filters.date_from', '2025-06-02')
+        ->where('filters.date_to', '2026-11-20')
+        ->where('payments.total', 2)
+        ->where('payments.data.1.number', $old->number)
+        ->where('cards.total_centavos', 16000));
+    $this->get(route('cashier.payments.index', ['period' => 'custom', 'date_from' => '2025-06-02', 'date_to' => '2026-11-20']))
+        ->assertInertiaFlash('toast.message', 'Choose a period of at most one year. The list is shown without its filters.');
+    $this->get(route('cashier.payments.index', ['period' => 'year']))
+        ->assertInertiaFlash('toast.message', 'Choose Today, This Week, This Month, All Time or a custom period. The list is shown without its filters.');
 });
 
 test('a summary card pop-up loads the receipts behind the card, and the slips pending payment; only the cashier (and the School Admin for receipts)', function () {

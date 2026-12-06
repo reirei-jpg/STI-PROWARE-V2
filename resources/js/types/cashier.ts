@@ -61,7 +61,7 @@ export type PaymentTotals = {
     void_centavos: number;
 };
 
-export type PaymentPeriod = 'today' | 'week' | 'month' | 'custom';
+export type PaymentPeriod = 'today' | 'week' | 'month' | 'all' | 'custom';
 
 export type PaymentFilters = {
     period: PaymentPeriod;
