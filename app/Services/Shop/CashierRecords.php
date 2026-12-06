@@ -175,6 +175,32 @@ final class CashierRecords
     }
 
     /**
+     * Payment History's page (6 Dec 2026): the list with every filter; the
+     * cards' totals for the period, the search and the Orders / Preorders
+     * chip, whichever card is chosen; and the chips' counts for the period,
+     * the search and the card, whichever chip is chosen.
+     *
+     * @param  Filters  $filters
+     * @return array{payments: LengthAwarePaginator<int, PaymentRow>, cards: Totals, types: array{all: int, order: int, preorder: int}}
+     */
+    public static function historyPage(array $filters): array
+    {
+        $counts = self::query([...$filters, 'type' => ''])->toBase()
+            ->selectRaw('count(*) as all_count, coalesce(sum(case when order_id is not null then 1 else 0 end), 0) as order_count')
+            ->first();
+
+        return [
+            'payments' => self::history($filters)['payments'],
+            'cards' => self::totals(self::query([...$filters, 'method' => '', 'status' => ''])),
+            'types' => [
+                'all' => (int) ($counts->all_count ?? 0),
+                'order' => (int) ($counts->order_count ?? 0),
+                'preorder' => (int) ($counts->all_count ?? 0) - (int) ($counts->order_count ?? 0),
+            ],
+        ];
+    }
+
+    /**
      * What the payments add up to: the standing ones by method, the void ones apart.
      *
      * @param  Builder<Payment>  $payments

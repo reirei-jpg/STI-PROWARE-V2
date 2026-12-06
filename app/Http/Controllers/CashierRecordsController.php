@@ -55,7 +55,7 @@ class CashierRecordsController extends Controller
         $filters = $request->filters();
 
         return Inertia::render('cashier/payments', [
-            ...CashierRecords::history($filters),
+            ...CashierRecords::historyPage($filters),
             'filters' => $filters,
             'readOnly' => ! $request->user()->isCashier(),
         ]);

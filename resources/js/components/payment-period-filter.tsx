@@ -1,4 +1,5 @@
 import { CalendarDays, X } from 'lucide-react';
+import type { ReactNode } from 'react';
 import InputError from '@/components/input-error';
 import { monthBefore, todayIso } from '@/lib/dates';
 import { formatDateOrdered } from '@/lib/format';
@@ -8,8 +9,8 @@ import type { PaymentFilters, PaymentPeriod } from '@/types';
 
 const periods: { value: Exclude<PaymentPeriod, 'custom'>; label: string }[] = [
     { value: 'today', label: 'Today' },
-    { value: 'week', label: 'This week' },
-    { value: 'month', label: 'This month' },
+    { value: 'week', label: 'This Week' },
+    { value: 'month', label: 'This Month' },
 ];
 
 /**
@@ -17,19 +18,30 @@ const periods: { value: Exclude<PaymentPeriod, 'custom'>; label: string }[] = [
  * Reports: Today, This week, This month, or From / To days (e.g. January 1
  * to February 28). Days after today cannot be picked, and "To" cannot be
  * before "From"; the server checks it again (at most one year).
+ *
+ * The "bar" look (Payment History, 6 Dec 2026): white buttons on the page,
+ * the From / To days as the last button, the period in words after them,
+ * and the page's actions (e.g. Download for Excel) on the right.
  */
 export default function PaymentPeriodFilter({
     filters,
     clearTo,
     error,
     onChange,
+    look = 'panel',
+    actions,
 }: {
     filters: PaymentFilters;
     /** The period that clearing the dates goes back to. */
     clearTo: Exclude<PaymentPeriod, 'custom'>;
     error?: string;
     onChange: (next: Partial<PaymentFilters>) => void;
+    /** "panel": inside a card (Collections); "bar": white buttons on the page (Payment History). */
+    look?: 'panel' | 'bar';
+    /** On the right of the bar, e.g. Download for Excel. */
+    actions?: ReactNode;
 }) {
+    const bar = look === 'bar';
     const pickedDates = filters.period === 'custom';
     const today = todayIso();
     const periodText =
@@ -49,9 +61,12 @@ export default function PaymentPeriodFilter({
                             aria-pressed={filters.period === period.value}
                             className={cn(
                                 'rounded-xl px-4 py-2.5 text-sm font-black transition',
+                                bar && 'border shadow-sm',
                                 filters.period === period.value
-                                    ? 'bg-blue-600 text-white'
-                                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
+                                    ? 'border-blue-600 bg-blue-600 text-white'
+                                    : bar
+                                      ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
                             )}
                         >
                             {period.label}
@@ -60,9 +75,12 @@ export default function PaymentPeriodFilter({
                     <span
                         className={cn(
                             'inline-flex flex-wrap items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-black',
+                            bar && 'border shadow-sm',
                             pickedDates
-                                ? 'bg-blue-600 text-white'
-                                : 'bg-slate-100 text-slate-600',
+                                ? 'border-blue-600 bg-blue-600 text-white'
+                                : bar
+                                  ? 'border-slate-200 bg-white text-slate-700'
+                                  : 'bg-slate-100 text-slate-600',
                         )}
                     >
                         <CalendarDays size={16} />
@@ -134,9 +152,18 @@ export default function PaymentPeriodFilter({
                         )}
                     </span>
                 </div>
-                <p className="text-base font-black text-slate-900">
-                    {periodText}
-                </p>
+                {bar ? (
+                    <div className="flex flex-wrap items-center gap-3 lg:ml-auto">
+                        <p className="text-sm font-bold text-slate-500">
+                            {periodText}
+                        </p>
+                        {actions}
+                    </div>
+                ) : (
+                    <p className="text-base font-black text-slate-900">
+                        {periodText}
+                    </p>
+                )}
             </div>
             <InputError className="mt-2 font-semibold" message={error} />
         </div>
