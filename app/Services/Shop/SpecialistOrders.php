@@ -39,13 +39,19 @@ final class SpecialistOrders
     }
 
     /**
+     * One page of orders. Released and Cancelled follow the period (the
+     * website's period buttons; null is every order).
+     *
+     * @param  array{0: string, 1: string}|null  $dates
      * @return LengthAwarePaginator<int, array<string, mixed>>
      */
-    public static function page(string $show, ?string $search): LengthAwarePaginator
+    public static function page(string $show, ?string $search, ?array $dates = null): LengthAwarePaginator
     {
         return Order::query()
             ->with(['items', 'student', 'handler', 'standingPayment'])
             ->when($show !== 'all', fn (Builder $query) => $query->where('status', $show))
+            ->when($dates !== null && $show === 'picked_up', fn (Builder $query) => $query->whereBetween('picked_up_at', $dates))
+            ->when($dates !== null && $show === 'cancelled', fn (Builder $query) => $query->whereBetween('cancelled_at', $dates))
             ->when($search !== null, fn (Builder $query) => $query->where(fn (Builder $matches) => $matches
                 ->whereLike('number', "%{$search}%")
                 ->orWhereHas('student', fn (Builder $students) => $students->whereLike('name', "%{$search}%"))
@@ -85,8 +91,11 @@ final class SpecialistOrders
             'status_label' => $order->status->staffLabel(),
             'handled_by' => $order->handler?->name,
             // The OR# the cashier typed, to find and check the order before release.
-            // Who took the payment and how is the cashier's record.
+            // Who took the payment is the cashier's record.
             'or_number' => $order->standingPayment?->or_number,
+            // "OR# 0012345", or the old receipt number of a payment from before OR#s.
+            'payment_reference' => $order->standingPayment === null ? null : ucfirst($order->standingPayment->reference()),
+            'payment_method' => $order->standingPayment?->method->label(),
         ];
     }
 
@@ -169,19 +178,25 @@ final class SpecialistOrders
     }
 
     /**
-     * How many orders there are of each status, for the tabs.
+     * How many orders there are of each status, for the cards.
      *
+     * @param  array{0: string, 1: string}|null  $dates
      * @return array{paid: int, placed: int, picked_up: int, cancelled: int}
      */
-    public static function counts(): array
+    public static function counts(?array $dates = null): array
     {
         $counts = Order::query()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
 
         return [
             'paid' => (int) ($counts[OrderStatus::Paid->value] ?? 0),
             'placed' => (int) ($counts[OrderStatus::Placed->value] ?? 0),
-            'picked_up' => (int) ($counts[OrderStatus::PickedUp->value] ?? 0),
-            'cancelled' => (int) ($counts[OrderStatus::Cancelled->value] ?? 0),
+            // Released and Cancelled in the period, as their lists.
+            'picked_up' => $dates === null
+                ? (int) ($counts[OrderStatus::PickedUp->value] ?? 0)
+                : Order::query()->where('status', OrderStatus::PickedUp)->whereBetween('picked_up_at', $dates)->count(),
+            'cancelled' => $dates === null
+                ? (int) ($counts[OrderStatus::Cancelled->value] ?? 0)
+                : Order::query()->where('status', OrderStatus::Cancelled)->whereBetween('cancelled_at', $dates)->count(),
         ];
     }
 }

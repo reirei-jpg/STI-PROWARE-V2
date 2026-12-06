@@ -62,7 +62,7 @@ test('the Preorders card counts the slips still waiting for their items, unpaid 
         ->assertJsonPath('data.0.slips', [[
             'slip_id' => $unpaid->id, 'number' => $unpaid->number, 'buyer_name' => 'Juan Dela Cruz',
             'buyer_id_number' => $juan->idNumber(), 'is_staff' => false, 'product_name' => 'STI Pullover Hoodie',
-            'items' => 'L × 2', 'pieces' => 2, 'amount_centavos' => 170000, 'paid' => false, 'paid_on' => null,
+            'items' => 'L × 2', 'pieces' => 2, 'amount_centavos' => 170000, 'paid' => false, 'paid_on' => null, 'or_number' => null,
             'pay_from' => '2026-11-16', 'pay_until' => '2026-11-20',
         ]]);
 
