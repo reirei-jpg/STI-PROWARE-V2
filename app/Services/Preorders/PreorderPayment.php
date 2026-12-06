@@ -26,7 +26,7 @@ use Illuminate\Validation\ValidationException;
  * there is no refund. A payment recorded by mistake can be undone by the
  * cashier the same day, before the items arrive (UndoPreorderPayment).
  *
- * @phpstan-type SlipView array{kind: string, school: string, address_lines: list<string>, slip_id: int, number: string|null, date: string|null, student_name: string, student_id: string|null, section: string|null, is_staff: bool, product_id: int, product_name: string, items: list<array{quantity: int, item: string, unit_price_centavos: int, amount_centavos: int}>, total_centavos: int, status: string, status_label: string, closed_on: string|null, paid_on: string|null, received_by: string|null, qr_svg: string}
+ * @phpstan-type SlipView array{kind: string, school: string, address_lines: list<string>, slip_id: int, number: string|null, date: string|null, student_name: string, student_id: string|null, section: string|null, is_staff: bool, product_id: int, product_name: string, items: list<array{quantity: int, item: string, unit_price_centavos: int, amount_centavos: int}>, total_centavos: int, status: string, status_label: string, closed_on: string|null, paid_on: string|null, received_by: string|null, or_number: string|null, qr_svg: string}
  */
 final class PreorderPayment
 {
@@ -75,6 +75,8 @@ final class PreorderPayment
             'closed_on' => $slip->product->preorders_close_on?->toDateString(),
             'paid_on' => $slip->paid_at?->toDateString(),
             'received_by' => $slip->payer?->name,
+            // The OR# the cashier typed (none before 25 Nov 2026), to check before release.
+            'or_number' => $slip->isPaid() ? PaymentRecorder::standing($slip)?->or_number : null,
             'qr_svg' => IssuanceSlip::qrSvg($slip->code),
         ];
     }

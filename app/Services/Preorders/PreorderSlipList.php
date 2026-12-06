@@ -3,6 +3,7 @@
 namespace App\Services\Preorders;
 
 use App\Enums\PreorderStatus;
+use App\Models\Payment;
 use App\Models\Preorder;
 use App\Models\PreorderSlip;
 use App\Models\User;
@@ -19,7 +20,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
  * shows one card per buyer with all their slips, since a buyer who
  * preordered two items has two slips (one per press of Preorder).
  *
- * @phpstan-type SlipRow array{slip_id: int, number: string|null, buyer_name: string, buyer_id_number: string|null, is_staff: bool, product_name: string, items: string, pieces: int, amount_centavos: int, paid: bool, paid_on: string|null, pay_from: string|null, pay_until: string|null}
+ * @phpstan-type SlipRow array{slip_id: int, number: string|null, buyer_name: string, buyer_id_number: string|null, is_staff: bool, product_name: string, items: string, pieces: int, amount_centavos: int, paid: bool, paid_on: string|null, or_number: string|null, pay_from: string|null, pay_until: string|null}
  * @phpstan-type BuyerRow array{buyer_id: int, buyer_name: string, buyer_id_number: string|null, is_staff: bool, unpaid_slips: int, unpaid_centavos: int, slips: list<SlipRow>}
  */
 final class PreorderSlipList
@@ -53,7 +54,9 @@ final class PreorderSlipList
         $matching = self::query($tab)
             ->when($search !== null, fn (Builder $slips) => $slips->where(fn (Builder $found) => $found
                 ->whereLike('number', "%{$search}%")
-                ->orWhereHas('student', fn (Builder $buyer) => $buyer->whereLike('name', "%{$search}%"))))
+                ->orWhereHas('student', fn (Builder $buyer) => $buyer->whereLike('name', "%{$search}%"))
+                // The OR# the cashier typed (6 Dec 2026).
+                ->orWhereIn('id', Payment::query()->valid()->whereNotNull('preorder_slip_id')->whereRaw('lower(or_number) like ?', ['%'.mb_strtolower($search).'%'])->select('preorder_slip_id'))))
             ->select('user_id');
         $ofBuyer = fn () => self::query($tab)->whereColumn('preorder_slips.user_id', 'users.id');
 
@@ -68,7 +71,7 @@ final class PreorderSlipList
         // Every slip of the buyers on this page, unpaid first, then the oldest.
         $slips = self::query($tab)
             ->whereIn('user_id', $page->getCollection()->modelKeys())
-            ->with(['student', 'product', 'preorders.variant'])
+            ->with(['student', 'product', 'preorders.variant', 'standingPayment'])
             ->orderByRaw('case when paid_at is null then 0 else 1 end')
             ->orderBy('id')
             ->get()
@@ -142,6 +145,7 @@ final class PreorderSlipList
             'amount_centavos' => $slip->paid_centavos ?? (int) $preorders->sum(fn (Preorder $preorder): int => PreorderSlip::amountOf($preorder->setRelation('product', $product))),
             'paid' => $slip->isPaid(),
             'paid_on' => $slip->paid_at?->toDateString(),
+            'or_number' => $slip->standingPayment?->or_number,
             'pay_from' => $product->preorder_pay_from?->toDateString(),
             'pay_until' => $product->preorder_pay_from === null ? null : $product->preorders_close_on?->toDateString(),
         ];

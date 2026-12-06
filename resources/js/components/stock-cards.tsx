@@ -678,6 +678,8 @@ type PreorderSlipRow = {
     amount_centavos: number;
     paid: boolean;
     paid_on: string | null;
+    /** The OR# the cashier typed (none before 25 Nov 2026). */
+    or_number: string | null;
     pay_from: string | null;
     pay_until: string | null;
 };
@@ -793,8 +795,8 @@ function PreorderSlipsList({
                         setPage(1);
                     }}
                     maxLength={120}
-                    placeholder="Search slip number or buyer name"
-                    aria-label="Search slip number or buyer name"
+                    placeholder="Search slip number, OR# or buyer name"
+                    aria-label="Search slip number, OR# or buyer name"
                     className="h-10 w-full rounded-xl border border-slate-200 px-3.5 text-sm text-slate-900 outline-none focus:border-[#0D6EFD] focus:ring-2 focus:ring-blue-100"
                 />
             </div>
@@ -816,7 +818,7 @@ function PreorderSlipsList({
                 ) : buyers.length === 0 ? (
                     <p className="px-6 py-12 text-center text-sm text-slate-500">
                         {search.trim() !== ''
-                            ? `No slip or buyer in ${slipTabs.find((item) => item.key === tab)?.label} matches "${search.trim()}".`
+                            ? `No slip, OR# or buyer in ${slipTabs.find((item) => item.key === tab)?.label} matches "${search.trim()}".`
                             : tab === 'to_verify'
                               ? 'Every preorder slip waiting for its items is paid.'
                               : tab === 'paid'
@@ -878,12 +880,23 @@ function PreorderSlipsList({
                                                     </span>{' '}
                                                     ·{' '}
                                                     {row.paid ? (
-                                                        <span className="font-bold text-emerald-700">
-                                                            Paid{' '}
-                                                            {formatDateOrdered(
-                                                                row.paid_on,
+                                                        <>
+                                                            <span className="font-bold text-emerald-700">
+                                                                Paid{' '}
+                                                                {formatDateOrdered(
+                                                                    row.paid_on,
+                                                                )}
+                                                            </span>
+                                                            {row.or_number && (
+                                                                <span className="font-mono font-bold text-slate-800">
+                                                                    {' '}
+                                                                    · OR#{' '}
+                                                                    {
+                                                                        row.or_number
+                                                                    }
+                                                                </span>
                                                             )}
-                                                        </span>
+                                                        </>
                                                     ) : (
                                                         <span className="font-bold text-amber-700">
                                                             {row.pay_until ===

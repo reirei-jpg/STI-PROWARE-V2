@@ -234,6 +234,10 @@ export type SpecialistOrderRow = OrderRow & {
     handled_by: string | null;
     /** The OR# the cashier typed when it was paid (none before 25 Nov 2026). */
     or_number?: string | null;
+    /** "OR# 0012345", or "Receipt RCT-2026-000015" for a payment from before OR#s. */
+    payment_reference?: string | null;
+    /** Cash or GCash. */
+    payment_method?: string | null;
 };
 
 /** An order's issuance slip, as on STI College-Ormoc's paper form. */
@@ -305,6 +309,8 @@ export type PreorderSlipData = {
     paid_on: string | null;
     /** The Specialist who marked it paid. */
     received_by: string | null;
+    /** The OR# the cashier typed (none before 25 Nov 2026). */
+    or_number?: string | null;
     qr_svg: string;
 };
 

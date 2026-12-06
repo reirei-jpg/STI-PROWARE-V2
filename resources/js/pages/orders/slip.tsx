@@ -65,11 +65,14 @@ export default function OrderSlip({
     code,
     result,
     preorderResult,
+    foundBy = null,
 }: {
     code: string;
     result: SlipResult | null;
     /** A preorder slip (PR-0001) when the code is not an order's. */
     preorderResult: PreorderSlipResult | null;
+    /** Found by the OR# typed, and the day the cashier undid that payment, if so. */
+    foundBy?: { or_number: string; undone_on: string | null } | null;
 }) {
     // While the order is open the page checks it every 10 seconds, so when
     // it is released, cancelled or expires elsewhere (the phone, another
@@ -120,7 +123,26 @@ export default function OrderSlip({
                     }
                 />
 
-                <SlipScanBox key={code} />
+                <SlipScanBox
+                    key={code}
+                    initialCode={code}
+                    compact
+                    openLabel="Open"
+                >
+                    {foundBy &&
+                        (foundBy.undone_on === null ? (
+                            <p className="mt-2 text-sm font-bold text-slate-600">
+                                Found by OR# {foundBy.or_number}
+                            </p>
+                        ) : (
+                            <p className="mt-2 text-sm font-bold text-red-600">
+                                OR# {foundBy.or_number} was undone by the
+                                cashier on {foundBy.undone_on}. Check the{' '}
+                                {result ? 'order' : 'preorder slip'} below
+                                before releasing anything.
+                            </p>
+                        ))}
+                </SlipScanBox>
 
                 {result === null && preorderResult !== null ? (
                     <PreorderPayment result={preorderResult} />
@@ -194,9 +216,7 @@ function PreorderPayment({ result }: { result: PreorderSlipResult }) {
                           : 'border-red-200 bg-red-50 text-red-900',
                 )}
             >
-                {paid ? (
-                    <CheckCircle2 size={30} className="shrink-0" />
-                ) : result.can_mark_paid ? (
+                {paid ? null : result.can_mark_paid ? (
                     <Banknote size={30} className="shrink-0" />
                 ) : (
                     <ShieldAlert size={30} className="shrink-0" />
@@ -216,8 +236,8 @@ function PreorderPayment({ result }: { result: PreorderSlipResult }) {
                     <p className="text-sm">
                         {paid
                             ? result.can_release
-                                ? `${formatUnits(readyPieces, 'Piece')} arrived for ${slip.student_name} and ${readyPieces === 1 ? 'has' : 'have'} been paid. Hand ${readyPieces === 1 ? 'it' : 'them'} over, then select Release.`
-                                : result.release_refusal
+                                ? `${formatUnits(readyPieces, 'Piece')} arrived for ${slip.student_name} and ${readyPieces === 1 ? 'has' : 'have'} been paid${slip.or_number ? ` (OR# ${slip.or_number})` : ''}. Hand ${readyPieces === 1 ? 'it' : 'them'} over, then select Release.`
+                                : `${result.release_refusal ?? ''}${slip.or_number ? ` Paid with OR# ${slip.or_number}.` : ''}`
                             : !result.can_mark_paid
                               ? result.refusal
                               : `${slip.student_name} must pay ${formatPeso(slip.total_centavos)} for ${slip.product_name} at the cashier. The cashier records the payment.`}
@@ -253,7 +273,18 @@ function PreorderPayment({ result }: { result: PreorderSlipResult }) {
                                 ))}
                             </ul>
                             <p className="mt-2 text-sm text-slate-500">
-                                Already paid: nothing to collect.
+                                Already paid
+                                {slip.paid_on &&
+                                    ` ${formatDateOrdered(slip.paid_on)}`}
+                                {slip.or_number && (
+                                    <>
+                                        {' · '}
+                                        <span className="font-mono font-bold text-slate-800">
+                                            OR# {slip.or_number}
+                                        </span>
+                                    </>
+                                )}
+                                : nothing to collect.
                             </p>
                         </div>
                         <button
@@ -262,13 +293,11 @@ function PreorderPayment({ result }: { result: PreorderSlipResult }) {
                             onClick={() => setReleasing(true)}
                             className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-black text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
                         >
-                            {busy ? (
+                            {busy && (
                                 <LoaderCircle
                                     size={16}
                                     className="animate-spin"
                                 />
-                            ) : (
-                                <CheckCircle2 size={16} />
                             )}
                             Release {formatUnits(readyPieces, 'Piece')}
                         </button>
@@ -298,10 +327,11 @@ function NotFound({ code }: { code: string }) {
                 Not a PROWARE slip
             </h2>
             <p className="mx-auto mt-1 max-w-md text-sm text-slate-500">
-                No order or preorder has the code{' '}
+                No order, preorder slip or OR# matches{' '}
                 <strong className="break-all text-slate-700">{code}</strong>.
                 Scan the slip again, or type its number (PW-0042, or PR-0007 for
-                a preorder). The student can also open the slip from My Orders.
+                a preorder) or the OR# on the official receipt. The buyer can
+                also open the slip from My Orders.
             </p>
         </section>
     );
@@ -319,9 +349,9 @@ function ReleaseVerdict({ order }: { order: SpecialistOrderRow }) {
             case 'paid':
                 return {
                     tone: 'green' as const,
-                    icon: <CheckCircle2 size={30} />,
+                    icon: null,
                     title: 'Ready for release',
-                    text: `Paid at the cashier on ${formatDateTime(order.paid_at)}. Hand over the items, then select Release.`,
+                    text: `Paid at the cashier on ${formatDateTime(order.paid_at)}${order.payment_reference ? ` (${order.payment_reference})` : ''}. Hand over the items, then select Release.`,
                 };
             case 'placed':
                 return {
@@ -364,9 +394,11 @@ function ReleaseVerdict({ order }: { order: SpecialistOrderRow }) {
                       : 'bg-red-600 text-white shadow-red-600/20',
             )}
         >
-            <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-white/20">
-                {verdict.icon}
-            </span>
+            {verdict.icon && (
+                <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-white/20">
+                    {verdict.icon}
+                </span>
+            )}
             <div>
                 <p className="text-xl font-black tracking-wide uppercase">
                     {verdict.title}
@@ -470,7 +502,14 @@ function ReleaseCard({ result }: { result: SlipResult }) {
                         </p>
                         <p className="text-xs font-semibold text-emerald-900">
                             {formatDateTime(order.paid_at)}
+                            {order.payment_method &&
+                                ` · ${order.payment_method}`}
                         </p>
+                        {order.payment_reference && (
+                            <p className="mt-0.5 font-mono text-sm font-black text-emerald-900">
+                                {order.payment_reference}
+                            </p>
+                        )}
                     </div>
                     {shortLines.length > 0 && (
                         <Check tone="amber">
@@ -491,10 +530,8 @@ function ReleaseCard({ result }: { result: SlipResult }) {
                         data-test="release-button"
                         className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3.5 text-base font-black text-white shadow-lg shadow-emerald-600/25 transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
                     >
-                        {busy ? (
+                        {busy && (
                             <LoaderCircle size={18} className="animate-spin" />
-                        ) : (
-                            <CheckCircle2 size={18} />
                         )}
                         Release the items
                     </button>

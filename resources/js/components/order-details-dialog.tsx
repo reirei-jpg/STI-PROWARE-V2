@@ -1,37 +1,30 @@
-import { Link, router } from '@inertiajs/react';
-import {
-    CheckCircle2,
-    Circle,
-    LoaderCircle,
-    QrCode,
-    ShoppingBag,
-    X,
-    XCircle,
-} from 'lucide-react';
+import { router } from '@inertiajs/react';
+import { LoaderCircle, Printer, ShoppingBag } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import OrderController from '@/actions/App/Http/Controllers/OrderController';
 import ConfirmDialog from '@/components/confirm-dialog';
-import OrderItems, { OrderStatusBadge } from '@/components/order-items';
-import {
-    Dialog,
-    DialogClose,
-    DialogContent,
-    DialogDescription,
-    DialogTitle,
-} from '@/components/ui/dialog';
+import { orderCardLabels, OrderStatusBadge } from '@/components/order-items';
 import StaffTag from '@/components/staff-tag';
+import {
+    secondaryButtonClassName,
+    StockDialogFooter,
+    StockDialogTop,
+    stockDialogClassName,
+} from '@/components/stock-dialog';
+import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
 import { formatDateOrdered, formatDateTime, formatPeso } from '@/lib/format';
+import { formatUnits } from '@/lib/units';
 import { cn } from '@/lib/utils';
 import type { SpecialistOrderRow } from '@/types';
 
 /**
- * One student's order on the Specialist's Student Orders page, opened with
- * View Details: the student, every item with its price, the total, what
- * happened so far (placed, released or cancelled, and by whom), and only the
- * steps that apply: Release once the buyer has paid (the items leave the
- * shelf only then, as many as are left; a release is final) and Open slip.
- * Only the buyer can cancel an order.
+ * One order on the Specialist's Orders page, opened with View (new look,
+ * 6 Dec 2026, in the shared pop-up look): the order number with its status
+ * and the buyer, 4 key facts (Total, Placed, Paid with the OR#, Released or
+ * Cancelled), every item with its price, and at the bottom Print Slip and
+ * Release once the buyer has paid (the items leave the shelf only then, as
+ * many as are left; a release is final). Only the buyer can cancel an order.
  */
 export default function OrderDetailsDialog({
     order,
@@ -40,205 +33,366 @@ export default function OrderDetailsDialog({
 }: {
     order: SpecialistOrderRow | null;
     onClose: () => void;
-    /** After a step worked, e.g. to keep showing the order once it moved tabs. */
+    /** After a step worked, e.g. to keep showing the order once it moved cards. */
     onActed?: (orderId: number) => void;
 }) {
     const [busy, setBusy] = useState(false);
     const [confirmingRelease, setConfirmingRelease] = useState(false);
 
-    const act = (url: string, data: Record<string, boolean> = {}) => {
+    const release = () => {
         const orderId = order?.id;
+
+        if (orderId === undefined) {
+            return;
+        }
+
         setBusy(true);
-        router.post(url, data, {
-            preserveScroll: true,
-            onSuccess: () => {
-                if (orderId !== undefined) {
-                    onActed?.(orderId);
-                }
+        router.post(
+            OrderController.release(orderId).url,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => onActed?.(orderId),
+                onFinish: () => {
+                    setBusy(false);
+                    setConfirmingRelease(false);
+                },
             },
-            onFinish: () => {
-                setBusy(false);
-                setConfirmingRelease(false);
-            },
-        });
+        );
     };
 
-    // Release only once the cashier marked it paid (panel revision, 20 Nov 2026).
-    const paid = order?.status === 'paid';
+    const pieces =
+        order?.items.reduce(
+            (sum, item) => sum + item.quantity * item.pieces_per_unit,
+            0,
+        ) ?? 0;
 
     return (
         <Dialog
             open={order !== null}
             onOpenChange={(open) => !open && onClose()}
         >
-            <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden rounded-3xl border-slate-200 p-0 sm:max-w-2xl [&>button:last-child]:hidden">
+            <DialogContent className={stockDialogClassName}>
                 {order && (
                     <>
-                        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
-                            <div className="flex items-start gap-3">
-                                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
-                                    <ShoppingBag size={22} />
-                                </span>
-                                <div>
-                                    <DialogTitle className="flex flex-wrap items-center gap-2 text-lg font-black text-slate-900">
-                                        Order {order.number}
-                                        <OrderStatusBadge order={order} />
-                                    </DialogTitle>
-                                    <DialogDescription className="text-sm text-slate-500">
-                                        <span className="font-bold text-slate-700">
-                                            {order.student_name}
-                                        </span>
-                                        {order.is_staff && (
-                                            <>
-                                                {' '}
-                                                <StaffTag />
-                                            </>
-                                        )}
-                                        {order.student_id &&
-                                            ` · ID ${order.student_id}`}
-                                        {order.student_section &&
-                                            ` · ${order.student_section}`}
-                                        {' · '}
-                                        {order.items.length}{' '}
-                                        {order.items.length === 1
-                                            ? 'item'
-                                            : 'items'}
-                                    </DialogDescription>
-                                </div>
-                            </div>
-                            <DialogClose className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
-                                <X size={20} />
-                                <span className="sr-only">Close</span>
-                            </DialogClose>
-                        </div>
-
-                        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
-                            <section>
-                                <h3 className="text-xs font-black tracking-wide text-slate-400 uppercase">
-                                    Items
-                                </h3>
-                                <div className="mt-2 rounded-2xl border border-slate-100 bg-slate-50/60">
-                                    <OrderItems order={order} />
-                                </div>
-                            </section>
-
-                            <section>
-                                <h3 className="text-xs font-black tracking-wide text-slate-400 uppercase">
-                                    History
-                                </h3>
-                                <ol className="mt-2 space-y-2.5">
-                                    <HistoryStep done>
-                                        Placed {formatDateTime(order.placed_at)}
-                                    </HistoryStep>
-                                    {order.status !== 'cancelled' && (
-                                        <HistoryStep
-                                            done={order.paid_at !== null}
-                                        >
-                                            {order.paid_at !== null
-                                                ? `Paid at the cashier on ${formatDateTime(order.paid_at)}: ${formatPeso(order.total_centavos)}`
-                                                : `Payment pending: ${formatPeso(order.total_centavos)} to be paid at the cashier`}
-                                        </HistoryStep>
+                        <StockDialogTop
+                            icon={ShoppingBag}
+                            label="Order"
+                            title={order.number ?? 'Order'}
+                            badge={
+                                <OrderStatusBadge
+                                    order={order}
+                                    label={
+                                        order.expired
+                                            ? 'Expired'
+                                            : orderCardLabels[order.status]
+                                    }
+                                />
+                            }
+                            subtitle={
+                                <>
+                                    {order.student_name}
+                                    {order.is_staff && (
+                                        <>
+                                            {' '}
+                                            <StaffTag />
+                                        </>
                                     )}
-                                    {order.status === 'cancelled' ? (
-                                        <HistoryStep done tone="red">
-                                            {order.expired
-                                                ? `Expired: not released by ${order.pick_up_by ? formatDateOrdered(order.pick_up_by) : 'its pick-up date'}`
-                                                : `Cancelled ${formatDateTime(order.cancelled_at)}`}
-                                            {!order.expired &&
-                                                order.handled_by &&
-                                                ` by ${order.handled_by}`}
-                                            {!order.expired &&
-                                                order.cancel_reason && (
-                                                    <span className="block text-slate-500">
-                                                        Reason:{' '}
-                                                        {order.cancel_reason}
-                                                    </span>
-                                                )}
-                                        </HistoryStep>
+                                    {[
+                                        order.student_id,
+                                        order.student_section,
+                                        formatUnits(pieces, 'Piece'),
+                                    ]
+                                        .filter(Boolean)
+                                        .map((part) => ` · ${part}`)
+                                        .join('')}
+                                </>
+                            }
+                        />
+
+                        <div className="min-h-0 overflow-y-auto">
+                            <dl className="grid grid-cols-2 border-b border-slate-100 bg-slate-50/60 sm:grid-cols-4 sm:divide-x sm:divide-slate-100">
+                                <Fact label="Total">
+                                    {formatPeso(order.total_centavos)}
+                                </Fact>
+                                <Fact
+                                    label="Placed"
+                                    note={timeOf(order.placed_at)}
+                                >
+                                    {formatDateOrdered(order.placed_at)}
+                                </Fact>
+                                <Fact
+                                    label="Paid"
+                                    // "Cash · OR# 0012345"; an old receipt by its number alone, to fit.
+                                    note={[
+                                        order.payment_method,
+                                        order.payment_reference?.replace(
+                                            /^Receipt /,
+                                            '',
+                                        ),
+                                    ]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                >
+                                    {order.paid_at ? (
+                                        formatDateOrdered(order.paid_at)
                                     ) : (
-                                        <HistoryStep
-                                            done={order.status === 'picked_up'}
-                                        >
-                                            {order.status === 'picked_up'
-                                                ? `Released ${formatDateTime(order.picked_up_at)}${order.handled_by ? ` by ${order.handled_by}` : ''}`
-                                                : 'Release pending'}
-                                        </HistoryStep>
+                                        <span className="text-amber-700">
+                                            Not yet
+                                        </span>
                                     )}
-                                </ol>
-                            </section>
-
-                            {paid && (
-                                <section className="space-y-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
-                                    <h3 className="text-xs font-black tracking-wide text-emerald-800 uppercase">
-                                        Release
-                                    </h3>
-                                    <button
-                                        type="button"
-                                        disabled={busy}
-                                        onClick={() =>
-                                            setConfirmingRelease(true)
+                                </Fact>
+                                {order.status === 'cancelled' ? (
+                                    <Fact
+                                        label={
+                                            order.expired
+                                                ? 'Expired'
+                                                : 'Cancelled'
                                         }
-                                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-black text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                        note={
+                                            order.expired
+                                                ? null
+                                                : timeOf(order.cancelled_at)
+                                        }
                                     >
-                                        {busy ? (
-                                            <LoaderCircle
-                                                size={17}
-                                                className="animate-spin"
-                                            />
+                                        <span className="text-red-600">
+                                            {formatDateOrdered(
+                                                order.expired
+                                                    ? order.pick_up_by
+                                                    : order.cancelled_at,
+                                            )}
+                                        </span>
+                                    </Fact>
+                                ) : (
+                                    <Fact
+                                        label="Released"
+                                        note={
+                                            order.picked_up_at
+                                                ? `${timeOf(order.picked_up_at)}${order.handled_by ? ` · by ${order.handled_by}` : ''}`
+                                                : null
+                                        }
+                                    >
+                                        {order.picked_up_at ? (
+                                            formatDateOrdered(
+                                                order.picked_up_at,
+                                            )
                                         ) : (
-                                            <CheckCircle2 size={17} />
+                                            <span className="text-amber-700">
+                                                Not yet
+                                            </span>
                                         )}
-                                        Release the items
-                                    </button>
-                                    <p className="text-xs font-semibold text-emerald-900/70">
-                                        Payment recorded at the cashier. The
-                                        items will be deducted from stock
-                                        immediately. This action cannot be
-                                        undone.
-                                    </p>
-                                </section>
-                            )}
-                            {order.status === 'placed' && (
-                                <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
-                                    Awaiting payment. The items can be released
-                                    once the cashier records the payment.
-                                </p>
-                            )}
+                                    </Fact>
+                                )}
+                            </dl>
+
+                            <h3 className="px-6 pt-3 pb-2 text-xs font-black tracking-wide text-slate-500 uppercase">
+                                Items
+                            </h3>
+                            <table className="w-full text-sm">
+                                <thead className="bg-slate-50">
+                                    <tr>
+                                        <Heading>Item</Heading>
+                                        <Heading>Variant</Heading>
+                                        <Heading right>Qty</Heading>
+                                        <Heading right>Price</Heading>
+                                        <Heading right>Amount</Heading>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {order.items.map((item) => (
+                                        <tr
+                                            key={item.id}
+                                            className="border-t border-slate-100 align-top"
+                                        >
+                                            <td className="py-2.5 pr-3 pl-6">
+                                                <p className="font-bold text-slate-900">
+                                                    {item.product_name}
+                                                </p>
+                                                {item.set_name && (
+                                                    <p className="text-xs font-bold text-blue-700">
+                                                        Part of {item.set_name}
+                                                    </p>
+                                                )}
+                                                {item.quantity_short > 0 && (
+                                                    <p className="text-xs font-bold text-red-600">
+                                                        {formatUnits(
+                                                            item.quantity_short,
+                                                            item.unit_name,
+                                                        )}{' '}
+                                                        short: sold to buyers
+                                                        who paid first
+                                                    </p>
+                                                )}
+                                            </td>
+                                            <td className="px-3 py-2.5 text-slate-700">
+                                                {item.variant_label ?? '—'}
+                                            </td>
+                                            <td className="px-3 py-2.5 text-right whitespace-nowrap text-slate-800">
+                                                {item.pieces_per_unit > 1
+                                                    ? `${formatUnits(item.quantity, item.unit_name)} (${formatUnits(item.quantity * item.pieces_per_unit, 'Piece')})`
+                                                    : formatUnits(
+                                                          item.quantity,
+                                                          'Piece',
+                                                      )}
+                                            </td>
+                                            <td className="px-3 py-2.5 text-right whitespace-nowrap text-slate-700">
+                                                {formatPeso(
+                                                    item.unit_price_centavos,
+                                                )}
+                                            </td>
+                                            <td className="py-2.5 pr-6 pl-3 text-right font-bold whitespace-nowrap text-slate-900">
+                                                {formatPeso(
+                                                    item.line_total_centavos,
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                    {order.items.length > 1 && (
+                                        <tr className="border-t border-slate-200 bg-slate-50 font-black text-slate-900">
+                                            <td className="py-2.5 pr-3 pl-6">
+                                                Total
+                                            </td>
+                                            <td />
+                                            <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                                                {formatUnits(pieces, 'Piece')}
+                                            </td>
+                                            <td />
+                                            <td className="py-2.5 pr-6 pl-3 text-right whitespace-nowrap">
+                                                {formatPeso(
+                                                    order.total_centavos,
+                                                )}
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-6 py-4">
-                            <div className="flex flex-wrap gap-2">
-                                {order.status !== 'cancelled' && (
-                                    <Link
-                                        href={OrderController.slip({
-                                            query: {
-                                                code:
-                                                    order.slip_code ??
-                                                    order.number ??
-                                                    '',
-                                            },
-                                        })}
-                                        className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-black text-blue-700 transition hover:bg-blue-100"
-                                    >
-                                        <QrCode size={16} />
-                                        Open slip
-                                    </Link>
-                                )}
-                            </div>
-                        </div>
+                        <StockDialogFooter info={footerNote(order)}>
+                            <DialogClose className={secondaryButtonClassName}>
+                                Close
+                            </DialogClose>
+                            {order.status !== 'cancelled' && (
+                                <a
+                                    href={
+                                        OrderController.printSlip(order.id).url
+                                    }
+                                    target="_blank"
+                                    rel="noopener"
+                                    className={secondaryButtonClassName}
+                                >
+                                    <Printer size={16} />
+                                    Print Slip
+                                </a>
+                            )}
+                            {/* Release only once the cashier marked it paid (panel revision, 20 Nov 2026). */}
+                            {order.status === 'paid' && (
+                                <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => setConfirmingRelease(true)}
+                                    className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    {busy && (
+                                        <LoaderCircle
+                                            size={16}
+                                            className="animate-spin"
+                                        />
+                                    )}
+                                    Release the Items
+                                </button>
+                            )}
+                        </StockDialogFooter>
 
                         <ConfirmReleaseDialog
                             order={confirmingRelease ? order : null}
                             busy={busy}
-                            onConfirm={() =>
-                                act(OrderController.release(order.id).url)
-                            }
+                            onConfirm={release}
                             onClose={() => setConfirmingRelease(false)}
                         />
                     </>
                 )}
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** What the Specialist does next, or what happened, in one line. */
+function footerNote(order: SpecialistOrderRow): ReactNode {
+    switch (order.status) {
+        case 'paid':
+            return 'Hand over the items, then select Release.';
+        case 'placed':
+            return 'Awaiting payment. The items can be released once the cashier records the payment.';
+        case 'picked_up':
+            return `Released ${formatDateTime(order.picked_up_at)}${order.handled_by ? ` by ${order.handled_by}` : ''}.`;
+        default:
+            return order.expired ? (
+                `Not released by ${order.pick_up_by ? formatDateOrdered(order.pick_up_by) : 'its pick-up date'}.`
+            ) : (
+                <span className="text-red-700">
+                    Cancelled
+                    {order.handled_by && ` by ${order.handled_by}`}
+                    {order.cancel_reason && `. Reason: ${order.cancel_reason}`}
+                </span>
+            );
+    }
+}
+
+/** "12:17 PM" of a date and time; null without one. */
+function timeOf(value: string | null | undefined): string | null {
+    if (!value) {
+        return null;
+    }
+
+    return new Date(value).toLocaleTimeString('en-PH', {
+        hour: 'numeric',
+        minute: '2-digit',
+    });
+}
+
+function Fact({
+    label,
+    note = null,
+    children,
+}: {
+    label: string;
+    note?: string | null;
+    children: ReactNode;
+}) {
+    return (
+        <div className="min-w-0 px-6 py-3">
+            <dt className="text-[11px] font-black tracking-wide text-slate-400 uppercase">
+                {label}
+            </dt>
+            <dd className="mt-0.5 text-[15px] font-black text-slate-900">
+                {children}
+            </dd>
+            {note && (
+                <dd className="truncate text-xs font-bold text-slate-500">
+                    {note}
+                </dd>
+            )}
+        </div>
+    );
+}
+
+function Heading({
+    right = false,
+    children,
+}: {
+    right?: boolean;
+    children: ReactNode;
+}) {
+    return (
+        <th
+            className={cn(
+                'px-3 py-2.5 text-xs font-black tracking-wide whitespace-nowrap text-slate-500 uppercase first:pl-6 last:pr-6',
+                right ? 'text-right' : 'text-left',
+            )}
+        >
+            {children}
+        </th>
     );
 }
 
@@ -282,42 +436,5 @@ export function ConfirmReleaseDialog({
             onConfirm={onConfirm}
             onClose={onClose}
         />
-    );
-}
-
-function HistoryStep({
-    done,
-    tone = 'green',
-    children,
-}: {
-    done: boolean;
-    tone?: 'green' | 'red';
-    children: ReactNode;
-}) {
-    return (
-        <li className="flex items-start gap-2.5 text-sm">
-            {done ? (
-                tone === 'red' ? (
-                    <XCircle
-                        size={18}
-                        className="mt-0.5 shrink-0 text-red-500"
-                    />
-                ) : (
-                    <CheckCircle2
-                        size={18}
-                        className="mt-0.5 shrink-0 text-emerald-500"
-                    />
-                )
-            ) : (
-                <Circle size={18} className="mt-0.5 shrink-0 text-slate-300" />
-            )}
-            <span
-                className={cn(
-                    done ? 'font-semibold text-slate-800' : 'text-slate-400',
-                )}
-            >
-                {children}
-            </span>
-        </li>
     );
 }

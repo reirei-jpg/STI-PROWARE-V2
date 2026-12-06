@@ -6,10 +6,12 @@ use App\Enums\PreorderStatus;
 use App\Services\Shop\ShopPrice;
 use Database\Factories\PreorderSlipFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -34,6 +36,7 @@ use Illuminate\Support\Str;
  * @property-read User $student
  * @property-read Product $product
  * @property-read User|null $payer
+ * @property-read Payment|null $standingPayment
  */
 #[Fillable(['batch', 'user_id', 'product_id'])]
 class PreorderSlip extends Model
@@ -112,6 +115,16 @@ class PreorderSlip extends Model
     public function payer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'paid_by');
+    }
+
+    /**
+     * The payment that stands (not voided), with the OR# the cashier typed.
+     *
+     * @return HasOne<Payment, $this>
+     */
+    public function standingPayment(): HasOne
+    {
+        return $this->hasOne(Payment::class)->ofMany(['id' => 'max'], fn (Builder $payments) => $payments->whereNull('voided_at'));
     }
 
     /**

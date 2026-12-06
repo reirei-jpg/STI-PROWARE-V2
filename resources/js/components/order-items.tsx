@@ -15,15 +15,33 @@ const statusClasses: Record<OrderStatus, string> = {
     cancelled: 'bg-red-100 text-red-700',
 };
 
-export function OrderStatusBadge({ order }: { order: OrderRow }) {
+/**
+ * The Specialist's Orders page names each status like its card (6 Dec 2026);
+ * the buyer's screens keep the order's own label.
+ */
+export const orderCardLabels: Record<OrderStatus, string> = {
+    placed: 'Awaiting Payment',
+    paid: 'Ready to Release',
+    picked_up: 'Released',
+    cancelled: 'Cancelled',
+};
+
+export function OrderStatusBadge({
+    order,
+    label,
+}: {
+    order: OrderRow;
+    /** Instead of the order's own label, e.g. its card's name. */
+    label?: string;
+}) {
     return (
         <span
             className={cn(
-                'inline-flex shrink-0 rounded-full px-3 py-1 text-xs font-black',
+                'inline-flex shrink-0 rounded-full px-3 py-1 text-xs font-black whitespace-nowrap',
                 statusClasses[order.status],
             )}
         >
-            {order.status_label}
+            {label ?? order.status_label}
         </span>
     );
 }
