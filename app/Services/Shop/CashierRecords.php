@@ -266,25 +266,62 @@ final class CashierRecords
      */
     public static function dashboard(): array
     {
-        $today = CarbonImmutable::today()->toDateString();
-        $filters = ['period' => 'today', 'date_from' => $today, 'date_to' => $today, 'method' => '', 'type' => '', 'status' => '', 'search' => '', 'group' => 'day'];
+        return [
+            'today' => self::today(),
+            'awaiting' => self::awaitingSummary(),
+            'latest' => array_values(self::query(self::todayFilters())
+                ->with(['cashier', 'voider', 'buyer', 'order', 'preorderSlip.preorders'])
+                ->latest('paid_at')->latest('id')->limit(5)->get()
+                ->map(fn (Payment $payment): array => self::row($payment))->all()),
+            'oldest_awaiting' => array_values(self::awaitingOrdersQuery('')->with('student')->oldest('created_at')->oldest('id')->limit(5)->get()
+                ->map(fn (Order $order): array => self::awaitingOrderRow($order))->all()),
+        ];
+    }
+
+    /**
+     * Today's collections by method, and today's void payments apart.
+     *
+     * @return Totals
+     */
+    public static function today(): array
+    {
+        return self::totals(self::query(self::todayFilters()));
+    }
+
+    /**
+     * How many orders and preorder slips are awaiting payment, and how much they come to.
+     *
+     * @return array{orders: int, slips: int, total_centavos: int}
+     */
+    public static function awaitingSummary(): array
+    {
         $awaitingOrders = self::awaitingOrdersQuery('');
         $awaitingSlips = self::awaitingSlipsQuery('')->with(['student', 'product'])->get();
 
         return [
-            'today' => self::totals(self::query($filters)),
-            'awaiting' => [
-                'orders' => (clone $awaitingOrders)->count(),
-                'slips' => $awaitingSlips->count(),
-                'total_centavos' => (int) (clone $awaitingOrders)->sum('total_centavos') + (int) $awaitingSlips->sum(fn (PreorderSlip $slip): int => $slip->amountDue()),
-            ],
-            'latest' => array_values(self::query($filters)
-                ->with(['cashier', 'voider', 'buyer', 'order', 'preorderSlip.preorders'])
-                ->latest('paid_at')->latest('id')->limit(5)->get()
-                ->map(fn (Payment $payment): array => self::row($payment))->all()),
-            'oldest_awaiting' => array_values($awaitingOrders->with('student')->oldest('created_at')->oldest('id')->limit(5)->get()
-                ->map(fn (Order $order): array => self::awaitingOrderRow($order))->all()),
+            'orders' => (clone $awaitingOrders)->count(),
+            'slips' => $awaitingSlips->count(),
+            'total_centavos' => (int) (clone $awaitingOrders)->sum('total_centavos') + (int) $awaitingSlips->sum(fn (PreorderSlip $slip): int => $slip->amountDue()),
         ];
+    }
+
+    /**
+     * How many orders and preorder slips are awaiting payment, for the
+     * cashier's sidebar badge (same as the Awaiting Payment card).
+     */
+    public static function awaitingCount(): int
+    {
+        return self::awaitingOrdersQuery('')->count() + self::awaitingSlipsQuery('')->count();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function todayFilters(): array
+    {
+        $today = CarbonImmutable::today()->toDateString();
+
+        return ['period' => 'today', 'date_from' => $today, 'date_to' => $today, 'method' => '', 'type' => '', 'status' => '', 'search' => '', 'group' => 'day'];
     }
 
     /**
@@ -318,18 +355,29 @@ final class CashierRecords
             ->oldest('id')
             ->paginate(self::PER_PAGE, pageName: 'slips_page')
             ->withQueryString()
-            ->through(fn (PreorderSlip $slip): array => [
-                'kind' => 'preorder',
-                'id' => $slip->id,
-                'number' => $slip->number,
-                'buyer_name' => $slip->student->name,
-                'buyer_id' => $slip->student->idNumber(),
-                'is_staff' => $slip->student->isEmployee(),
-                'for' => $slip->product->name,
-                'amount_centavos' => $slip->amountDue(),
-                'since' => $slip->created_at?->toIso8601String(),
-                'pay_until' => $slip->product->preorders_close_on?->toDateString(),
-            ]);
+            ->through(fn (PreorderSlip $slip): array => self::awaitingSlipRow($slip));
+    }
+
+    /** Waiting for payment on the cashier's dashboard: this many of each. */
+    public const WAITING_ON_DASHBOARD = 8;
+
+    /**
+     * Waiting for payment on the cashier's web dashboard (6 Dec 2026): the
+     * orders and the preorder slips waiting the longest, up to 8 of each, so
+     * its All / Orders / Preorder Slips filter always has rows to show.
+     *
+     * @return array{orders: list<AwaitingRow>, slips: list<AwaitingRow>}
+     */
+    public static function waiting(): array
+    {
+        return [
+            'orders' => array_values(self::awaitingOrdersQuery('')->with('student')->oldest('created_at')->oldest('id')
+                ->limit(self::WAITING_ON_DASHBOARD)->get()
+                ->map(fn (Order $order): array => self::awaitingOrderRow($order))->all()),
+            'slips' => array_values(self::awaitingSlipsQuery('')->with(['student', 'product'])->oldest('created_at')->oldest('id')
+                ->limit(self::WAITING_ON_DASHBOARD)->get()
+                ->map(fn (PreorderSlip $slip): array => self::awaitingSlipRow($slip))->all()),
+        ];
     }
 
     /**
@@ -359,6 +407,25 @@ final class CashierRecords
                 $query->whereRaw('lower(number) like ?', [$like])
                     ->orWhereHas('student', fn (Builder $buyer) => self::buyerMatches($buyer, $like));
             }));
+    }
+
+    /**
+     * @return AwaitingRow
+     */
+    private static function awaitingSlipRow(PreorderSlip $slip): array
+    {
+        return [
+            'kind' => 'preorder',
+            'id' => $slip->id,
+            'number' => $slip->number,
+            'buyer_name' => $slip->student->name,
+            'buyer_id' => $slip->student->idNumber(),
+            'is_staff' => $slip->student->isEmployee(),
+            'for' => $slip->product->name,
+            'amount_centavos' => $slip->amountDue(),
+            'since' => $slip->created_at?->toIso8601String(),
+            'pay_until' => $slip->product->preorders_close_on?->toDateString(),
+        ];
     }
 
     /**

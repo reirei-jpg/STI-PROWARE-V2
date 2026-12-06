@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\PurchaseOrderItem;
 use App\Services\Deliveries\FollowUp;
 use App\Services\NotificationRow;
+use App\Services\Shop\CashierRecords;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -63,7 +64,8 @@ class HandleInertiaRequests extends Middleware
      * The badges on the staff sidebar (1 Dec 2026): what needs doing.
      * Orders: paid orders to release; Stock In: deliveries not complete after
      * the follow-up days; Products: delivered items not linked to a product;
-     * Awaiting Payment: orders the cashier still has to take payment for.
+     * Awaiting Payment: orders and preorder slips the cashier still has to
+     * take payment for (preorder slips too since 6 Dec 2026).
      *
      * @return array<string, int>|null
      */
@@ -82,7 +84,7 @@ class HandleInertiaRequests extends Middleware
                 'products' => self::unlinkedItems(),
             ],
             UserRole::Cashier => [
-                'awaiting_payment' => Order::query()->where('status', OrderStatus::Placed)->count(),
+                'awaiting_payment' => CashierRecords::awaitingCount(),
             ],
             default => null,
         };
