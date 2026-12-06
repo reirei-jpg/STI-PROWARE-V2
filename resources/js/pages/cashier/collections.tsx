@@ -29,11 +29,9 @@ type CollectionRow = {
     void_count: number;
 };
 
-type CardFilter = Pick<PaymentFilters, 'method' | 'status'>;
-
 /**
- * The four cards, in Payment History's colours. Each opens Payment History
- * with the same period and the matching card chosen.
+ * The four cards, in Payment History's colours. They only show the totals:
+ * clicking one goes nowhere (the user's word, 6 Dec 2026).
  */
 const cards: {
     key: string;
@@ -41,7 +39,6 @@ const cards: {
     icon: LucideIcon;
     tone: string;
     iconBox: string;
-    filter: CardFilter;
     amount: (totals: PaymentTotals) => number;
     detail: (totals: PaymentTotals) => string;
 }[] = [
@@ -51,7 +48,6 @@ const cards: {
         icon: ReceiptText,
         tone: 'text-slate-700',
         iconBox: 'bg-slate-100',
-        filter: { method: '', status: '' },
         amount: (totals) => totals.total_centavos,
         detail: (totals) => receiptCount(totals.count),
     },
@@ -61,7 +57,6 @@ const cards: {
         icon: Banknote,
         tone: 'text-emerald-700',
         iconBox: 'bg-emerald-100',
-        filter: { method: 'cash', status: 'paid' },
         amount: (totals) => totals.cash_centavos,
         detail: (totals) => receiptCount(totals.cash_count),
     },
@@ -71,7 +66,6 @@ const cards: {
         icon: Smartphone,
         tone: 'text-blue-700',
         iconBox: 'bg-blue-100',
-        filter: { method: 'gcash', status: 'paid' },
         amount: (totals) => totals.gcash_centavos,
         detail: (totals) => receiptCount(totals.gcash_count),
     },
@@ -81,7 +75,6 @@ const cards: {
         icon: Ban,
         tone: 'text-red-700',
         iconBox: 'bg-red-100',
-        filter: { method: '', status: 'void' },
         amount: (totals) => totals.void_centavos,
         detail: (totals) => `${receiptCount(totals.void_count)}, not counted`,
     },
@@ -90,8 +83,8 @@ const cards: {
 /**
  * Collection Report (renamed from Collections and new look 6 Dec 2026, from
  * the approved picture): the money collected for PROWARE, All Time by
- * default. Four cards (Total Collected, Cash, GCash, Voided) open Payment
- * History for the same period; below them the period bar with Export to
+ * default. Four cards show the totals (Total Collected, Cash, GCash,
+ * Voided); below them the period bar with Export to
  * Excel; then the totals By Day or By Month, the latest first, with a Total
  * row. View opens that day's or month's payments in Payment History; Print
  * opens that day's collection report for paper. The School Admin views it
@@ -181,11 +174,10 @@ export default function CollectionReport({
                         const Icon = card.icon;
 
                         return (
-                            <Link
+                            <div
                                 key={card.key}
-                                href={historyUrl(card.filter)}
                                 data-test={`card-${card.key}`}
-                                className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-left shadow-sm transition hover:bg-slate-50"
+                                className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm"
                             >
                                 <span className="flex min-w-0 flex-col">
                                     <span
@@ -212,7 +204,7 @@ export default function CollectionReport({
                                 >
                                     <Icon size={19} />
                                 </span>
-                            </Link>
+                            </div>
                         );
                     })}
                 </section>
