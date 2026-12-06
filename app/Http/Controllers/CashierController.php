@@ -33,11 +33,18 @@ use Inertia\Response;
 class CashierController extends Controller
 {
     /**
-     * What the cashier sees on opening the account.
+     * What the cashier sees on opening the account (6 Dec 2026): today's
+     * collections and void payments, what is awaiting payment, and the
+     * orders and preorder slips waiting the longest. The phone app keeps
+     * CashierRecords::dashboard() (with the latest payments).
      */
     public function index(): Response
     {
-        return Inertia::render('cashier/dashboard', CashierRecords::dashboard());
+        return Inertia::render('cashier/dashboard', [
+            'today' => CashierRecords::today(),
+            'awaiting' => CashierRecords::awaitingSummary(),
+            'waiting' => CashierRecords::waiting(),
+        ]);
     }
 
     /**

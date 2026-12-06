@@ -8,6 +8,7 @@ use App\Models\CartItem;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Preorder;
+use App\Models\PreorderSlip;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\StockMovement;
@@ -52,7 +53,7 @@ test('signing in takes the cashier to the Dashboard; the Specialist and buyers c
         ->where('today.count', 0)
         ->where('awaiting.orders', 1)
         ->where('awaiting.total_centavos', 8000)
-        ->where('oldest_awaiting.0.number', $order->number));
+        ->where('waiting.orders.0.number', $order->number));
     $this->get(route('orders.index'))->assertForbidden();
     $this->get(route('products.index'))->assertForbidden();
 
@@ -296,6 +297,45 @@ test('the cashier pays on the phone too, with the OR#', function () {
     $this->getJson(route('api.v1.my-receipts.show', Payment::sole()))->assertOk()->assertJsonPath('row.buyer_name', 'Juan Dela Cruz');
     Sanctum::actingAs(User::factory()->student()->create());
     $this->getJson(route('api.v1.my-receipts.show', Payment::sole()))->assertNotFound();
+});
+
+test('the dashboard lists the orders and preorder slips waiting the longest, up to 8 of each; the phone keeps the latest payments', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-18 09:00', 'Asia/Manila'));
+    $hoodie = Product::factory()->create(['name' => 'STI Varsity Hoodie', 'status' => ProductStatus::Preorder, 'price_centavos' => 65000]);
+    $preorder = Preorder::factory()->forVariant(ProductVariant::factory()->for($hoodie)->create())
+        ->for($this->juan, 'student')->create(['quantity' => 1, 'status' => PreorderStatus::Active, 'price_centavos' => 65000]);
+    $slip = PreorderSlip::forBatch($preorder);
+    $this->travelTo(CarbonImmutable::parse('2026-11-19 09:00', 'Asia/Manila'));
+    $oldest = lanyardOrder($this->juan, 1);
+    $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00', 'Asia/Manila'));
+    lanyardOrder(User::factory()->student()->create(), 1);
+    payAtCashier(lanyardOrder(User::factory()->student()->create(), 1), $this->cashier);
+
+    $this->actingAs($this->cashier)->get(route('cashier.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('awaiting.orders', 2)
+        ->where('awaiting.slips', 1)
+        ->has('waiting.orders', 2)
+        ->where('waiting.orders.0.number', $oldest->number)
+        ->where('waiting.slips.0.number', $slip->number)
+        ->where('waiting.slips.0.for', 'STI Varsity Hoodie')
+        ->where('waiting.slips.0.amount_centavos', 65000)
+        ->missing('latest')
+        ->missing('oldest_awaiting'));
+
+    // Only the 8 waiting the longest of each.
+    foreach (range(1, 8) as $ignored) {
+        lanyardOrder(User::factory()->student()->create(), 1);
+    }
+    $this->actingAs($this->cashier)->get(route('cashier.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('awaiting.orders', 10)
+        ->has('waiting.orders', 8)
+        ->where('waiting.orders.0.number', $oldest->number));
+
+    Sanctum::actingAs($this->cashier);
+    $this->getJson(route('api.v1.cashier.dashboard'))->assertOk()
+        ->assertJsonPath('today.count', 1)
+        ->assertJsonCount(1, 'latest')
+        ->assertJsonPath('oldest_awaiting.0.number', $oldest->number);
 });
 
 test('an order of an older held preorder, paid at the cashier, is in today\'s payments', function () {
