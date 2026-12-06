@@ -31,7 +31,7 @@ const SHOWN = 8;
 /**
  * What the cashier sees on opening the account (6 Dec 2026, from the
  * approved picture): Print Today's Report, the slip scanner on one row,
- * three cards (Collected Today, Awaiting Payment, Voided Today; each opens
+ * three cards (Collected Today, Pending Payment, Voided Today; each opens
  * its pop-up) and Waiting for payment: the orders and preorder slips
  * waiting the longest, each with Record Payment. No latest-payments list:
  * those are in Payment History.
@@ -130,7 +130,7 @@ export default function CashierDashboard({
                         }
                     />
                     <DashboardCard
-                        label="Awaiting Payment"
+                        label="Pending Payment"
                         value={waitingCount.toLocaleString('en-PH')}
                         detail={`${awaiting.orders} ${awaiting.orders === 1 ? 'order' : 'orders'} · ${awaiting.slips} preorder ${awaiting.slips === 1 ? 'slip' : 'slips'} · ${formatPeso(awaiting.total_centavos)}`}
                         icon={Hourglass}
@@ -291,10 +291,10 @@ function WaitingForPayment({
             {rows.length === 0 ? (
                 <p className="px-6 py-10 text-center text-sm text-slate-500">
                     {showing === 'orders'
-                        ? 'No orders are awaiting payment.'
+                        ? 'No orders are pending payment.'
                         : showing === 'slips'
-                          ? 'No preorder slips are awaiting payment.'
-                          : 'No orders or preorder slips are awaiting payment.'}
+                          ? 'No preorder slips are pending payment.'
+                          : 'No orders or preorder slips are pending payment.'}
                 </p>
             ) : (
                 <TableScroll stickyActions>
@@ -330,7 +330,7 @@ function WaitingForPayment({
                     href={CashierRecordsController.awaiting()}
                     className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-black text-blue-700 transition hover:bg-blue-50"
                 >
-                    All in Awaiting Payment
+                    All in Pending Payment
                     <ArrowRight size={15} />
                 </Link>
             </div>

@@ -17,7 +17,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 /**
  * The cashier's records, the same on the website and the phone: Payment
  * Receipts, Payment History, Collections and the daily collection report,
- * the dashboard, and the slips awaiting payment. Built only from payments
+ * the dashboard, and the slips pending payment. Built only from payments
  * recorded by the cashier (the record starts with the cashier role); a void
  * payment is listed but never counted. Cashier data: the Specialist never
  * reads it; the School Admin only views it.
@@ -259,7 +259,7 @@ final class CashierRecords
 
     /**
      * What the cashier sees on opening the account: today's collections by
-     * method, what is awaiting payment, today's void payments, the latest
+     * method, what is pending payment, today's void payments, the latest
      * payments and the slips waiting the longest.
      *
      * @return array{today: Totals, awaiting: array{orders: int, slips: int, total_centavos: int}, latest: list<PaymentRow>, oldest_awaiting: list<AwaitingRow>}
@@ -289,7 +289,7 @@ final class CashierRecords
     }
 
     /**
-     * How many orders and preorder slips are awaiting payment, and how much they come to.
+     * How many orders and preorder slips are pending payment, and how much they come to.
      *
      * @return array{orders: int, slips: int, total_centavos: int}
      */
@@ -306,8 +306,8 @@ final class CashierRecords
     }
 
     /**
-     * How many orders and preorder slips are awaiting payment, for the
-     * cashier's sidebar badge (same as the Awaiting Payment card).
+     * How many orders and preorder slips are pending payment, for the
+     * cashier's sidebar badge (same as the Pending Payment card).
      */
     public static function awaitingCount(): int
     {
@@ -325,7 +325,7 @@ final class CashierRecords
     }
 
     /**
-     * Orders awaiting payment, the oldest first, 20 a page; search by order
+     * Orders pending payment, the oldest first, 20 a page; search by order
      * number, buyer name or ID.
      *
      * @return LengthAwarePaginator<int, AwaitingRow>
@@ -342,7 +342,7 @@ final class CashierRecords
     }
 
     /**
-     * Preorder slips awaiting payment (with preorders still waiting), the
+     * Preorder slips pending payment (with preorders still waiting), the
      * oldest first, 20 a page; search by slip number, buyer name or ID.
      *
      * @return LengthAwarePaginator<int, AwaitingRow>

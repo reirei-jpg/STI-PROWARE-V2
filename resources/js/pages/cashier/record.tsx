@@ -75,7 +75,7 @@ const MAX_RECEIVED_CENTAVOS = 10_000_000;
 /** The slip's status, named like the cards on the dashboard and Orders, in V1's colours. */
 const statusBadges: Record<string, { label: string; tone: string }> = {
     'order:placed': {
-        label: 'Awaiting Payment',
+        label: 'Pending Payment',
         tone: 'bg-amber-100 text-amber-800',
     },
     'order:paid': {
@@ -91,7 +91,7 @@ const statusBadges: Record<string, { label: string; tone: string }> = {
         tone: 'bg-red-100 text-red-700',
     },
     'preorder:waiting_payment': {
-        label: 'Awaiting Payment',
+        label: 'Pending Payment',
         tone: 'bg-amber-100 text-amber-800',
     },
     'preorder:paid': { label: 'Paid', tone: 'bg-blue-100 text-blue-700' },

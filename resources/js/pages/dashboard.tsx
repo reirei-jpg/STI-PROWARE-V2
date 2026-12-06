@@ -155,7 +155,7 @@ export default function Dashboard({
             tone: 'text-slate-900',
         },
         {
-            label: 'Awaiting Payment',
+            label: 'Pending Payment',
             value: todayCounts.waiting_for_payment,
             tone: 'text-amber-700',
         },

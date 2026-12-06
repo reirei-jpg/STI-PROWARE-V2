@@ -58,7 +58,7 @@ const cards: {
     },
     {
         value: 'placed',
-        label: 'Awaiting Payment',
+        label: 'Pending Payment',
         icon: Hourglass,
         tone: 'text-amber-700',
         iconBox: 'bg-amber-100',
@@ -87,7 +87,7 @@ const dated: Show[] = ['picked_up', 'cancelled'];
 
 const notes: Record<Show, string> = {
     paid: 'Paid at the cashier. Hand over the items, then release them. Earliest payment first.',
-    placed: 'Awaiting payment at the cashier. First to pay, first served. Oldest first.',
+    placed: 'Pending payment at the cashier. First to pay, first served. Oldest first.',
     picked_up: 'Paid and handed over in the period. Newest first.',
     cancelled: 'Cancelled by the buyer in the period. Newest first.',
     all: 'Every order, newest first.',
@@ -106,7 +106,7 @@ const dateHeadings: Record<Show, string> = {
  * picture): one search box on top (typing searches the list by order #,
  * OR# or buyer name; Enter, Search, a USB scanner or the camera opens the
  * slip of an exact PW-0042, PR-0007, slip QR or OR#), 4 coloured cards that
- * choose the list (Ready to Release by default, Awaiting Payment, Released,
+ * choose the list (Ready to Release by default, Pending Payment, Released,
  * Cancelled; the chosen card clicked again shows All), the period for
  * Released and Cancelled, one line on what the list shows, and a short
  * table whose View opens the order. Orders hold no stock: whoever pays first gets the
@@ -518,7 +518,7 @@ function OrderTableRow({
 }
 
 /**
- * Awaiting payment: how long it has waited, in V1's waiting amber. Paid:
+ * Pending payment: how long it has waited, in V1's waiting amber. Paid:
  * when, with the OR# (or the old receipt number). Others: when they were
  * released or cancelled, and by whom.
  */

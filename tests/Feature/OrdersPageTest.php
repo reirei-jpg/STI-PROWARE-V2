@@ -86,7 +86,7 @@ test('a wrong card or period in the address says which choices there are', funct
         ->assertRedirect(route('orders.index'))
         ->assertInertiaFlash('toast.message', "{$message} The list is shown without its filters.");
 })->with([
-    'card' => [['show' => 'ready'], 'Choose Ready to Release, Awaiting Payment, Released, Cancelled or All.'],
+    'card' => [['show' => 'ready'], 'Choose Ready to Release, Pending Payment, Released, Cancelled or All.'],
     'period' => [['show' => 'picked_up', 'period' => 'decade'], 'Choose Today, This Week, This Month, This Semester, This School Year, All Time, or From and To days.'],
     'future day' => [['show' => 'cancelled', 'period' => 'custom', 'date_from' => '2026-12-01', 'date_to' => '2026-12-31'], 'The "To" date cannot be after today.'],
 ]);

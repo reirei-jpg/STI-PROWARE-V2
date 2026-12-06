@@ -12,7 +12,7 @@ import { isSameSearch } from '@/lib/utils';
 import type { AwaitingRow, Paginated } from '@/types';
 
 /**
- * Awaiting Payment: who still has to pay, the oldest first. Orders and
+ * Pending Payment: who still has to pay, the oldest first. Orders and
  * preorder slips, each found by slip number, buyer name or ID, for a
  * buyer without the slip. Record Payment opens the slip, ready to collect.
  */
@@ -56,11 +56,11 @@ export default function AwaitingPayment({
 
     return (
         <>
-            <Head title="Awaiting Payment" />
+            <Head title="Pending Payment" />
 
             <div className="space-y-6">
                 <PageHeader
-                    title="Awaiting Payment"
+                    title="Pending Payment"
                     description="Orders and preorder slips not paid yet, the oldest first. Search by slip number, buyer name or ID when the buyer has no slip."
                 />
 
@@ -73,7 +73,7 @@ export default function AwaitingPayment({
                         autoFocus
                         placeholder="Search slip number, buyer name or ID"
                         className="w-full min-w-0 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
-                        aria-label="Search awaiting payment"
+                        aria-label="Search pending payment"
                     />
                 </label>
 
@@ -117,8 +117,8 @@ function AwaitingList({
             {rows.data.length === 0 ? (
                 <p className="px-6 py-10 text-center text-sm text-slate-500">
                     {search !== ''
-                        ? `No ${itemName} awaiting payment match "${search}".`
-                        : `No ${itemName} are awaiting payment.`}
+                        ? `No ${itemName} pending payment match "${search}".`
+                        : `No ${itemName} are pending payment.`}
                 </p>
             ) : (
                 <div className="overflow-x-auto">

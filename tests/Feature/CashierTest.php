@@ -384,7 +384,7 @@ test('the cashier undoes a payment recorded by mistake: the receipt becomes VOID
     Notification::assertSentTo($this->juan, PaymentUndone::class, fn (PaymentUndone $notice): bool => $notice->toPush($this->juan)['body']
         === "The cashier undid your ₱80.00 payment (OR# {$payment->or_number} is void): Scanned the wrong slip. Pay at the cashier again to claim your items.");
     Notification::assertSentTo($this->specialist, PaymentUndoneForStaff::class, function (PaymentUndoneForStaff $notice) use ($order): bool {
-        expect($notice->toPush($this->specialist))->title->toBe("Awaiting payment again: {$order->number} · Juan Dela Cruz")
+        expect($notice->toPush($this->specialist))->title->toBe("Pending payment again: {$order->number} · Juan Dela Cruz")
             ->body->toBe('Its payment was undone at the cashier. Release it only once it is paid.')
             ->and($notice->toArray($this->specialist))->not->toHaveKeys(['reason', 'undone_by', 'receipt_number']);
 
@@ -433,7 +433,7 @@ test('a payment can be undone only by the cashier, with a reason, on the same da
     expect(Payment::query()->whereNotNull('voided_at')->count())->toBe(0);
 });
 
-test('Awaiting Payment lists who still has to pay, the oldest first, and finds them by number, name or ID', function () {
+test('Pending Payment lists who still has to pay, the oldest first, and finds them by number, name or ID', function () {
     $first = lanyardOrder($this->juan, 1);
     $this->travel(5)->minutes();
     lanyardOrder(User::factory()->student()->create(['name' => 'Bea Villareal', 'student_id' => '02000999888']), 1);
@@ -506,7 +506,7 @@ test('Payment History filters by period, method, Order or Preorder, Paid or Void
         ->assertJsonPath('errors', ['date_from' => ['Choose a valid "From" date.']]);
 });
 
-test('a summary card pop-up loads the receipts behind the card, and the slips awaiting payment; only the cashier (and the School Admin for receipts)', function () {
+test('a summary card pop-up loads the receipts behind the card, and the slips pending payment; only the cashier (and the School Admin for receipts)', function () {
     $cash = lanyardOrder($this->juan, 1);
     $gcash = lanyardOrder(User::factory()->student()->create(['name' => 'Bea Villareal']), 1);
     $waiting = lanyardOrder($this->juan, 1);
@@ -523,7 +523,7 @@ test('a summary card pop-up loads the receipts behind the card, and the slips aw
     $this->getJson(route('cashier.payments.preview', ['method' => 'gcash', 'status' => 'paid']))
         ->assertJsonPath('payments.data.0.gcash_reference', '9876543210123');
 
-    // The Awaiting Payment card: what is still to pay, the oldest first.
+    // The Pending Payment card: what is still to pay, the oldest first.
     $this->getJson(route('cashier.awaiting.preview'))->assertOk()
         ->assertJsonPath('orders.total', 1)
         ->assertJsonPath('orders.data.0.number', $waiting->number)

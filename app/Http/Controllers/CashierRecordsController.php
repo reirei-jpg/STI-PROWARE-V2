@@ -13,7 +13,7 @@ use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * The cashier's records: Awaiting Payment (who still has to pay), Payment
+ * The cashier's records: Pending Payment (who still has to pay), Payment
  * History (every receipt, filtered), Collections (the money collected by
  * day or month), their CSV downloads for Excel, and the printable daily
  * collection report. The School Admin can view Payment History and
@@ -22,7 +22,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class CashierRecordsController extends Controller
 {
     /**
-     * Orders and preorder slips awaiting payment, the oldest first; search by number, buyer name or ID.
+     * Orders and preorder slips pending payment, the oldest first; search by number, buyer name or ID.
      */
     public function awaiting(Request $request): Response
     {
@@ -64,7 +64,7 @@ class CashierRecordsController extends Controller
     }
 
     /**
-     * The Awaiting Payment card's pop-up window: the orders and preorder slips waiting the longest.
+     * The Pending Payment card's pop-up window: the orders and preorder slips waiting the longest.
      */
     public function awaitingPreview(): JsonResponse
     {

@@ -20,7 +20,7 @@ const statusClasses: Record<OrderStatus, string> = {
  * the buyer's screens keep the order's own label.
  */
 export const orderCardLabels: Record<OrderStatus, string> = {
-    placed: 'Awaiting Payment',
+    placed: 'Pending Payment',
     paid: 'Ready to Release',
     picked_up: 'Released',
     cancelled: 'Cancelled',

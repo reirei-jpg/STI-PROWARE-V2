@@ -43,7 +43,7 @@ class PaymentUndoneForStaff extends Notification implements PushesToPhones
     }
 
     /**
-     * "Awaiting payment again: PW-0042 · Juan Dela Cruz".
+     * "Pending payment again: PW-0042 · Juan Dela Cruz".
      *
      * @return array{title: string, body: string, data: array<string, scalar|null>}
      */
@@ -52,7 +52,7 @@ class PaymentUndoneForStaff extends Notification implements PushesToPhones
         $data = $this->toArray($notifiable);
 
         return [
-            'title' => "Awaiting payment again: {$data['number']} · {$data['buyer_name']}",
+            'title' => "Pending payment again: {$data['number']} · {$data['buyer_name']}",
             'body' => self::body(),
             'data' => ['kind' => 'payment_undone_staff', 'order_id' => $data['order_id'], 'preorder_slip_id' => $data['preorder_slip_id'], 'number' => $data['number']],
         ];

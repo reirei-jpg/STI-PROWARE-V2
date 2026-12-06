@@ -79,7 +79,7 @@ export function useWorkspaceName(): string {
 /**
  * The staff menu in groups under small titles (1 Dec 2026), with a badge
  * on what needs doing: paid orders to release, delayed deliveries,
- * unlinked items, orders awaiting payment.
+ * unlinked items, orders pending payment.
  */
 function useStaffMenuSections(): NavSection[] {
     const { auth, menu_counts: counts } = usePage<{
@@ -115,7 +115,7 @@ function useStaffMenuSections(): NavSection[] {
                         icon: Banknote,
                     },
                     {
-                        title: 'Awaiting Payment',
+                        title: 'Pending Payment',
                         href: CashierRecordsController.awaiting(),
                         icon: Clock,
                         badge: counts?.awaiting_payment,

@@ -277,7 +277,7 @@ function NotificationText({ data }: { data: StaffNotification['data'] }) {
         return (
             <>
                 <span className="block text-sm font-bold text-red-700">
-                    Awaiting payment again: {data.number} · {data.buyer_name}
+                    Pending payment again: {data.number} · {data.buyer_name}
                 </span>
                 <span className="mt-0.5 block text-xs leading-5 text-slate-600">
                     Its payment was undone at the cashier. Release it only once

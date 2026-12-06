@@ -230,7 +230,7 @@ function PreorderPayment({ result }: { result: PreorderSlipResult }) {
                               : paid
                                 ? `Preorder ${slip.number} has been paid`
                                 : result.can_mark_paid
-                                  ? `Preorder ${slip.number}: awaiting payment`
+                                  ? `Preorder ${slip.number}: pending payment`
                                   : `Preorder ${slip.number}: payment cannot be accepted`}
                     </p>
                     <p className="text-sm">
@@ -357,7 +357,7 @@ function ReleaseVerdict({ order }: { order: SpecialistOrderRow }) {
                 return {
                     tone: 'amber' as const,
                     icon: <Banknote size={30} />,
-                    title: 'Awaiting payment',
+                    title: 'Pending payment',
                     text: 'Direct the buyer to the cashier. The items can be released once the payment is recorded.',
                 };
             case 'picked_up':
@@ -482,7 +482,7 @@ function ReleaseCard({ result }: { result: SlipResult }) {
 
             {waiting && (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
-                    <p className="font-black">Awaiting payment</p>
+                    <p className="font-black">Pending payment</p>
                     <p>
                         The buyer must pay {formatPeso(order.total_centavos)} at
                         the cashier. The items can be released once the payment
