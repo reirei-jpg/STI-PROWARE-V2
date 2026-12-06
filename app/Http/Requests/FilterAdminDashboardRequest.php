@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\AdminDeliveryTab;
+use App\Enums\UserRole;
 use App\Services\Dashboard\SpecialistDashboard;
 use App\Services\Reports\SchoolCalendar;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -27,8 +28,8 @@ class FilterAdminDashboardRequest extends FormRequest
             'tab' => ['nullable', Rule::enum(AdminDeliveryTab::class)],
             'search' => ['nullable', 'string', 'max:40'],
             'period' => ['nullable', Rule::in(self::PERIODS)],
-            // The Specialist's sales graph.
-            'sales' => ['nullable', Rule::in(SpecialistDashboard::SALES_PERIODS)],
+            // The Specialist's sales graph; the School Admin has none.
+            'sales' => [Rule::excludeIf(fn (): bool => $this->user()?->role !== UserRole::Specialist), 'nullable', Rule::in(SpecialistDashboard::SALES_PERIODS)],
         ];
     }
 
@@ -41,7 +42,7 @@ class FilterAdminDashboardRequest extends FormRequest
             'tab' => 'Choose Awaiting Delivery, Partially Received or Completed.',
             'search' => 'Type an Order # of up to 40 characters.',
             'period' => 'Choose Today, This week, This month, This semester, This school year or All time.',
-            'sales' => 'Choose Last 7 Days, Last 30 Days or This Month for the sales graph.',
+            'sales' => 'Invalid sales period. Showing This Month.',
         ];
     }
 

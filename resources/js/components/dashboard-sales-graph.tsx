@@ -85,7 +85,7 @@ export default function DashboardSalesGraph({
                 replace: true,
                 onHttpException: () => {
                     setProblem({
-                        message: 'The sales graph could not be loaded.',
+                        message: 'Unable to load the graph. Try again.',
                         period,
                     });
 
@@ -94,7 +94,7 @@ export default function DashboardSalesGraph({
                 onNetworkError: () => {
                     setProblem({
                         message:
-                            'You are offline, so the sales graph could not be loaded. Check your internet connection.',
+                            'Unable to load the graph. Check the connection and try again.',
                         period,
                     });
 
@@ -140,23 +140,23 @@ export default function DashboardSalesGraph({
     return (
         <section className="flex flex-col rounded-3xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-3">
                     <h2 className="text-sm font-black tracking-wide text-slate-700 uppercase">
                         Sales
                     </h2>
-                    <div className="flex gap-3 text-sm font-bold text-slate-600">
+                    <div className="flex gap-2.5 text-xs font-bold text-slate-600">
                         <span className="flex items-center gap-1.5">
                             <span className="h-0.75 w-3 rounded-full bg-[#0D6EFD]" />
                             Sales
                         </span>
                         <span className="flex items-center gap-1.5">
                             <span className="h-0.75 w-3 rounded-full bg-emerald-500" />
-                            Profit
+                            Gross Profit
                         </span>
                     </div>
                 </div>
                 <div
-                    className="flex gap-1.5"
+                    className="flex gap-1"
                     role="group"
                     aria-label="Sales graph period"
                 >
@@ -168,7 +168,7 @@ export default function DashboardSalesGraph({
                             disabled={loading !== null}
                             onClick={() => choose(period.value)}
                             className={cn(
-                                'inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-black transition disabled:cursor-wait',
+                                'inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-black transition disabled:cursor-wait',
                                 data.period === period.value
                                     ? 'bg-[#0D6EFD] text-white shadow-sm'
                                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
@@ -372,7 +372,7 @@ export default function DashboardSalesGraph({
 
                 {nothingSold && (
                     <p className="pointer-events-none absolute inset-x-0 top-[38%] text-center text-sm font-bold text-slate-400">
-                        No orders were released in this period yet.
+                        No sales for this period.
                     </p>
                 )}
 
@@ -392,11 +392,12 @@ export default function DashboardSalesGraph({
                             Sales {formatPeso(hoveredDay.sales_centavos)}
                         </p>
                         <p className="font-bold text-emerald-700">
-                            Profit {formatPeso(hoveredDay.profit_centavos)}
+                            Gross Profit{' '}
+                            {formatPeso(hoveredDay.profit_centavos)}
                         </p>
                         <p className="text-slate-500">
                             {hoveredDay.orders}{' '}
-                            {hoveredDay.orders === 1 ? 'order' : 'orders'}
+                            {hoveredDay.orders === 1 ? 'Order' : 'Orders'}
                         </p>
                     </div>
                 )}
@@ -404,11 +405,11 @@ export default function DashboardSalesGraph({
 
             <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-700">
                 <span>
-                    Total{' '}
+                    Sales{' '}
                     <b className="font-black text-slate-900">
                         {formatPeso(totals.sales_centavos)}
                     </b>{' '}
-                    · Profit{' '}
+                    · Gross Profit{' '}
                     <b
                         className={cn(
                             'font-black',
@@ -421,7 +422,7 @@ export default function DashboardSalesGraph({
                         {formatPeso(totals.profit_centavos)}
                     </b>{' '}
                     · {totals.orders.toLocaleString('en-PH')}{' '}
-                    {totals.orders === 1 ? 'order' : 'orders'}
+                    {totals.orders === 1 ? 'Order' : 'Orders'}
                 </span>
                 <Link
                     href={SalesReportController.index()}

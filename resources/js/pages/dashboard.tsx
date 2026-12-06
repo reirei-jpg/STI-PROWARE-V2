@@ -106,8 +106,9 @@ export default function Dashboard({
               : 'Good evening';
     const todayText = new Intl.DateTimeFormat('en-PH', {
         weekday: 'long',
-        month: 'short',
+        month: 'long',
         day: 'numeric',
+        year: 'numeric',
     }).format(new Date());
 
     const actions: QuickAction[] = [
@@ -154,7 +155,7 @@ export default function Dashboard({
             tone: 'text-slate-900',
         },
         {
-            label: 'Waiting for Payment',
+            label: 'Awaiting Payment',
             value: todayCounts.waiting_for_payment,
             tone: 'text-amber-700',
         },
@@ -172,7 +173,7 @@ export default function Dashboard({
             <div className="space-y-5">
                 <PageHeader
                     title={`${greeting}, ${firstName}`}
-                    description={`${todayText} · your shortcuts, today's orders and sales at a glance.`}
+                    description={`${todayText} · Orders, sales and stock`}
                 />
 
                 <section className="space-y-2.5">

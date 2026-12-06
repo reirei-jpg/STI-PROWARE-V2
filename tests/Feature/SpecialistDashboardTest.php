@@ -117,7 +117,7 @@ test('a wrong sales graph period in the address opens the dashboard on This Mont
     $this->actingAs($this->specialist)
         ->get(route('dashboard', ['sales' => 'last_year']))
         ->assertRedirect(route('dashboard'))
-        ->assertInertiaFlash('toast.message', 'Choose Last 7 Days, Last 30 Days or This Month for the sales graph. The list is shown without its filters.');
+        ->assertInertiaFlash('toast.message', 'Invalid sales period. Showing This Month.');
 
     $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
         ->where('salesGraph.period', 'this_month'));
@@ -245,7 +245,9 @@ test('preorders closing this week show the preordered products first, and how ma
 
 test('the school admin dashboard has no Today cards, sales graph or highlights', function () {
     $this->actingAs(User::factory()->schoolAdmin()->create())
-        ->get(route('dashboard'))
+        // A sales period in the address means nothing on this dashboard.
+        ->get(route('dashboard', ['sales' => 'last_year']))
+        ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('dashboard')
             ->where('today', null)

@@ -49,9 +49,12 @@ return Application::configure(basePath: dirname(__DIR__))
                 return null;
             }
 
+            // The dashboard's sales graph period has its own full message.
+            $onlySalesPeriod = $routeName === 'dashboard' && array_keys($exception->errors()) === ['sales'];
+
             Inertia::flash('toast', [
                 'type' => 'error',
-                'message' => collect($exception->errors())->flatten()->first().' The list is shown without its filters.',
+                'message' => collect($exception->errors())->flatten()->first().($onlySalesPeriod ? '' : ' The list is shown without its filters.'),
             ]);
 
             return redirect()->to($request->url())->withErrors($exception->errors(), $exception->errorBag);

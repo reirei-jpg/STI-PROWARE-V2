@@ -99,7 +99,7 @@ type CardKey = 'low_stock' | 'best_sellers' | 'top_buyers' | 'preorder_slips';
 /**
  * The Highlights on the Specialist's dashboard (6 Dec 2026, the user's
  * approved picture): Reorder Now, Best Seller This Month, Top Buyer and
- * Preorders as rows, each with See all, which opens its list; on Top buyers
+ * Preorders as rows, each with View All, which opens its list; on Top buyers
  * the Specialist can tell the top buyers about a product in stock, and on
  * Preorders check which preorder slips are paid.
  */
@@ -120,15 +120,13 @@ export default function StockCards({ data }: { data: StockCardsData }) {
                     icon={TriangleAlert}
                     iconClassName="bg-red-50 text-red-600"
                     title="Reorder Now"
-                    value={`${reorder.toLocaleString('en-PH')} ${reorder === 1 ? 'item' : 'items'}`}
+                    value={`${reorder.toLocaleString('en-PH')} ${reorder === 1 ? 'Item' : 'Items'}`}
                     valueClassName={reorder > 0 ? 'text-red-700' : undefined}
                     empty={reorder === 0}
                     detail={
                         reorder === 0
-                            ? 'Nothing needs reordering'
-                            : reorder === 1
-                              ? 'At its Reorder Point or out of stock'
-                              : 'At their Reorder Point or out of stock'
+                            ? 'All items above Reorder Point'
+                            : 'At or below Reorder Point'
                     }
                     onOpen={() => setOpen('low_stock')}
                 />
@@ -136,12 +134,12 @@ export default function StockCards({ data }: { data: StockCardsData }) {
                     icon={Star}
                     iconClassName="bg-blue-50 text-blue-600"
                     title="Best Seller This Month"
-                    value={top ? top.product_name : 'None yet'}
+                    value={top ? top.product_name : 'None'}
                     empty={!top}
                     detail={
                         top
                             ? `${formatUnits(top.pieces, 'Piece')} sold`
-                            : 'Nothing released this month yet'
+                            : 'No sales this month'
                     }
                     onOpen={() => setOpen('best_sellers')}
                 />
@@ -149,12 +147,12 @@ export default function StockCards({ data }: { data: StockCardsData }) {
                     icon={UserRound}
                     iconClassName="bg-emerald-50 text-emerald-600"
                     title="Top Buyer"
-                    value={topBuyer ? topBuyer.name : 'None yet'}
+                    value={topBuyer ? topBuyer.name : 'None'}
                     empty={!topBuyer}
                     detail={
                         topBuyer
-                            ? `${formatPeso(topBuyer.spent_centavos)} in the last 3 months`
-                            : 'No released orders in the last 3 months'
+                            ? `${formatPeso(topBuyer.spent_centavos)} spent · last 3 months`
+                            : 'No sales in the last 3 months'
                     }
                     onOpen={() => setOpen('top_buyers')}
                 />
@@ -162,12 +160,12 @@ export default function StockCards({ data }: { data: StockCardsData }) {
                     icon={Timer}
                     iconClassName="bg-amber-50 text-amber-600"
                     title="Preorders"
-                    value={`${waiting.toLocaleString('en-PH')} waiting`}
+                    value={`${waiting.toLocaleString('en-PH')} Pending`}
                     empty={waiting === 0}
                     detail={
                         waiting === 0
-                            ? 'No buyer is waiting for stock'
-                            : 'Buyers waiting for stock to arrive'
+                            ? 'No preorders awaiting stock'
+                            : 'Awaiting stock'
                     }
                     onOpen={() => setOpen('preorder_slips')}
                 />
@@ -197,7 +195,7 @@ export default function StockCards({ data }: { data: StockCardsData }) {
     );
 }
 
-/** One Highlights row: icon, small label, bold value, one line and See all. */
+/** One Highlights row: icon, small label, bold value, one line and View All. */
 function Row({
     icon: Icon,
     iconClassName,
@@ -250,10 +248,10 @@ function Row({
             <button
                 type="button"
                 onClick={onOpen}
-                aria-label={`See all: ${title}`}
+                aria-label={`View All: ${title}`}
                 className="inline-flex shrink-0 items-center rounded-lg border border-blue-200 bg-blue-50 py-1 pr-1.5 pl-2.5 text-xs font-black text-blue-700 transition hover:bg-blue-100"
             >
-                See all
+                View All
                 <ChevronRight size={14} />
             </button>
         </div>
@@ -305,7 +303,7 @@ function LowStockList({ data }: { data: StockCardsData }) {
     return (
         <>
             <ListHeader
-                title="Reorder now"
+                title="Reorder Now"
                 description={`${count} ${count === 1 ? 'item' : 'items'} at or below the Reorder Point, the emptiest first. Order more in the eStore; See stock shows how many to order.`}
             />
             <div className="min-h-0 flex-1 overflow-y-auto">
@@ -368,7 +366,7 @@ function BestSellerList({ data }: { data: StockCardsData }) {
     return (
         <>
             <ListHeader
-                title="Best sellers this month"
+                title="Best Sellers This Month"
                 description={`By pieces released since ${formatDateOrdered(from)}.`}
             />
             <div className="min-h-0 flex-1 overflow-y-auto">
@@ -597,7 +595,7 @@ function TopBuyersList({
     return (
         <>
             <ListHeader
-                title="Top buyers"
+                title="Top Buyers"
                 description={`Who spent the most on released orders since ${formatDateOrdered(from)} (${buyers_count} ${buyers_count === 1 ? 'buyer' : 'buyers'} in all).`}
             />
             <div className="min-h-0 flex-1 overflow-y-auto">
