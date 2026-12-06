@@ -399,6 +399,18 @@ test('the list can be searched by name and filtered by status', function () {
         );
 });
 
+test('a wrong filter in the list\'s address says which choices there are', function (array $query, string $message) {
+    $this->actingAs(User::factory()->specialist()->create())
+        ->get(route('products.index', $query))
+        ->assertRedirect(route('products.index'))
+        ->assertInertiaFlash('toast.message', $message.' The list is shown without its filters.');
+})->with([
+    'status' => [['status' => 'sold'], 'Choose All, Draft, Preorder, Available or On Sale.'],
+    'stock list' => [['stock' => 'wrong'], 'Choose Reorder now, Out of stock or Slow-moving.'],
+    'slow-moving period' => [['stock' => 'slow', 'slow' => 'decade'], 'Choose 1 week, 1 month, 1 year or From – To.'],
+    'pieces sold' => [['stock' => 'slow', 'sold' => 'lots'], 'Choose 5 or fewer, None, 1–2 or 3–5.'],
+]);
+
 test('a product\'s View Details shows each size with its stock, held pieces and price, only when asked', function () {
     $product = Product::factory()->create(['name' => 'BSIT Polo', 'status' => ProductStatus::Available, 'price_centavos' => 48000, 'low_stock_alert_at' => 5]);
     ProductVariant::factory()->for($product)->create(['combination' => 'Size: S', 'choices' => [['option' => 'Size', 'choice' => 'S']], 'stock_on_hand' => 6, 'held_pieces' => 2, 'position' => 1]);

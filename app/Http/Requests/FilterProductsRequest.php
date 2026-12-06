@@ -43,6 +43,10 @@ class FilterProductsRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'status' => 'Choose All, Draft, Preorder, Available or On Sale.',
+            'stock' => 'Choose Reorder now, Out of stock or Slow-moving.',
+            'slow' => 'Choose 1 week, 1 month, 1 year or From – To.',
+            'sold' => 'Choose 5 or fewer, None, 1–2 or 3–5.',
             'slow_days.integer' => 'Enter the number of days as a whole number.',
             'slow_days.min' => 'Enter at least 1 day.',
             'slow_days.max' => 'Enter at most 365 days.',
