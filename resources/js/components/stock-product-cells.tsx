@@ -68,7 +68,8 @@ export function StockProductCells({ product }: { product: StockProductRow }) {
     );
 }
 
-const pillStyles = {
+/** A size's stock status colours (V1's): red out, amber reorder, blue on order, green fine. */
+export const stockPillStyles = {
     out_of_stock: 'bg-red-100 text-red-700',
     reorder: 'bg-amber-100 text-amber-800',
     on_order: 'bg-blue-100 text-blue-700',
@@ -93,7 +94,7 @@ export function StockPill({ variant }: { variant: StockVariant }) {
         <span
             className={cn(
                 'inline-flex rounded-full px-2.5 py-1 text-xs font-black whitespace-nowrap',
-                pillStyles[status],
+                stockPillStyles[status],
             )}
         >
             {status === 'out_of_stock'

@@ -18,9 +18,7 @@ import Panel, { TableHeading, TableScroll } from '@/components/panel';
 import ProductDetailsDialog from '@/components/product-details-dialog';
 import StockHistoryDialog from '@/components/stock-history-dialog';
 import ProductStatusBadge from '@/components/product-status-badge';
-import ReorderBadge, { reorderLine } from '@/components/reorder-badge';
 import { isOutOfStock } from '@/lib/product-stock';
-import { formatUnits } from '@/lib/units';
 import { openCalendar } from '@/lib/open-calendar';
 import { monthBefore } from '@/lib/dates';
 import PutOnSaleDialog from '@/components/put-on-sale-dialog';
@@ -308,165 +306,146 @@ export default function ProductsIndex({
                                 />
                             </label>
                         </div>
-                        {filters.stock === 'slow' && (
-                            <section className="space-y-3 rounded-2xl border border-red-100 bg-red-50/60 p-4 text-sm text-red-900">
-                                <p className="leading-6">
-                                    <b>Slow-moving:</b> products in the store
-                                    with stock that sold {SLOW_MOST_SOLD} pieces
-                                    or fewer in the period you choose, the
-                                    fewest sold first. A product never sold
-                                    counts from the day its stock arrived. Put
-                                    them on sale to clear them.
-                                </p>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <span className="w-24 font-bold">
-                                        Period:
-                                    </span>
-                                    {(
-                                        [
-                                            ['week', '1 week'],
-                                            ['month', '1 month'],
-                                            ['year', '1 year'],
-                                        ] as const
-                                    ).map(([value, label]) => (
-                                        <button
-                                            key={value}
-                                            type="button"
-                                            onClick={() =>
-                                                showList({
-                                                    ...filters,
-                                                    slow: value,
-                                                    slow_from: null,
-                                                    slow_to: null,
-                                                })
-                                            }
-                                            aria-pressed={
-                                                (filters.slow ?? 'month') ===
-                                                value
-                                            }
-                                            className={chipClasses(
-                                                (filters.slow ?? 'month') ===
-                                                    value,
-                                            )}
-                                        >
-                                            {label}
-                                        </button>
-                                    ))}
-                                    <span
-                                        className={`inline-flex flex-wrap items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-black ${
-                                            filters.slow === 'range'
-                                                ? 'bg-red-600 text-white'
-                                                : 'border border-red-200 bg-white text-red-700'
-                                        }`}
-                                    >
-                                        <CalendarDays size={14} />
-                                        {/* Clicking the word or the box opens the calendar. */}
-                                        <label className="inline-flex cursor-pointer items-center gap-2">
-                                            From
-                                            <input
-                                                type="date"
-                                                onClick={openCalendar}
-                                                value={filters.slow_from ?? ''}
-                                                max={today}
-                                                onChange={(event) =>
-                                                    event.target.value !== '' &&
-                                                    showList({
-                                                        ...filters,
-                                                        slow: 'range',
-                                                        slow_from:
-                                                            event.target.value,
-                                                        // A To day before the new From day is cleared.
-                                                        slow_to:
-                                                            filters.slow_to &&
-                                                            filters.slow_to >=
-                                                                event.target
-                                                                    .value
-                                                                ? filters.slow_to
-                                                                : null,
-                                                    })
-                                                }
-                                                aria-label="From this day"
-                                                className="cursor-pointer rounded-md border border-red-200 bg-white px-2 py-1 text-xs font-bold text-slate-800 outline-none"
-                                            />
-                                        </label>
-                                        <label className="inline-flex cursor-pointer items-center gap-2">
-                                            To
-                                            <input
-                                                type="date"
-                                                onClick={openCalendar}
-                                                value={filters.slow_to ?? ''}
-                                                min={
-                                                    filters.slow_from ??
-                                                    undefined
-                                                }
-                                                max={today}
-                                                onChange={(event) =>
-                                                    event.target.value !== '' &&
-                                                    showList({
-                                                        ...filters,
-                                                        slow: 'range',
-                                                        // Picked first: From is one month before, to change if needed.
-                                                        slow_from:
-                                                            filters.slow_from &&
-                                                            filters.slow_from <=
-                                                                event.target
-                                                                    .value
-                                                                ? filters.slow_from
-                                                                : monthBefore(
-                                                                      event
-                                                                          .target
-                                                                          .value,
-                                                                  ),
-                                                        slow_to:
-                                                            event.target.value,
-                                                    })
-                                                }
-                                                aria-label="To this day"
-                                                className="cursor-pointer rounded-md border border-red-200 bg-white px-2 py-1 text-xs font-bold text-slate-800 outline-none"
-                                            />
-                                        </label>
-                                    </span>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <span className="w-24 font-bold">
-                                        Units sold:
-                                    </span>
-                                    {(
-                                        [
-                                            [
-                                                'all',
-                                                `${SLOW_MOST_SOLD} or fewer`,
-                                            ],
-                                            ['none', 'None'],
-                                            ['few', '1–2'],
-                                            ['some', `3–${SLOW_MOST_SOLD}`],
-                                        ] as const
-                                    ).map(([value, label]) => (
-                                        <button
-                                            key={value}
-                                            type="button"
-                                            onClick={() =>
-                                                showList({
-                                                    ...filters,
-                                                    sold: value,
-                                                })
-                                            }
-                                            aria-pressed={
-                                                (filters.sold ?? 'all') ===
-                                                value
-                                            }
-                                            className={chipClasses(
-                                                (filters.sold ?? 'all') ===
-                                                    value,
-                                            )}
-                                        >
-                                            {label}
-                                        </button>
-                                    ))}
-                                </div>{' '}
-                            </section>
-                        )}
                     </div>
+                    {/* Slow-moving: Period and Sold on one thin bar (6 Dec 2026). */}
+                    {filters.stock === 'slow' && (
+                        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-red-100 bg-red-50 px-6 py-2.5 text-xs text-red-900">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="mr-1 font-black">Period:</span>
+                                {(
+                                    [
+                                        ['week', '1 week'],
+                                        ['month', '1 month'],
+                                        ['year', '1 year'],
+                                    ] as const
+                                ).map(([value, label]) => (
+                                    <button
+                                        key={value}
+                                        type="button"
+                                        onClick={() =>
+                                            showList({
+                                                ...filters,
+                                                slow: value,
+                                                slow_from: null,
+                                                slow_to: null,
+                                            })
+                                        }
+                                        aria-pressed={
+                                            (filters.slow ?? 'month') === value
+                                        }
+                                        className={chipClasses(
+                                            (filters.slow ?? 'month') === value,
+                                        )}
+                                    >
+                                        {label}
+                                    </button>
+                                ))}
+                                <span
+                                    className={`inline-flex flex-wrap items-center gap-2 rounded-lg px-2.5 py-1 text-xs font-black ${
+                                        filters.slow === 'range'
+                                            ? 'bg-red-600 text-white'
+                                            : 'border border-red-200 bg-white text-red-700'
+                                    }`}
+                                >
+                                    <CalendarDays size={14} />
+                                    {/* Clicking the word or the box opens the calendar. */}
+                                    <label className="inline-flex cursor-pointer items-center gap-2">
+                                        From
+                                        <input
+                                            type="date"
+                                            onClick={openCalendar}
+                                            value={filters.slow_from ?? ''}
+                                            max={today}
+                                            onChange={(event) =>
+                                                event.target.value !== '' &&
+                                                showList({
+                                                    ...filters,
+                                                    slow: 'range',
+                                                    slow_from:
+                                                        event.target.value,
+                                                    // A To day before the new From day is cleared.
+                                                    slow_to:
+                                                        filters.slow_to &&
+                                                        filters.slow_to >=
+                                                            event.target.value
+                                                            ? filters.slow_to
+                                                            : null,
+                                                })
+                                            }
+                                            aria-label="From this day"
+                                            className="cursor-pointer rounded-md border border-red-200 bg-white px-2 py-0.5 text-xs font-bold text-slate-800 outline-none"
+                                        />
+                                    </label>
+                                    <label className="inline-flex cursor-pointer items-center gap-2">
+                                        To
+                                        <input
+                                            type="date"
+                                            onClick={openCalendar}
+                                            value={filters.slow_to ?? ''}
+                                            min={filters.slow_from ?? undefined}
+                                            max={today}
+                                            onChange={(event) =>
+                                                event.target.value !== '' &&
+                                                showList({
+                                                    ...filters,
+                                                    slow: 'range',
+                                                    // Picked first: From is one month before, to change if needed.
+                                                    slow_from:
+                                                        filters.slow_from &&
+                                                        filters.slow_from <=
+                                                            event.target.value
+                                                            ? filters.slow_from
+                                                            : monthBefore(
+                                                                  event.target
+                                                                      .value,
+                                                              ),
+                                                    slow_to: event.target.value,
+                                                })
+                                            }
+                                            aria-label="To this day"
+                                            className="cursor-pointer rounded-md border border-red-200 bg-white px-2 py-0.5 text-xs font-bold text-slate-800 outline-none"
+                                        />
+                                    </label>
+                                </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="mr-1 font-black">Sold:</span>
+                                {(
+                                    [
+                                        ['all', `${SLOW_MOST_SOLD} or fewer`],
+                                        ['none', 'None'],
+                                        ['few', '1–2'],
+                                        ['some', `3–${SLOW_MOST_SOLD}`],
+                                    ] as const
+                                ).map(([value, label]) => (
+                                    <button
+                                        key={value}
+                                        type="button"
+                                        onClick={() =>
+                                            showList({
+                                                ...filters,
+                                                sold: value,
+                                            })
+                                        }
+                                        aria-pressed={
+                                            (filters.sold ?? 'all') === value
+                                        }
+                                        className={chipClasses(
+                                            (filters.sold ?? 'all') === value,
+                                        )}
+                                    >
+                                        {label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                    {/* One line under the filters says what the chosen stock list shows. */}
+                    {filters.stock !== null && (
+                        <p className="border-b border-slate-100 px-6 py-2 text-xs text-slate-500">
+                            {stockListNotes[filters.stock]}
+                        </p>
+                    )}
                     {products.data.length === 0 ? (
                         <div className="px-6 py-16 text-center">
                             <Package
@@ -520,146 +499,99 @@ export default function ProductsIndex({
                         </div>
                     ) : (
                         <>
-                            <TableScroll stickyActions>
-                                <table className="w-full min-w-200">
-                                    <thead className="bg-slate-50">
-                                        <tr>
-                                            <TableHeading>Product</TableHeading>
-                                            <TableHeading>Status</TableHeading>
-                                            <TableHeading align="right">
-                                                Student Price
-                                            </TableHeading>
-                                            <TableHeading align="right">
-                                                Stock
-                                            </TableHeading>
-                                            <TableHeading align="right">
-                                                Actions
-                                            </TableHeading>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {products.data.map((product) => (
-                                            <tr
-                                                key={product.id}
-                                                className="border-t border-slate-100"
-                                            >
-                                                <td className="px-5 py-3.5">
-                                                    <p className="font-black text-slate-900">
-                                                        {product.name}
-                                                    </p>
-                                                    {product.category_label && (
-                                                        <p className="text-[11px] font-bold tracking-wide text-slate-400 uppercase">
-                                                            {
-                                                                product.category_label
-                                                            }
+                            {/* Reorder now, Out of stock and Slow-moving each have their own
+                                columns, one short row per product (6 Dec 2026). */}
+                            {filters.stock === 'low' ||
+                            filters.stock === 'out' ? (
+                                <StockSizesTable
+                                    products={products.data}
+                                    out={filters.stock === 'out'}
+                                    onView={openDetails}
+                                />
+                            ) : filters.stock === 'slow' ? (
+                                <SlowMovingTable
+                                    products={products.data}
+                                    onView={openDetails}
+                                />
+                            ) : (
+                                <TableScroll stickyActions>
+                                    <table className="w-full min-w-200">
+                                        <thead className="bg-slate-50">
+                                            <tr>
+                                                <TableHeading>
+                                                    Product
+                                                </TableHeading>
+                                                <TableHeading>
+                                                    Status
+                                                </TableHeading>
+                                                <TableHeading align="right">
+                                                    Student Price
+                                                </TableHeading>
+                                                <TableHeading align="right">
+                                                    Stock
+                                                </TableHeading>
+                                                <TableHeading align="right">
+                                                    Actions
+                                                </TableHeading>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {products.data.map((product) => (
+                                                <tr
+                                                    key={product.id}
+                                                    className="border-t border-slate-100"
+                                                >
+                                                    <td className="px-5 py-3.5">
+                                                        <p className="font-black text-slate-900">
+                                                            {product.name}
                                                         </p>
-                                                    )}
-                                                    {/* The Reorder and Out of stock lists show only
-                                                        those sizes or colors, each with how many to order. */}
-                                                    {product.stock_sizes && (
-                                                        <ReorderSizes
-                                                            sizes={
-                                                                product.stock_sizes
-                                                            }
-                                                        />
-                                                    )}
-                                                    <p className="mt-0.5 text-xs text-slate-500">
-                                                        {/* The Draft list shows only those sizes or colors. */}
-                                                        {product.stock_sizes
-                                                            ? stockSizesLine(
-                                                                  product.stock_sizes,
-                                                                  filters.stock ===
-                                                                      'out',
-                                                              )
-                                                            : showsDraftPart(
-                                                                    product,
-                                                                )
-                                                              ? `${product.variant_statuses.draft} Draft ${product.variant_statuses.draft === 1 ? 'variant' : 'variants'}`
-                                                              : `${product.variants_count} ${product.variants_count === 1 ? 'variant' : 'variants'}${statusBreakdown(product.variant_statuses)}`}
-                                                        {product.updated_at &&
-                                                            ` · updated ${formatDateOrdered(product.updated_at)}`}
-                                                    </p>
-                                                    {filters.stock ===
-                                                        'slow' && (
-                                                        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                                                            {product.sold_in_period !==
-                                                                null && (
-                                                                <span
-                                                                    className={`rounded-full px-2 py-0.5 text-[11px] font-black ${
-                                                                        product.sold_in_period ===
-                                                                        0
-                                                                            ? 'bg-red-100 text-red-700'
-                                                                            : product.sold_in_period <=
-                                                                                2
-                                                                              ? 'bg-amber-100 text-amber-800'
-                                                                              : 'bg-slate-100 text-slate-700'
-                                                                    }`}
-                                                                >
-                                                                    {product.sold_in_period.toLocaleString(
-                                                                        'en-PH',
-                                                                    )}{' '}
-                                                                    sold
-                                                                </span>
-                                                            )}
-                                                            <span>
-                                                                {product.days_without_sale !==
-                                                                    null &&
-                                                                    `${product.days_without_sale.toLocaleString('en-PH')} ${product.days_without_sale === 1 ? 'day' : 'days'} since ${product.last_sale_at ? 'its last sale' : 'it arrived'} · `}
-                                                                In stock since{' '}
-                                                                {formatDateOrdered(
-                                                                    product.first_received_at,
-                                                                )}
-                                                                {' · '}
-                                                                {product.last_sale_at
-                                                                    ? `last sale ${formatDateOrdered(product.last_sale_at)}`
-                                                                    : 'no sales yet'}
-                                                            </span>
+                                                        {product.category_label && (
+                                                            <p className="text-[11px] font-bold tracking-wide text-slate-400 uppercase">
+                                                                {
+                                                                    product.category_label
+                                                                }
+                                                            </p>
+                                                        )}
+                                                        <p className="mt-0.5 text-xs text-slate-500">
+                                                            {/* The Draft list shows only those sizes or colors. */}
+                                                            {showsDraftPart(
+                                                                product,
+                                                            )
+                                                                ? `${product.variant_statuses.draft} Draft ${product.variant_statuses.draft === 1 ? 'variant' : 'variants'}`
+                                                                : `${product.variants_count} ${product.variants_count === 1 ? 'variant' : 'variants'}${statusBreakdown(product.variant_statuses)}`}
+                                                            {product.updated_at &&
+                                                                ` · updated ${formatDateOrdered(product.updated_at)}`}
                                                         </p>
-                                                    )}
-                                                </td>
-                                                <td className="px-5 py-3.5">
-                                                    {/* In the Draft list, a product in the store
+                                                    </td>
+                                                    <td className="px-5 py-3.5">
+                                                        {/* In the Draft list, a product in the store
                                                         shows the Draft sizes or colors it is listed for. */}
-                                                    {product.stock_sizes ? (
-                                                        filters.stock ===
-                                                        'out' ? (
+                                                        {showsDraftPart(
+                                                            product,
+                                                        ) ? (
+                                                            <ProductStatusBadge
+                                                                status="draft"
+                                                                label="Draft"
+                                                            />
+                                                        ) : isOutOfStock(
+                                                              product,
+                                                          ) ? (
+                                                            // In the store with nothing left: not "Available".
                                                             <ProductStatusBadge
                                                                 status="out_of_stock"
                                                                 label="Out of stock"
                                                             />
                                                         ) : (
                                                             <ProductStatusBadge
-                                                                status="preorder"
-                                                                label="Reorder now"
+                                                                status={
+                                                                    product.status
+                                                                }
+                                                                label={
+                                                                    product.status_label
+                                                                }
                                                             />
-                                                        )
-                                                    ) : showsDraftPart(
-                                                          product,
-                                                      ) ? (
-                                                        <ProductStatusBadge
-                                                            status="draft"
-                                                            label="Draft"
-                                                        />
-                                                    ) : isOutOfStock(
-                                                          product,
-                                                      ) ? (
-                                                        // In the store with nothing left: not "Available".
-                                                        <ProductStatusBadge
-                                                            status="out_of_stock"
-                                                            label="Out of stock"
-                                                        />
-                                                    ) : (
-                                                        <ProductStatusBadge
-                                                            status={
-                                                                product.status
-                                                            }
-                                                            label={
-                                                                product.status_label
-                                                            }
-                                                        />
-                                                    )}
-                                                    {product.sale_ends_at &&
-                                                        !product.stock_sizes && (
+                                                        )}
+                                                        {product.sale_ends_at && (
                                                             <p className="mt-1 text-xs font-bold whitespace-nowrap text-red-700">
                                                                 until{' '}
                                                                 {formatDateOrdered(
@@ -667,124 +599,93 @@ export default function ProductsIndex({
                                                                 )}
                                                             </p>
                                                         )}
-                                                </td>
-                                                <td className="px-5 py-3.5 text-right">
-                                                    <StudentPrice
-                                                        product={product}
-                                                    />
-                                                    {product.below_cost && (
-                                                        <p
-                                                            className="mt-1 inline-flex items-center gap-1 rounded-lg bg-red-50 px-2 py-0.5 text-xs font-black whitespace-nowrap text-red-700"
-                                                            title={`Sells at ${formatPeso(product.below_cost.price_centavos)}${product.below_cost.variant_label ? ` (${product.below_cost.variant_label})` : ''} but cost ${formatPeso(product.below_cost.cost_centavos)} per piece${product.below_cost.order_number ? ` on Order #${product.below_cost.order_number}` : ''}.`}
-                                                        >
-                                                            <TriangleAlert
-                                                                size={12}
-                                                            />
-                                                            Selling below cost
-                                                        </p>
-                                                    )}
-                                                </td>
-                                                <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                                                    {/* In the Draft list, a product in the store shows the
+                                                    </td>
+                                                    <td className="px-5 py-3.5 text-right">
+                                                        <StudentPrice
+                                                            product={product}
+                                                        />
+                                                        {product.below_cost && (
+                                                            <p
+                                                                className="mt-1 inline-flex items-center gap-1 rounded-lg bg-red-50 px-2 py-0.5 text-xs font-black whitespace-nowrap text-red-700"
+                                                                title={`Sells at ${formatPeso(product.below_cost.price_centavos)}${product.below_cost.variant_label ? ` (${product.below_cost.variant_label})` : ''} but cost ${formatPeso(product.below_cost.cost_centavos)} per piece${product.below_cost.order_number ? ` on Order #${product.below_cost.order_number}` : ''}.`}
+                                                            >
+                                                                <TriangleAlert
+                                                                    size={12}
+                                                                />
+                                                                Selling below
+                                                                cost
+                                                            </p>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                                                        {/* In the Draft list, a product in the store shows the
                                                         pieces of its Draft sizes or colors. In the store with
                                                         nothing left: Out of stock, not "0 pcs Low". */}
-                                                    {product.stock_sizes ? (
-                                                        filters.stock ===
-                                                        'out' ? (
+                                                        {showsDraftPart(
+                                                            product,
+                                                        ) ? (
+                                                            <>
+                                                                <span className="text-base font-black text-slate-400">
+                                                                    {product.draft_stock_on_hand.toLocaleString(
+                                                                        'en-PH',
+                                                                    )}
+                                                                </span>{' '}
+                                                                <span className="text-xs text-slate-500">
+                                                                    pcs
+                                                                </span>
+                                                            </>
+                                                        ) : isOutOfStock(
+                                                              product,
+                                                          ) ? (
                                                             <span className="text-sm font-black text-red-600">
                                                                 Out of stock
                                                             </span>
                                                         ) : (
                                                             <>
-                                                                <span className="text-base font-black text-amber-700">
-                                                                    {product.stock_sizes
-                                                                        .reduce(
-                                                                            (
-                                                                                sum,
-                                                                                size,
-                                                                            ) =>
-                                                                                sum +
-                                                                                size.free_to_sell,
-                                                                            0,
-                                                                        )
-                                                                        .toLocaleString(
-                                                                            'en-PH',
-                                                                        )}
+                                                                <span
+                                                                    className={`text-base font-black ${
+                                                                        product.low_stock
+                                                                            ? 'text-amber-700'
+                                                                            : product.stock_on_hand >
+                                                                                0
+                                                                              ? 'text-slate-900'
+                                                                              : 'text-slate-400'
+                                                                    }`}
+                                                                >
+                                                                    {product.stock_on_hand.toLocaleString(
+                                                                        'en-PH',
+                                                                    )}
                                                                 </span>{' '}
                                                                 <span className="text-xs text-slate-500">
-                                                                    pcs left
+                                                                    pcs
                                                                 </span>
+                                                                {product.low_stock && (
+                                                                    <p
+                                                                        className="mt-0.5 flex items-center justify-end gap-1 text-xs font-black text-amber-700"
+                                                                        title="A size or color is at or below its Reorder Point"
+                                                                    >
+                                                                        <span className="h-2 w-2 rounded-full bg-amber-500" />
+                                                                        Reorder
+                                                                    </p>
+                                                                )}
                                                             </>
-                                                        )
-                                                    ) : showsDraftPart(
-                                                          product,
-                                                      ) ? (
-                                                        <>
-                                                            <span className="text-base font-black text-slate-400">
-                                                                {product.draft_stock_on_hand.toLocaleString(
-                                                                    'en-PH',
-                                                                )}
-                                                            </span>{' '}
-                                                            <span className="text-xs text-slate-500">
-                                                                pcs
-                                                            </span>
-                                                        </>
-                                                    ) : isOutOfStock(
-                                                          product,
-                                                      ) ? (
-                                                        <span className="text-sm font-black text-red-600">
-                                                            Out of stock
-                                                        </span>
-                                                    ) : (
-                                                        <>
-                                                            <span
-                                                                className={`text-base font-black ${
-                                                                    product.low_stock
-                                                                        ? 'text-amber-700'
-                                                                        : product.stock_on_hand >
-                                                                            0
-                                                                          ? 'text-slate-900'
-                                                                          : 'text-slate-400'
-                                                                }`}
-                                                            >
-                                                                {product.stock_on_hand.toLocaleString(
-                                                                    'en-PH',
-                                                                )}
-                                                            </span>{' '}
-                                                            <span className="text-xs text-slate-500">
-                                                                pcs
-                                                            </span>
-                                                            {product.low_stock && (
-                                                                <p
-                                                                    className="mt-0.5 flex items-center justify-end gap-1 text-xs font-black text-amber-700"
-                                                                    title="A size or color is at or below its Reorder Point"
-                                                                >
-                                                                    <span className="h-2 w-2 rounded-full bg-amber-500" />
-                                                                    Reorder
-                                                                </p>
-                                                            )}
-                                                        </>
-                                                    )}
-                                                </td>
-                                                <td className="px-5 py-3.5 text-right">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            openDetails(
-                                                                product.id,
-                                                            )
-                                                        }
-                                                        className="inline-flex h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 text-sm font-black text-blue-700 transition hover:bg-blue-100"
-                                                    >
-                                                        <Eye size={15} />
-                                                        View Details
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </TableScroll>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-5 py-3.5 text-right">
+                                                        <ViewButton
+                                                            onClick={() =>
+                                                                openDetails(
+                                                                    product.id,
+                                                                )
+                                                            }
+                                                        />
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </TableScroll>
+                            )}
 
                             <Pagination
                                 pagination={products}
@@ -925,64 +826,6 @@ function statusBreakdown(
     return parts.length > 1 ? ` · ${parts.join(' · ')}` : '';
 }
 
-/** Sizes listed one per line in the Reorder and Out of stock lists; View Details shows all. */
-const REORDER_SIZES_SHOWN = 3;
-
-/**
- * Under the name in the Reorder or Out of stock list: each size or color
- * with what is left, its status and how many to order, e.g. "Black / M ·
- * 15 pcs left · Reorder now · Reorder Point 19 pcs · order 34 pcs".
- */
-function ReorderSizes({
-    sizes,
-}: {
-    sizes: NonNullable<ProductListItem['stock_sizes']>;
-}) {
-    return (
-        <ul className="mt-1.5 grid gap-1">
-            {sizes.slice(0, REORDER_SIZES_SHOWN).map((size, index) => (
-                <li
-                    key={`${size.label}-${index}`}
-                    className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600"
-                >
-                    <span className="font-bold text-slate-800">
-                        {size.label ?? 'This item'}
-                    </span>
-                    <span>
-                        {size.free_to_sell === 0
-                            ? 'none left'
-                            : `${formatUnits(size.free_to_sell, 'Piece')} left`}
-                    </span>
-                    {size.reorder && (
-                        <>
-                            <ReorderBadge reorder={size.reorder} />
-                            <span>{reorderLine(size.reorder)}</span>
-                        </>
-                    )}
-                </li>
-            ))}
-        </ul>
-    );
-}
-
-/**
- * Below the Reorder or Out of stock sizes: how many there are in all,
- * e.g. "4 sizes or colors to reorder · 1 more in View Details".
- */
-function stockSizesLine(
-    sizes: NonNullable<ProductListItem['stock_sizes']>,
-    out: boolean,
-): string {
-    const more = sizes.length - REORDER_SIZES_SHOWN;
-    const named = sizes.filter((size) => size.label !== null).length;
-
-    if (named === 0) {
-        return out ? 'Out of stock' : 'To reorder';
-    }
-
-    return `${named} ${named === 1 ? 'size or color' : 'sizes or colors'} ${out ? 'out of stock' : 'to reorder'}${more > 0 ? ` · ${more} more in View Details` : ''}`;
-}
-
 /** At most this many pieces sold in the time chosen: slow-moving (FilterProductsRequest). */
 const SLOW_MOST_SOLD = 5;
 
@@ -991,9 +834,317 @@ const today = new Date().toLocaleDateString('en-CA');
 
 /** A Slow-moving choice button, red while chosen. */
 function chipClasses(chosen: boolean): string {
-    return `rounded-lg px-3 py-2 text-xs font-black transition ${
+    return `rounded-lg px-2.5 py-1 text-xs font-black transition ${
         chosen
             ? 'bg-red-600 text-white'
             : 'border border-red-200 bg-white text-red-700 hover:bg-red-50'
     }`;
+}
+
+/** What each stock list shows, in one line under the filters (6 Dec 2026). */
+const stockListNotes: Record<'low' | 'out' | 'slow', string> = {
+    low: 'Sizes or colors at or below their Reorder Point. The Suggested Order is enough to stay above it for the next 30 days, after what is already on order.',
+    out: 'Sizes or colors with no pieces left to sell.',
+    slow: `In stock but sold ${SLOW_MOST_SOLD} pieces or fewer in the period, the fewest first. Put them on sale to clear them.`,
+};
+
+/** Size or color tags shown on a row; View shows the rest. */
+const SIZE_TAGS_SHOWN = 4;
+
+type StockSize = NonNullable<ProductListItem['stock_sizes']>[number];
+
+/** The button on each row that opens the product's View pop-up. */
+function ViewButton({ onClick }: { onClick: () => void }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-black text-blue-700 transition hover:bg-blue-100"
+        >
+            <Eye size={15} />
+            View
+        </button>
+    );
+}
+
+/** The product's name with its category under it. */
+function ProductCell({ product }: { product: ProductListItem }) {
+    return (
+        <td className="min-w-64 px-5 py-2.5">
+            <p className="font-black text-slate-900">{product.name}</p>
+            {product.category_label && (
+                <p className="text-[11px] font-bold tracking-wide text-slate-400 uppercase">
+                    {product.category_label}
+                </p>
+            )}
+        </td>
+    );
+}
+
+/** "N pcs" with the number in bold. */
+function Pieces({
+    count,
+    tone = 'text-slate-900',
+}: {
+    count: number;
+    tone?: string;
+}) {
+    return (
+        <>
+            <span className={`text-base font-black ${tone}`}>
+                {count.toLocaleString('en-PH')}
+            </span>{' '}
+            <span className="text-xs text-slate-500">pcs</span>
+        </>
+    );
+}
+
+/**
+ * The sizes or colors of a Reorder now (amber, "S · 2 left") or Out of stock
+ * (red, "S") row, at most SIZE_TAGS_SHOWN, then "+N more".
+ */
+function SizeTags({ sizes, out }: { sizes: StockSize[]; out: boolean }) {
+    const more = sizes.length - SIZE_TAGS_SHOWN;
+
+    return (
+        <div className="flex flex-wrap items-center gap-1.5">
+            {sizes.slice(0, SIZE_TAGS_SHOWN).map((size, index) => (
+                <span
+                    key={`${size.label}-${index}`}
+                    className={`inline-flex items-center rounded-lg border px-2 py-0.5 text-xs font-black whitespace-nowrap ${
+                        out
+                            ? 'border-red-200 bg-red-50 text-red-700'
+                            : 'border-amber-200 bg-amber-50 text-amber-900'
+                    }`}
+                >
+                    {size.label ?? 'One size'}
+                    {!out && (
+                        <span className="ml-1 font-semibold text-amber-700">
+                            · {size.free_to_sell.toLocaleString('en-PH')} left
+                        </span>
+                    )}
+                </span>
+            ))}
+            {more > 0 && (
+                <span className="text-xs font-bold whitespace-nowrap text-slate-500">
+                    +{more} more
+                </span>
+            )}
+        </div>
+    );
+}
+
+/** The pieces to order for the listed sizes, and how many are already on order. */
+function SuggestedOrder({ sizes }: { sizes: StockSize[] }) {
+    const suggested = sizes.reduce(
+        (sum, size) => sum + (size.reorder?.suggested ?? 0),
+        0,
+    );
+    const onOrder = sizes.reduce(
+        (sum, size) => sum + (size.reorder?.on_order ?? 0),
+        0,
+    );
+
+    return (
+        <td className="px-5 py-2.5 text-right whitespace-nowrap">
+            <Pieces count={suggested} />
+            {onOrder > 0 && (
+                <p className="text-xs font-bold text-blue-700">
+                    {onOrder.toLocaleString('en-PH')} pcs on order
+                </p>
+            )}
+        </td>
+    );
+}
+
+/**
+ * Reorder now and Out of stock: one row per product with its sizes or
+ * colors as tags, the pieces left (or in its other sizes) and the
+ * suggested order.
+ */
+function StockSizesTable({
+    products,
+    out,
+    onView,
+}: {
+    products: ProductListItem[];
+    out: boolean;
+    onView: (productId: number) => void;
+}) {
+    return (
+        <TableScroll stickyActions>
+            <table className="w-full min-w-200">
+                <thead className="bg-slate-50">
+                    <tr>
+                        <TableHeading>Product</TableHeading>
+                        <TableHeading>
+                            {out
+                                ? 'Sizes / Colors Out of Stock'
+                                : 'Sizes / Colors to Reorder'}
+                        </TableHeading>
+                        <TableHeading align="right">
+                            {out ? 'Other Sizes in Stock' : 'Pcs Left'}
+                        </TableHeading>
+                        <TableHeading align="right">
+                            Suggested Order
+                        </TableHeading>
+                        <TableHeading align="right">Actions</TableHeading>
+                    </tr>
+                </thead>
+                <tbody>
+                    {products.map((product) => {
+                        const sizes = product.stock_sizes ?? [];
+                        const left = sizes.reduce(
+                            (sum, size) => sum + size.free_to_sell,
+                            0,
+                        );
+
+                        return (
+                            <tr
+                                key={product.id}
+                                className="border-t border-slate-100"
+                            >
+                                <ProductCell product={product} />
+                                <td className="px-5 py-2.5">
+                                    <SizeTags sizes={sizes} out={out} />
+                                </td>
+                                <td className="px-5 py-2.5 text-right whitespace-nowrap">
+                                    {out ? (
+                                        product.stock_on_hand > 0 ? (
+                                            <Pieces
+                                                count={product.stock_on_hand}
+                                            />
+                                        ) : (
+                                            <span className="text-sm font-bold text-slate-400">
+                                                None
+                                            </span>
+                                        )
+                                    ) : (
+                                        <Pieces
+                                            count={left}
+                                            tone="text-amber-700"
+                                        />
+                                    )}
+                                </td>
+                                <SuggestedOrder sizes={sizes} />
+                                <td className="px-5 py-2.5 text-right">
+                                    <ViewButton
+                                        onClick={() => onView(product.id)}
+                                    />
+                                </td>
+                            </tr>
+                        );
+                    })}
+                </tbody>
+            </table>
+        </TableScroll>
+    );
+}
+
+/**
+ * Slow-moving: one row per product with the pieces sold in the period, its
+ * last sale (or how long it has been in stock unsold), the pieces in stock
+ * and the price to put on sale.
+ */
+function SlowMovingTable({
+    products,
+    onView,
+}: {
+    products: ProductListItem[];
+    onView: (productId: number) => void;
+}) {
+    return (
+        <TableScroll stickyActions>
+            <table className="w-full min-w-200">
+                <thead className="bg-slate-50">
+                    <tr>
+                        <TableHeading>Product</TableHeading>
+                        <TableHeading>Sold</TableHeading>
+                        <TableHeading>Last Sale</TableHeading>
+                        <TableHeading align="right">In Stock</TableHeading>
+                        <TableHeading align="right">Student Price</TableHeading>
+                        <TableHeading align="right">Actions</TableHeading>
+                    </tr>
+                </thead>
+                <tbody>
+                    {products.map((product) => {
+                        const sold = product.sold_in_period ?? 0;
+                        const days = product.days_without_sale;
+
+                        return (
+                            <tr
+                                key={product.id}
+                                className="border-t border-slate-100"
+                            >
+                                <ProductCell product={product} />
+                                <td className="px-5 py-2.5">
+                                    <span
+                                        className={`rounded-full px-2.5 py-0.5 text-xs font-black whitespace-nowrap ${
+                                            sold === 0
+                                                ? 'bg-red-100 text-red-700'
+                                                : sold <= 2
+                                                  ? 'bg-amber-100 text-amber-800'
+                                                  : 'bg-slate-100 text-slate-700'
+                                        }`}
+                                    >
+                                        {sold.toLocaleString('en-PH')} sold
+                                    </span>
+                                </td>
+                                <td className="px-5 py-2.5 whitespace-nowrap">
+                                    {product.last_sale_at ? (
+                                        <>
+                                            <p className="text-sm font-black text-slate-900">
+                                                {formatDateOrdered(
+                                                    product.last_sale_at,
+                                                )}
+                                            </p>
+                                            {days !== null && (
+                                                <p className="text-xs text-slate-500">
+                                                    {days.toLocaleString(
+                                                        'en-PH',
+                                                    )}{' '}
+                                                    {days === 1
+                                                        ? 'day'
+                                                        : 'days'}{' '}
+                                                    ago
+                                                </p>
+                                            )}
+                                        </>
+                                    ) : (
+                                        <>
+                                            <p className="text-sm font-black text-red-700">
+                                                No sales yet
+                                            </p>
+                                            {days !== null && (
+                                                <p className="text-xs text-slate-500">
+                                                    in stock{' '}
+                                                    {days.toLocaleString(
+                                                        'en-PH',
+                                                    )}{' '}
+                                                    {days === 1
+                                                        ? 'day'
+                                                        : 'days'}
+                                                </p>
+                                            )}
+                                        </>
+                                    )}
+                                </td>
+                                <td className="px-5 py-2.5 text-right whitespace-nowrap">
+                                    <Pieces count={product.stock_on_hand} />
+                                </td>
+                                <td className="px-5 py-2.5 text-right">
+                                    <StudentPrice product={product} />
+                                </td>
+                                <td className="px-5 py-2.5 text-right">
+                                    <ViewButton
+                                        onClick={() => onView(product.id)}
+                                    />
+                                </td>
+                            </tr>
+                        );
+                    })}
+                </tbody>
+            </table>
+        </TableScroll>
+    );
 }
