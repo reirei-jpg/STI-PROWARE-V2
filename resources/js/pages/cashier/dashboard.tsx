@@ -246,12 +246,6 @@ function WaitingForPayment({
     waiting: { orders: AwaitingRow[]; slips: AwaitingRow[] };
 }) {
     const [showing, setShowing] = useState<Showing>('all');
-    const total =
-        showing === 'orders'
-            ? awaiting.orders
-            : showing === 'slips'
-              ? awaiting.slips
-              : awaiting.orders + awaiting.slips;
     const rows = (
         showing === 'orders'
             ? waiting.orders
@@ -335,12 +329,7 @@ function WaitingForPayment({
                 </TableScroll>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-2.5">
-                <p className="text-sm text-slate-500">
-                    {total <= rows.length
-                        ? `Showing all ${total}.`
-                        : `Showing the ${rows.length} waiting the longest of ${total}.`}
-                </p>
+            <div className="flex justify-end border-t border-slate-100 px-5 py-2.5">
                 <Link
                     href={CashierRecordsController.awaiting()}
                     className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-black text-blue-700 transition hover:bg-blue-50"

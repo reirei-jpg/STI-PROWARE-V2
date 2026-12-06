@@ -1,7 +1,13 @@
 <?php
 
 use App\Enums\OrderStatus;
+use App\Enums\PreorderStatus;
+use App\Enums\ProductStatus;
 use App\Models\Order;
+use App\Models\Preorder;
+use App\Models\PreorderSlip;
+use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -25,6 +31,25 @@ test('the sidebar counts paid orders to release, delayed deliveries and unlinked
 
     $this->actingAs(User::factory()->cashier()->create())->get(route('cashier.index'))
         ->assertInertia(fn (Assert $page) => $page->where('menu_counts', ['awaiting_payment' => 1]));
+});
+
+test('the cashier\'s Awaiting Payment badge counts preorder slips not paid yet as well as orders', function () {
+    Order::factory()->create(['status' => OrderStatus::Placed]);
+    $hoodie = Product::factory()->create(['status' => ProductStatus::Preorder, 'price_centavos' => 65000]);
+    $medium = ProductVariant::factory()->for($hoodie)->create();
+    $preorder = Preorder::factory()->forVariant($medium)
+        ->create(['status' => PreorderStatus::Active, 'price_centavos' => 65000]);
+    PreorderSlip::forBatch($preorder);
+    // A paid slip is not awaiting payment.
+    $paid = Preorder::factory()->forVariant($medium)
+        ->create(['status' => PreorderStatus::Active, 'price_centavos' => 65000]);
+    PreorderSlip::forBatch($paid)->forceFill(['paid_at' => now(), 'paid_centavos' => 65000])->save();
+
+    $this->actingAs(User::factory()->cashier()->create())->get(route('cashier.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('menu_counts', ['awaiting_payment' => 2])
+            ->where('awaiting.orders', 1)
+            ->where('awaiting.slips', 1));
 });
 
 test('buyers get no sidebar badges', function () {

@@ -306,6 +306,15 @@ final class CashierRecords
     }
 
     /**
+     * How many orders and preorder slips are awaiting payment, for the
+     * cashier's sidebar badge (same as the Awaiting Payment card).
+     */
+    public static function awaitingCount(): int
+    {
+        return self::awaitingOrdersQuery('')->count() + self::awaitingSlipsQuery('')->count();
+    }
+
+    /**
      * @return array<string, string>
      */
     private static function todayFilters(): array
