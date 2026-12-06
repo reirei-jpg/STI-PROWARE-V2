@@ -23,7 +23,8 @@ final class FreeUniformScreens
 {
     /**
      * Groups, newest enrollment date first; only those with a piece still
-     * to give when asked; searchable by a student's name or form #.
+     * to give (Pending) or only those whose every student got the set (All
+     * Given) when asked; searchable by a student's name or form #.
      *
      * @return LengthAwarePaginator<int, GroupRow>
      */
@@ -33,6 +34,7 @@ final class FreeUniformScreens
             ->with(['recorder', 'students.uniformSet'])
             ->withCount(['students', 'students as still_to_give_count' => fn (Builder $query) => self::whereStillOwed($query)])
             ->when($show === 'still_to_give', fn (Builder $query) => $query->whereHas('students', fn (Builder $students) => self::whereStillOwed($students)))
+            ->when($show === 'given', fn (Builder $query) => $query->whereDoesntHave('students', fn (Builder $students) => self::whereStillOwed($students)))
             ->when($search, fn (Builder $query, string $term) => $query->whereHas('students', fn (Builder $students) => self::whereNameOrFormNumber($students, $term)))
             ->latest('enrolled_on')
             ->latest('id')
@@ -73,7 +75,7 @@ final class FreeUniformScreens
     /**
      * The numbers at the top of the page.
      *
-     * @return array{this_month: int, students: int, groups: int, still_to_give: int, group_size: int}
+     * @return array{this_month: int, students: int, groups: int, still_to_give: int, groups_pending: int, groups_given: int, group_size: int}
      */
     public static function summary(): array
     {
@@ -84,6 +86,8 @@ final class FreeUniformScreens
             'students' => FreeUniformStudent::query()->count(),
             'groups' => FreeUniformGroup::query()->count(),
             'still_to_give' => FreeUniformStudent::query()->stillOwed()->count(),
+            'groups_pending' => FreeUniformGroup::query()->whereHas('students', fn (Builder $students) => self::whereStillOwed($students))->count(),
+            'groups_given' => FreeUniformGroup::query()->whereDoesntHave('students', fn (Builder $students) => self::whereStillOwed($students))->count(),
             'group_size' => PromoRules::groupSize(),
         ];
     }
