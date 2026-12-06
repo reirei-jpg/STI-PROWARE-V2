@@ -23,8 +23,8 @@ const allTime = { value: 'all', label: 'All Time' } as const;
  * before "From"; the server checks it again (at most one year).
  *
  * The "bar" look (Payment History, 6 Dec 2026): white buttons on the page,
- * the From / To days as the last button, the period in words after them,
- * and the page's actions (e.g. Download for Excel) on the right.
+ * the From / To days as the last button, and the page's actions (e.g. Export
+ * to Excel) on the right. No period in words: the chosen button already says it.
  */
 export default function PaymentPeriodFilter({
     filters,
@@ -42,7 +42,7 @@ export default function PaymentPeriodFilter({
     onChange: (next: Partial<PaymentFilters>) => void;
     /** "panel": inside a card (Collections); "bar": white buttons on the page (Payment History). */
     look?: 'panel' | 'bar';
-    /** On the right of the bar, e.g. Download for Excel. */
+    /** On the right of the bar, e.g. Export to Excel. */
     actions?: ReactNode;
     /** Show All Time after This Month. */
     withAllTime?: boolean;
@@ -50,12 +50,11 @@ export default function PaymentPeriodFilter({
     const bar = look === 'bar';
     const pickedDates = filters.period === 'custom';
     const today = todayIso();
+    /** The period in words, under the buttons of the "panel" look only. */
     const periodText =
-        filters.period === 'all'
-            ? `All time, since ${formatDateOrdered(filters.date_from)}`
-            : filters.date_from === filters.date_to
-              ? formatDateOrdered(filters.date_from)
-              : `${formatDateOrdered(filters.date_from)} to ${formatDateOrdered(filters.date_to)}`;
+        filters.date_from === filters.date_to
+            ? formatDateOrdered(filters.date_from)
+            : `${formatDateOrdered(filters.date_from)} to ${formatDateOrdered(filters.date_to)}`;
 
     return (
         <div>
@@ -166,9 +165,6 @@ export default function PaymentPeriodFilter({
                 </div>
                 {bar ? (
                     <div className="flex flex-wrap items-center gap-3 lg:ml-auto">
-                        <p className="text-sm font-bold text-slate-500">
-                            {periodText}
-                        </p>
                         {actions}
                     </div>
                 ) : (

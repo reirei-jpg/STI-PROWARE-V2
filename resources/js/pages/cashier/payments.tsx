@@ -109,7 +109,7 @@ type Types = { all: number; order: number; preorder: number };
  * Payments, Cash, GCash, Voided), each with its amount for the period;
  * below them the period (Today, This Week, This Month, All Time, or From /
  * To days)
- * with Download for Excel on the right; on the table, All / Orders /
+ * with Export to Excel on the right; on the table, All / Orders /
  * Preorders and the search (OR#, slip number, buyer name or ID, GCash
  * reference). View opens the details. The School Admin views it read-only.
  */
@@ -272,10 +272,10 @@ export default function PaymentHistory({
                             <a
                                 href={exportUrl}
                                 data-test="download-csv"
-                                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-700 shadow-sm hover:bg-slate-50"
+                                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
                             >
-                                <Download size={17} />
-                                Download for Excel
+                                <Download size={16} />
+                                Export to Excel
                             </a>
                         )
                     }
