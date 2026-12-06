@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\AdminDeliveryTab;
+use App\Services\Dashboard\SpecialistDashboard;
 use App\Services\Reports\SchoolCalendar;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -10,7 +11,8 @@ use Illuminate\Validation\Rule;
 
 /**
  * The School Admin dashboard's Deliveries tab, Order # search and Top
- * sellers period, read from the page address.
+ * sellers period, and the Specialist's sales graph period, read from the
+ * page address.
  */
 class FilterAdminDashboardRequest extends FormRequest
 {
@@ -25,6 +27,8 @@ class FilterAdminDashboardRequest extends FormRequest
             'tab' => ['nullable', Rule::enum(AdminDeliveryTab::class)],
             'search' => ['nullable', 'string', 'max:40'],
             'period' => ['nullable', Rule::in(self::PERIODS)],
+            // The Specialist's sales graph.
+            'sales' => ['nullable', Rule::in(SpecialistDashboard::SALES_PERIODS)],
         ];
     }
 
@@ -37,7 +41,16 @@ class FilterAdminDashboardRequest extends FormRequest
             'tab' => 'Choose Awaiting Delivery, Partially Received or Completed.',
             'search' => 'Type an Order # of up to 40 characters.',
             'period' => 'Choose Today, This week, This month, This semester, This school year or All time.',
+            'sales' => 'Choose Last 7 Days, Last 30 Days or This Month for the sales graph.',
         ];
+    }
+
+    /** The Specialist's sales graph: This Month unless another period is chosen. */
+    public function salesPeriod(): string
+    {
+        $period = (string) $this->input('sales', '');
+
+        return in_array($period, SpecialistDashboard::SALES_PERIODS, true) ? $period : SpecialistDashboard::DEFAULT_SALES_PERIOD;
     }
 
     /** The Sales period: this month by default (panel revision D2), or another of SchoolCalendar's. */

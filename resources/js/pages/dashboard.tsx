@@ -1,124 +1,93 @@
 import { Head, Link, usePage, usePoll } from '@inertiajs/react';
+import type { InertiaLinkProps } from '@inertiajs/react';
 import {
-    ArrowRight,
-    CalendarClock,
-    CalendarDays,
-    CheckCircle2,
+    ChartLine,
     FileScan,
-    Flame,
-    Hourglass,
-    Link2,
+    Gift,
     PackageCheck,
-    Snail,
-    TriangleAlert,
+    Plus,
+    Scale,
     Truck,
-    X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { useState } from 'react';
 import DeliveryController from '@/actions/App/Http/Controllers/DeliveryController';
+import FreeUniformController from '@/actions/App/Http/Controllers/FreeUniformController';
+import OrderController from '@/actions/App/Http/Controllers/OrderController';
+import ProductController from '@/actions/App/Http/Controllers/ProductController';
 import PurchaseOrderScanController from '@/actions/App/Http/Controllers/PurchaseOrderScanController';
-import OrderCards from '@/components/order-cards';
-import type { OrderCardsData } from '@/components/order-cards';
+import SalesReportController from '@/actions/App/Http/Controllers/SalesReportController';
+import StockCorrectionController from '@/actions/App/Http/Controllers/StockCorrectionController';
+import DashboardSalesGraph from '@/components/dashboard-sales-graph';
+import type { SalesGraphData } from '@/components/dashboard-sales-graph';
 import PageHeader from '@/components/page-header';
 import SchoolAdminOverview from '@/components/school-admin-overview';
+import type { SchoolAdminOverviewData } from '@/components/school-admin-overview';
 import StockCards from '@/components/stock-cards';
 import type { StockCardsData } from '@/components/stock-cards';
-import type { SchoolAdminOverviewData } from '@/components/school-admin-overview';
-import {
-    Dialog,
-    DialogClose,
-    DialogContent,
-    DialogDescription,
-    DialogTitle,
-} from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import type { Auth, LockedAccount } from '@/types';
 
-type Task = {
-    key: string;
-    kind:
-        | 'order'
-        | 'below_cost'
-        | 'low_stock'
-        | 'out_of_stock'
-        | 'link'
-        | 'delivery'
-        | 'last_day'
-        | 'sale_ending'
-        | 'preorders'
-        | 'slow_moving'
-        | 'more';
-    /** On an "And N more" line, the N tasks it stands for. */
-    hidden: number;
-    title: string;
-    detail: string;
-    action: { label: string; url: string; method: 'get' | 'post' };
+type TodayCounts = {
+    orders_today: number;
+    waiting_for_payment: number;
+    ready_for_release: number;
 };
 
-type SpecialistTasks = {
-    now: Task[];
-    today: Task[];
-    week: Task[];
+type QuickAction = {
+    label: string;
+    href: NonNullable<InertiaLinkProps['href']>;
+    icon: LucideIcon;
+    badge?: number;
+    /** The main job of the day: a blue tile. */
+    main?: boolean;
 };
 
-const taskIcons: Record<Task['kind'], LucideIcon> = {
-    order: PackageCheck,
-    below_cost: TriangleAlert,
-    low_stock: TriangleAlert,
-    out_of_stock: TriangleAlert,
-    link: Link2,
-    delivery: Truck,
-    last_day: Hourglass,
-    sale_ending: Flame,
-    preorders: CalendarClock,
-    slow_moving: Snail,
-    more: ArrowRight,
-};
-
-const taskIconClasses: Partial<Record<Task['kind'], string>> = {
-    order: 'bg-blue-50 text-blue-700',
-    below_cost: 'bg-red-50 text-red-700',
-    low_stock: 'bg-amber-50 text-amber-700',
-    out_of_stock: 'bg-red-50 text-red-700',
-    link: 'bg-amber-50 text-amber-700',
-    delivery: 'bg-blue-50 text-blue-700',
-    last_day: 'bg-red-50 text-red-700',
-    sale_ending: 'bg-red-50 text-red-600',
-    preorders: 'bg-amber-50 text-amber-700',
-    slow_moving: 'bg-slate-100 text-slate-600',
-};
-
+/**
+ * The staff dashboard. The Specialist's (6 Dec 2026, the user's approved
+ * picture): Quick Actions, Today, the Sales graph and the Highlights. The
+ * School Admin's monitors the eStore orders (SchoolAdminOverview).
+ */
 export default function Dashboard({
-    tasks,
+    today: todayCounts,
+    salesGraph,
     overview,
-    orderCards,
     stockCards,
     lockedAccounts,
 }: {
-    tasks: SpecialistTasks | null;
+    /** The Specialist's order counts for today; null for the School Admin. */
+    today: TodayCounts | null;
+    /** The Specialist's sales graph; null for the School Admin. */
+    salesGraph: SalesGraphData | null;
     overview: SchoolAdminOverviewData | null;
-    /** The Specialist's student order cards; null for the School Admin. */
-    orderCards: OrderCardsData | null;
-    /** Low stock, best sellers and ready to order; null for the School Admin. */
+    /** The Highlights (reorder, best seller, top buyer, preorders); null for the School Admin. */
     stockCards: StockCardsData | null;
     /** For the School Admin: the Specialist's or the cashier's account when locked. */
     lockedAccounts: LockedAccount[];
 }) {
-    const { auth } = usePage<{ auth: Auth }>().props;
+    const { auth, menu_counts: counts } = usePage<{
+        auth: Auth;
+        menu_counts: Record<string, number> | null;
+    }>().props;
     const firstName = auth.user.name.split(' ')[0];
-    // Which group's tasks are open in the popup.
-    const [openGroup, setOpenGroup] = useState<GroupKey | null>(null);
+    const isSpecialist = todayCounts !== null;
 
     // The Specialist's dashboard checks every 30 seconds for new orders,
-    // tasks and notices (the bell), without reloading the page.
+    // sales, the badges and notices (the bell), without reloading the page.
     usePoll(
         30000,
-        { only: ['orderCards', 'stockCards', 'tasks', 'notifications'] },
-        { autoStart: tasks !== null },
+        {
+            only: [
+                'today',
+                'salesGraph',
+                'stockCards',
+                'menu_counts',
+                'notifications',
+            ],
+        },
+        { autoStart: isSpecialist },
     );
 
-    if (tasks === null) {
+    if (todayCounts === null || salesGraph === null || stockCards === null) {
         return overview === null ? null : (
             <SchoolAdminOverview
                 firstName={firstName}
@@ -135,367 +104,159 @@ export default function Dashboard({
             : hour < 18
               ? 'Good afternoon'
               : 'Good evening';
-    const today = new Intl.DateTimeFormat('en-PH', {
+    const todayText = new Intl.DateTimeFormat('en-PH', {
         weekday: 'long',
         month: 'short',
         day: 'numeric',
     }).format(new Date());
-    const allClear =
-        tasks.now.length + tasks.today.length + tasks.week.length === 0;
+
+    const actions: QuickAction[] = [
+        {
+            label: 'Release Orders',
+            href: OrderController.index(),
+            icon: PackageCheck,
+            badge: counts?.orders,
+            main: true,
+        },
+        {
+            label: 'Receive Stock',
+            href: DeliveryController.index(),
+            icon: Truck,
+            badge: counts?.stock_in,
+        },
+        {
+            label: 'Scan eStore PO',
+            href: PurchaseOrderScanController.create(),
+            icon: FileScan,
+        },
+        { label: 'Add Product', href: ProductController.create(), icon: Plus },
+        {
+            label: 'Adjust Stock',
+            href: StockCorrectionController.index(),
+            icon: Scale,
+        },
+        {
+            label: 'Free Uniforms',
+            href: FreeUniformController.index(),
+            icon: Gift,
+        },
+        {
+            label: 'Reports',
+            href: SalesReportController.index(),
+            icon: ChartLine,
+        },
+    ];
+
+    const todayCards: { label: string; value: number; tone: string }[] = [
+        {
+            label: 'Orders Today',
+            value: todayCounts.orders_today,
+            tone: 'text-slate-900',
+        },
+        {
+            label: 'Waiting for Payment',
+            value: todayCounts.waiting_for_payment,
+            tone: 'text-amber-700',
+        },
+        {
+            label: 'Ready for Release',
+            value: todayCounts.ready_for_release,
+            tone: 'text-slate-900',
+        },
+    ];
 
     return (
         <>
             <Head title="Dashboard" />
 
-            <div className="space-y-6">
+            <div className="space-y-5">
                 <PageHeader
                     title={`${greeting}, ${firstName}`}
-                    description={`${today} · here is what needs you, most urgent first.`}
+                    description={`${todayText} · your shortcuts, today's orders and sales at a glance.`}
                 />
 
-                <section className="grid gap-4 md:grid-cols-2">
-                    <Link
-                        href={DeliveryController.create()}
-                        className="group flex items-center gap-4 rounded-3xl bg-linear-to-br from-[#0D6EFD] to-blue-700 p-5 text-white shadow-lg shadow-blue-500/25 transition hover:-translate-y-0.5 hover:shadow-xl hover:shadow-blue-500/30"
-                    >
-                        <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-white/20">
-                            <Truck size={28} />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                            <span className="block text-lg font-black">
-                                Stock In
-                            </span>
-                            <span className="block text-sm text-blue-50">
-                                Count what arrived from the supplier and add it
-                                to stock.
-                            </span>
-                        </span>
-                        <ArrowRight
-                            size={22}
-                            className="shrink-0 transition group-hover:translate-x-1"
-                        />
-                    </Link>
-                    <Link
-                        href={PurchaseOrderScanController.create()}
-                        className="group flex items-center gap-4 rounded-3xl border-2 border-[#0D6EFD] bg-white p-5 text-slate-900 shadow-sm transition hover:-translate-y-0.5 hover:bg-blue-50/50 hover:shadow-md"
-                    >
-                        <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-[#0D6EFD]">
-                            <FileScan size={28} />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                            <span className="block text-lg font-black text-[#0D6EFD]">
-                                Scan eStore PO
-                            </span>
-                            <span className="block text-sm text-slate-500">
-                                Add a purchase order from the eStore email.
-                            </span>
-                        </span>
-                        <ArrowRight
-                            size={22}
-                            className="shrink-0 text-[#0D6EFD] transition group-hover:translate-x-1"
-                        />
-                    </Link>
-                </section>
-
-                {orderCards && <OrderCards data={orderCards} />}
-
-                {stockCards && <StockCards data={stockCards} />}
-
-                <section className="space-y-3">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <h2 className="text-sm font-black tracking-wide text-slate-700 uppercase">
-                            Your tasks
-                        </h2>
-                        <p className="text-sm text-slate-500">
-                            {allClear
-                                ? 'All clear. Nothing needs you this week.'
-                                : 'Click a card to see its tasks.'}
-                        </p>
-                    </div>
-                    <div className="grid gap-4 sm:grid-cols-3">
-                        {groups.map((group) => (
-                            <TaskGroupCard
-                                key={group.key}
-                                group={group}
-                                tasks={tasks[group.key]}
-                                onOpen={() => setOpenGroup(group.key)}
+                <section className="space-y-2.5">
+                    <h2 className="text-sm font-black tracking-wide text-slate-700 uppercase">
+                        Quick Actions
+                    </h2>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+                        {actions.map((action) => (
+                            <QuickActionTile
+                                key={action.label}
+                                action={action}
                             />
                         ))}
                     </div>
                 </section>
-            </div>
 
-            <TaskGroupDialog
-                group={groups.find((group) => group.key === openGroup) ?? null}
-                tasks={openGroup ? tasks[openGroup] : []}
-                onClose={() => setOpenGroup(null)}
-            />
+                <section className="space-y-2.5">
+                    <h2 className="text-sm font-black tracking-wide text-slate-700 uppercase">
+                        Today
+                    </h2>
+                    <div className="grid gap-4 sm:grid-cols-3">
+                        {todayCards.map((card) => (
+                            <div
+                                key={card.label}
+                                className="flex flex-col rounded-2xl border border-slate-200 bg-white px-5 py-3 shadow-sm"
+                            >
+                                <span className="text-xs font-black tracking-wide text-slate-500 uppercase">
+                                    {card.label}
+                                </span>
+                                <span
+                                    className={cn(
+                                        'mt-1 text-xl font-black tracking-tight',
+                                        card.tone,
+                                    )}
+                                >
+                                    {card.value.toLocaleString('en-PH')}
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                </section>
+
+                <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+                    <DashboardSalesGraph data={salesGraph} />
+                    <StockCards data={stockCards} />
+                </div>
+            </div>
         </>
     );
 }
 
-type GroupKey = 'now' | 'today' | 'week';
-
-type Group = {
-    key: GroupKey;
-    title: string;
-    icon: LucideIcon;
-    dotClassName: string;
-    iconClassName: string;
-    hoverClassName: string;
-    emptyText: string;
-};
-
-/** The three groups, most urgent first, in V1's colors. */
-const groups: Group[] = [
-    {
-        key: 'now',
-        title: 'Do now',
-        icon: Flame,
-        dotClassName: 'bg-red-500',
-        iconClassName: 'bg-red-50 text-red-600',
-        hoverClassName: 'hover:border-red-300',
-        emptyText: 'Nothing to do right now.',
-    },
-    {
-        key: 'today',
-        title: 'Today',
-        icon: CalendarClock,
-        dotClassName: 'bg-amber-400',
-        iconClassName: 'bg-amber-50 text-amber-600',
-        hoverClassName: 'hover:border-amber-300',
-        emptyText: 'Nothing else for today.',
-    },
-    {
-        key: 'week',
-        title: 'This week',
-        icon: CalendarDays,
-        dotClassName: 'bg-blue-500',
-        iconClassName: 'bg-blue-50 text-blue-600',
-        hoverClassName: 'hover:border-blue-300',
-        emptyText: 'Nothing coming up this week.',
-    },
-];
-
-/** Tasks in a group, not counting the "and N more" link. */
-function countTasks(tasks: Task[]): number {
-    // An "And N more" line counts as the N tasks it stands for.
-    return tasks.reduce(
-        (sum, task) => sum + (task.kind === 'more' ? task.hidden : 1),
-        0,
-    );
-}
-
-/**
- * One group of the to-do list ("Do now", "Today", "This week") as a card:
- * how many tasks and the first one; clicking it opens them all in a popup.
- */
-function TaskGroupCard({
-    group,
-    tasks,
-    onOpen,
-}: {
-    group: Group;
-    tasks: Task[];
-    onOpen: () => void;
-}) {
-    const Icon = group.icon;
-    const count = countTasks(tasks);
-    const first = tasks.find((task) => task.kind !== 'more');
+/** A Quick Actions tile: a big link with an icon, and a red count when there is work. */
+function QuickActionTile({ action }: { action: QuickAction }) {
+    const Icon = action.icon;
 
     return (
-        <button
-            type="button"
-            onClick={onOpen}
+        <Link
+            href={action.href}
             className={cn(
-                'group flex flex-col rounded-3xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md',
-                group.hoverClassName,
+                'relative flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-3 text-center text-sm font-black shadow-sm transition hover:-translate-y-0.5 hover:shadow-md',
+                action.main
+                    ? 'border-[#0D6EFD] bg-[#0D6EFD] text-white hover:bg-blue-700'
+                    : 'border-slate-200 bg-white text-slate-900 hover:border-blue-200',
             )}
         >
-            <span className="flex items-center justify-between gap-3">
+            {action.badge !== undefined && action.badge > 0 && (
                 <span
-                    className={cn(
-                        'flex size-11 items-center justify-center rounded-2xl',
-                        group.iconClassName,
-                    )}
+                    className="absolute top-2 right-2.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-black text-white"
+                    aria-label={`${action.badge} waiting`}
                 >
-                    <Icon size={21} />
+                    {action.badge > 99 ? '99+' : action.badge}
                 </span>
-                <span className="flex items-center gap-1 text-sm font-black text-blue-700 opacity-0 transition group-hover:opacity-100">
-                    See all
-                    <ArrowRight size={15} />
-                </span>
-            </span>
-            <span className="mt-4 flex items-center gap-2 text-xs font-black tracking-wide text-slate-500 uppercase">
-                <span
-                    className={cn(
-                        'h-2.5 w-2.5 rounded-full',
-                        group.dotClassName,
-                    )}
-                />
-                {group.title}
-            </span>
-            <span className="mt-0.5 text-3xl font-black tracking-tight text-slate-900">
-                {count}{' '}
-                <span className="text-base font-bold text-slate-500">
-                    {count === 1 ? 'task' : 'tasks'}
-                </span>
-            </span>
-            <span className="mt-2 line-clamp-1 text-sm text-slate-500">
-                {first ? (
-                    first.title
-                ) : (
-                    <span className="inline-flex items-center gap-1.5">
-                        <CheckCircle2 size={15} className="text-emerald-500" />
-                        {group.emptyText}
-                    </span>
-                )}
-            </span>
-        </button>
-    );
-}
-
-/**
- * A group's tasks in a popup that scrolls, each with its button (open the
- * order, record the delivery, ...). Done tasks disappear by themselves.
- */
-function TaskGroupDialog({
-    group,
-    tasks,
-    onClose,
-}: {
-    group: Group | null;
-    tasks: Task[];
-    onClose: () => void;
-}) {
-    const count = countTasks(tasks);
-
-    return (
-        <Dialog
-            open={group !== null}
-            onOpenChange={(open) => !open && onClose()}
-        >
-            <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden rounded-3xl border-slate-200 p-0 sm:max-w-2xl [&>button:last-child]:hidden">
-                {group && (
-                    <>
-                        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
-                            <div className="flex items-center gap-3">
-                                <span
-                                    className={cn(
-                                        'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl',
-                                        group.iconClassName,
-                                    )}
-                                >
-                                    <group.icon size={22} />
-                                </span>
-                                <div>
-                                    <DialogTitle className="flex items-center gap-2 text-lg font-black text-slate-900">
-                                        <span
-                                            className={cn(
-                                                'h-2.5 w-2.5 rounded-full',
-                                                group.dotClassName,
-                                            )}
-                                        />
-                                        {group.title}
-                                    </DialogTitle>
-                                    <DialogDescription className="text-sm text-slate-500">
-                                        {count} {count === 1 ? 'task' : 'tasks'}
-                                        , most urgent first
-                                    </DialogDescription>
-                                </div>
-                            </div>
-                            <DialogClose className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
-                                <X size={20} />
-                                <span className="sr-only">Close</span>
-                            </DialogClose>
-                        </div>
-
-                        <div className="min-h-0 flex-1 overflow-y-auto">
-                            {tasks.length === 0 ? (
-                                <div className="px-6 py-12 text-center">
-                                    <CheckCircle2
-                                        size={40}
-                                        className="mx-auto text-emerald-500"
-                                    />
-                                    <p className="mt-3 font-black text-slate-900">
-                                        All done
-                                    </p>
-                                    <p className="mt-1 text-sm text-slate-500">
-                                        {group.emptyText}
-                                    </p>
-                                </div>
-                            ) : (
-                                <ul className="divide-y divide-slate-100">
-                                    {tasks.map((task) => (
-                                        <TaskRow key={task.key} task={task} />
-                                    ))}
-                                </ul>
-                            )}
-                        </div>
-
-                        <div className="flex justify-end border-t border-slate-100 px-6 py-4">
-                            <DialogClose className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-black text-slate-700 transition hover:bg-slate-50">
-                                Close
-                            </DialogClose>
-                        </div>
-                    </>
-                )}
-            </DialogContent>
-        </Dialog>
-    );
-}
-
-function TaskRow({ task }: { task: Task }) {
-    const Icon = taskIcons[task.kind];
-
-    if (task.kind === 'more') {
-        return (
-            <li>
-                <Link
-                    href={task.action.url}
-                    className="flex items-center justify-between gap-3 px-6 py-3 text-sm font-bold text-blue-700 transition hover:bg-blue-50"
-                >
-                    {task.title}
-                    <ArrowRight size={16} />
-                </Link>
-            </li>
-        );
-    }
-
-    return (
-        <li className="flex flex-col gap-3 px-6 py-4 transition hover:bg-slate-50/70 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-                <span
-                    className={cn(
-                        'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
-                        taskIconClasses[task.kind],
-                    )}
-                >
-                    <Icon size={19} />
-                </span>
-                <div>
-                    <p className="font-black text-slate-900">{task.title}</p>
-                    {task.detail && (
-                        <p className="mt-0.5 text-sm text-slate-500">
-                            {task.detail}
-                        </p>
-                    )}
-                </div>
-            </div>
-            <Link
-                href={task.action.url}
-                method={task.action.method}
-                as={task.action.method === 'post' ? 'button' : 'a'}
-                preserveScroll
+            )}
+            <span
                 className={cn(
-                    'inline-flex h-10 shrink-0 items-center justify-center gap-2 self-start rounded-xl border px-3.5 text-sm font-black transition sm:self-auto',
-                    task.action.method === 'post'
-                        ? 'border-[#0D6EFD] bg-[#0D6EFD] text-white hover:bg-blue-700'
-                        : 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100',
+                    'flex size-10 items-center justify-center rounded-xl',
+                    action.main
+                        ? 'bg-white/20 text-white'
+                        : 'bg-blue-50 text-[#0D6EFD]',
                 )}
             >
-                {task.action.label}
-            </Link>
-        </li>
+                <Icon size={21} />
+            </span>
+            {action.label}
+        </Link>
     );
 }

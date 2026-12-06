@@ -1,13 +1,14 @@
 import { Link, useForm, useHttp } from '@inertiajs/react';
 import {
     ArrowRight,
-    Banknote,
-    Crown,
+    ChevronRight,
     FileText,
     LoaderCircle,
     Megaphone,
-    TrendingUp,
+    Star,
+    Timer,
     TriangleAlert,
+    UserRound,
     X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -96,77 +97,80 @@ export type StockCardsData = {
 type CardKey = 'low_stock' | 'best_sellers' | 'top_buyers' | 'preorder_slips';
 
 /**
- * The stock cards on the Specialist's dashboard: Low stock, Best sellers
- * this month, Top buyers and Preorders. A card opens its list; on Top
- * buyers the Specialist can tell the top buyers about a product in stock,
- * and on Preorders check which preorder slips are paid.
+ * The Highlights on the Specialist's dashboard (6 Dec 2026, the user's
+ * approved picture): Reorder Now, Best Seller This Month, Top Buyer and
+ * Preorders as rows, each with See all, which opens its list; on Top buyers
+ * the Specialist can tell the top buyers about a product in stock, and on
+ * Preorders check which preorder slips are paid.
  */
 export default function StockCards({ data }: { data: StockCardsData }) {
     const [open, setOpen] = useState<CardKey | null>(null);
     const top = data.best_sellers.items[0];
     const topBuyer = data.top_buyers.items[0];
+    const reorder = data.low_stock.count;
+    const waiting = data.preorder_slips.all;
 
     return (
         <>
-            <section className="space-y-3">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h2 className="text-sm font-black tracking-wide text-slate-700 uppercase">
-                        Stock
-                    </h2>
-                    <p className="text-sm text-slate-500">
-                        Click a card to see its items.
-                    </p>
-                </div>
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                    <Card
-                        icon={TriangleAlert}
-                        iconClassName="bg-red-50 text-red-600"
-                        title="Reorder now"
-                        value={data.low_stock.count.toLocaleString('en-PH')}
-                        detail={
-                            data.low_stock.count === 1
-                                ? 'item at its Reorder Point or out of stock'
-                                : 'items at their Reorder Point or out of stock'
-                        }
-                        onOpen={() => setOpen('low_stock')}
-                    />
-                    <Card
-                        icon={TrendingUp}
-                        iconClassName="bg-emerald-50 text-emerald-600"
-                        title="Best seller this month"
-                        value={top ? top.product_name : 'None yet'}
-                        small
-                        detail={
-                            top
-                                ? `${formatUnits(top.pieces, 'Piece')} sold`
-                                : 'Nothing released this month yet'
-                        }
-                        onOpen={() => setOpen('best_sellers')}
-                    />
-                    <Card
-                        icon={Crown}
-                        iconClassName="bg-blue-50 text-blue-600"
-                        title="Top buyer"
-                        value={topBuyer ? topBuyer.name : 'None yet'}
-                        small
-                        detail={
-                            topBuyer
-                                ? `${formatPeso(topBuyer.spent_centavos)} in the last 3 months`
-                                : 'No released orders in the last 3 months'
-                        }
-                        onOpen={() => setOpen('top_buyers')}
-                    />
-                    <Card
-                        icon={Banknote}
-                        iconClassName="bg-amber-50 text-amber-600"
-                        title="Preorders"
-                        value={data.preorder_slips.to_verify.toLocaleString(
-                            'en-PH',
-                        )}
-                        detail={`awaiting payment · ${data.preorder_slips.all.toLocaleString('en-PH')} ${data.preorder_slips.all === 1 ? 'slip' : 'slips'} in all`}
-                        onOpen={() => setOpen('preorder_slips')}
-                    />
-                </div>
+            <section className="flex flex-col rounded-3xl border border-slate-200 bg-white shadow-sm">
+                <h2 className="px-5 pt-4 pb-1 text-sm font-black tracking-wide text-slate-700 uppercase">
+                    Highlights
+                </h2>
+                <Row
+                    icon={TriangleAlert}
+                    iconClassName="bg-red-50 text-red-600"
+                    title="Reorder Now"
+                    value={`${reorder.toLocaleString('en-PH')} ${reorder === 1 ? 'item' : 'items'}`}
+                    valueClassName={reorder > 0 ? 'text-red-700' : undefined}
+                    empty={reorder === 0}
+                    detail={
+                        reorder === 0
+                            ? 'Nothing needs reordering'
+                            : reorder === 1
+                              ? 'At its Reorder Point or out of stock'
+                              : 'At their Reorder Point or out of stock'
+                    }
+                    onOpen={() => setOpen('low_stock')}
+                />
+                <Row
+                    icon={Star}
+                    iconClassName="bg-blue-50 text-blue-600"
+                    title="Best Seller This Month"
+                    value={top ? top.product_name : 'None yet'}
+                    empty={!top}
+                    detail={
+                        top
+                            ? `${formatUnits(top.pieces, 'Piece')} sold`
+                            : 'Nothing released this month yet'
+                    }
+                    onOpen={() => setOpen('best_sellers')}
+                />
+                <Row
+                    icon={UserRound}
+                    iconClassName="bg-emerald-50 text-emerald-600"
+                    title="Top Buyer"
+                    value={topBuyer ? topBuyer.name : 'None yet'}
+                    empty={!topBuyer}
+                    detail={
+                        topBuyer
+                            ? `${formatPeso(topBuyer.spent_centavos)} in the last 3 months`
+                            : 'No released orders in the last 3 months'
+                    }
+                    onOpen={() => setOpen('top_buyers')}
+                />
+                <Row
+                    icon={Timer}
+                    iconClassName="bg-amber-50 text-amber-600"
+                    title="Preorders"
+                    value={`${waiting.toLocaleString('en-PH')} waiting`}
+                    empty={waiting === 0}
+                    detail={
+                        waiting === 0
+                            ? 'No buyer is waiting for stock'
+                            : 'Buyers waiting for stock to arrive'
+                    }
+                    onOpen={() => setOpen('preorder_slips')}
+                />
             </section>
 
             <Dialog
@@ -193,57 +197,66 @@ export default function StockCards({ data }: { data: StockCardsData }) {
     );
 }
 
-function Card({
+/** One Highlights row: icon, small label, bold value, one line and See all. */
+function Row({
     icon: Icon,
     iconClassName,
     title,
     value,
+    valueClassName,
+    empty,
     detail,
-    small = false,
     onOpen,
 }: {
     icon: LucideIcon;
     iconClassName: string;
     title: string;
     value: string;
+    valueClassName?: string;
+    /** Nothing to show yet: the value is grey. */
+    empty: boolean;
     detail: string;
-    /** A name instead of a number. */
-    small?: boolean;
     onOpen: () => void;
 }) {
     return (
-        <button
-            type="button"
-            onClick={onOpen}
-            className="group flex flex-col rounded-3xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md"
-        >
-            <span className="flex items-center justify-between gap-3">
-                <span
-                    className={cn(
-                        'flex size-11 items-center justify-center rounded-2xl',
-                        iconClassName,
-                    )}
-                >
-                    <Icon size={21} />
-                </span>
-                <span className="flex items-center gap-1 text-sm font-black text-blue-700 opacity-0 transition group-hover:opacity-100">
-                    See all
-                    <ArrowRight size={15} />
-                </span>
-            </span>
-            <span className="mt-4 text-xs font-black tracking-wide text-slate-500 uppercase">
-                {title}
-            </span>
+        <div className="flex flex-1 items-center gap-2.5 border-t border-slate-100 px-5 py-1.5 first-of-type:border-t-0">
             <span
                 className={cn(
-                    'mt-0.5 font-black tracking-tight text-slate-900',
-                    small ? 'truncate text-xl' : 'text-3xl',
+                    'flex size-9 shrink-0 items-center justify-center rounded-xl',
+                    iconClassName,
                 )}
             >
-                {value}
+                <Icon size={18} />
             </span>
-            <span className="mt-1 text-sm text-slate-500">{detail}</span>
-        </button>
+            <div className="min-w-0 flex-1">
+                <p className="text-[11px] leading-4 font-black tracking-wide text-slate-500 uppercase">
+                    {title}
+                </p>
+                <p
+                    className={cn(
+                        'truncate text-base leading-5 font-black text-slate-900',
+                        empty ? 'text-slate-400' : valueClassName,
+                    )}
+                >
+                    {value}
+                </p>
+                <p
+                    className="truncate text-xs leading-4 text-slate-500"
+                    title={detail}
+                >
+                    {detail}
+                </p>
+            </div>
+            <button
+                type="button"
+                onClick={onOpen}
+                aria-label={`See all: ${title}`}
+                className="inline-flex shrink-0 items-center rounded-lg border border-blue-200 bg-blue-50 py-1 pr-1.5 pl-2.5 text-xs font-black text-blue-700 transition hover:bg-blue-100"
+            >
+                See all
+                <ChevronRight size={14} />
+            </button>
+        </div>
     );
 }
 
