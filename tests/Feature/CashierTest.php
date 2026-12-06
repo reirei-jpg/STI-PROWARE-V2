@@ -628,6 +628,19 @@ test('the Collection Report adds up the money by day or by month (void payments 
     // All Time by default, like Payment History; This Month still works.
     $this->get(route('cashier.collections.index'))->assertInertia(fn (Assert $page) => $page->where('filters.period', 'all')->where('filters.date_from', '2026-10-15')->where('totals.count', 2)->has('rows', 2));
     $this->get(route('cashier.collections.index', ['period' => 'month']))->assertInertia(fn (Assert $page) => $page->where('totals.count', 1));
+    // A card keeps only its payments in the table, on the same page; the cards keep the whole period.
+    $this->get(route('cashier.collections.index', ['method' => 'gcash', 'status' => 'paid']))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('cashier/collections')
+        ->has('rows', 1)
+        ->where('rows.0.label', 'Fri, Nov 20, 2026')
+        ->where('totals.gcash_count', 1)
+        ->where('totals.cash_count', 0)
+        ->where('cards.count', 2)
+        ->where('cards.cash_centavos', 8000));
+    $this->get(route('cashier.collections.index', ['status' => 'void']))->assertInertia(fn (Assert $page) => $page
+        ->has('rows', 0)
+        ->where('totals.void_count', 0)
+        ->where('cards.total_centavos', 16000));
 
     $csv = $this->get(route('cashier.payments.export', $range))->assertOk()->assertHeader('content-type', 'text/csv; charset=UTF-8')->streamedContent();
     expect($csv)->toStartWith("\xEF\xBB\xBF".'OR#,"Date and time",For,"Slip No.",Buyer,ID,Method,Amount')

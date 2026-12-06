@@ -85,7 +85,8 @@ class CashierRecordsController extends Controller
 
     /**
      * Collection Report (renamed from Collections, 6 Dec 2026): All Time by
-     * default, like Payment History, by day or by month.
+     * default, like Payment History, by day or by month. The cards keep the
+     * whole period's totals; a chosen card keeps only its payments in the table.
      */
     public function collections(FilterPaymentsRequest $request): Response
     {
@@ -93,6 +94,7 @@ class CashierRecordsController extends Controller
 
         return Inertia::render('cashier/collections', [
             ...CashierRecords::collections($filters),
+            'cards' => CashierRecords::totals(CashierRecords::query([...$filters, 'method' => '', 'status' => ''])),
             'filters' => $filters,
             'readOnly' => ! $request->user()->isCashier(),
         ]);

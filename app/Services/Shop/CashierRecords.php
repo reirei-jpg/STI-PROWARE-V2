@@ -233,10 +233,11 @@ final class CashierRecords
 
     /**
      * Collection Report: the totals of the period, and one row a day or a month
-     * (only days or months with payments), the latest first.
+     * (only days or months with payments), the latest first. A chosen card
+     * (method and Paid or Voided) keeps only its payments.
      *
      * @param  Filters  $filters
-     * @return array{totals: Totals, rows: list<array{period: string, label: string, count: int, total_centavos: int, cash_centavos: int, gcash_centavos: int, void_count: int}>}
+     * @return array{totals: Totals, rows: list<array{period: string, label: string, count: int, total_centavos: int, cash_centavos: int, gcash_centavos: int, void_count: int, void_centavos: int}>}
      */
     public static function collections(array $filters): array
     {
@@ -248,11 +249,12 @@ final class CashierRecords
             $rows[$key] ??= [
                 'period' => $key,
                 'label' => $byMonth ? $payment->paid_at->format('F Y') : $payment->paid_at->format('D, M j, Y'),
-                'count' => 0, 'total_centavos' => 0, 'cash_centavos' => 0, 'gcash_centavos' => 0, 'void_count' => 0,
+                'count' => 0, 'total_centavos' => 0, 'cash_centavos' => 0, 'gcash_centavos' => 0, 'void_count' => 0, 'void_centavos' => 0,
             ];
 
             if ($payment->isVoid()) {
                 $rows[$key]['void_count']++;
+                $rows[$key]['void_centavos'] += $payment->amount_centavos;
 
                 return;
             }
