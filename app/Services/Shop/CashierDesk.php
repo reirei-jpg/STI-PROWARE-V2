@@ -14,7 +14,7 @@ use App\Services\Preorders\PreorderPayment;
  * The cashier's screen, the same on the website and the phone (panel
  * revision, 20 Nov 2026): find a buyer's issuance slip (PW-0042) or
  * preorder slip (PR-0003) by its QR code or number, see what to collect,
- * and Mark as paid; below, what this cashier collected today.
+ * and Mark as paid.
  */
 final class CashierDesk
 {
@@ -22,7 +22,7 @@ final class CashierDesk
      * A scanned or typed slip: an order's or a preorder's, or null when it
      * is not a PROWARE slip.
      *
-     * @return array{kind: string, order?: array<string, mixed>, slip: array<string, mixed>, receipt: array{id: int, receipt_number: string|null}|null, can_mark_paid: bool, refusal: string|null, to_collect_centavos: int|null, short: list<string>, can_undo: bool}|null
+     * @return array{kind: string, order?: array<string, mixed>, slip: array<string, mixed>, receipt: array{id: int, receipt_number: string|null, or_number: string|null}|null, payment: array<string, mixed>|null, can_mark_paid: bool, refusal: string|null, to_collect_centavos: int|null, short: list<string>, can_undo: bool}|null
      */
     public static function lookup(string $code): ?array
     {
@@ -39,7 +39,8 @@ final class CashierDesk
                 'order' => $found['order'],
                 'slip' => $found['slip'],
                 // Its Payment Receipt, once paid (none for an order paid before receipts were introduced).
-                'receipt' => self::receiptLink(PaymentRecorder::standing($order)),
+                'receipt' => self::receiptLink($payment = PaymentRecorder::standing($order)),
+                'payment' => self::paymentRow($payment),
                 // Paid by mistake today and not released yet: Undo payment.
                 'can_undo' => $order->status === OrderStatus::Paid && UndoOrderPayment::refusal($order) === null,
                 'can_mark_paid' => $waiting && ! $nothingLeft,
@@ -64,7 +65,8 @@ final class CashierDesk
         return [
             'kind' => 'preorder',
             'slip' => $preorder['slip'],
-            'receipt' => self::receiptLink(PaymentRecorder::standing($slip)),
+            'receipt' => self::receiptLink($payment = PaymentRecorder::standing($slip)),
+            'payment' => self::paymentRow($payment),
             'can_undo' => $slip->isPaid() && UndoPreorderPayment::refusal($slip) === null,
             'can_mark_paid' => $preorder['can_mark_paid'],
             'refusal' => $preorder['refusal'],
@@ -91,6 +93,19 @@ final class CashierDesk
                 ->map(fn (Payment $payment): array => CashierRecords::row($payment))->all()),
             'total_centavos' => CashierRecords::totals(CashierRecords::query($filters))['total_centavos'],
         ];
+    }
+
+    /**
+     * How it was paid, for Record Payment once it is paid: the OR#, Cash
+     * (received and change) or GCash (its reference), who recorded it and when.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function paymentRow(?Payment $payment): ?array
+    {
+        return $payment === null
+            ? null
+            : CashierRecords::row($payment->loadMissing(['cashier', 'voider', 'buyer', 'order', 'preorderSlip.preorders']));
     }
 
     /**
