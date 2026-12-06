@@ -263,15 +263,11 @@ function WaitingForPayment({
 
     return (
         <Panel>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
-                <div>
-                    <h2 className="font-black text-slate-900">
-                        Waiting for payment
-                    </h2>
-                    <p className="text-sm text-slate-500">
-                        Buyers who have not paid yet, the longest waiting first.
-                    </p>
-                </div>
+            {/* The title, with the chips under it on the left (6 Dec 2026, at the user's word). */}
+            <div className="space-y-2.5 border-b border-slate-100 px-5 py-3">
+                <h2 className="font-black text-slate-900">
+                    Waiting for payment
+                </h2>
                 <div className="flex flex-wrap gap-2">
                     {chips.map((chip) => (
                         <button

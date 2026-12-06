@@ -83,16 +83,25 @@ test('a cash payment is recorded with the OR# of the official receipt and the ch
         ->component('cashier/record')
         ->where('result.can_mark_paid', true)
         ->where('result.to_collect_centavos', 16000)
-        ->where('result.receipt', null));
+        ->where('result.receipt', null)
+        ->where('result.payment', null)
+        ->missing('paidToday'));
 
-    // Back on Record Payment, which now shows the OR# it was recorded with.
+    // Back on Record Payment, which now shows how it was paid: the OR#, the cash received and change, who and when.
     $this->from($recordPage)->post(route('cashier.orders.paid', $order), ['method' => 'cash', 'amount_received' => '200', 'or_number' => '0012345'])
         ->assertRedirect($recordPage)
         ->assertInertiaFlash('toast.message', "Order {$order->number}: payment of ₱160.00 from Juan Dela Cruz has been recorded. The items are reserved for pickup at the PROWARE office. OR# 0012345.");
     $payment = Payment::sole();
     $this->get($recordPage)->assertInertia(fn (Assert $page) => $page
         ->where('result.can_mark_paid', false)
-        ->where('result.receipt.or_number', '0012345'));
+        ->where('result.receipt.or_number', '0012345')
+        ->where('result.payment.or_number', '0012345')
+        ->where('result.payment.method', 'cash')
+        ->where('result.payment.amount_centavos', 16000)
+        ->where('result.payment.amount_received_centavos', 20000)
+        ->where('result.payment.change_centavos', 4000)
+        ->where('result.payment.cashier', 'Cashier 1')
+        ->where('result.payment.paid_at', fn (string $paidAt): bool => CarbonImmutable::parse($paidAt)->equalTo(now())));
 
     expect($payment)
         ->or_number->toBe('0012345')
@@ -346,9 +355,9 @@ test('an order of an older held preorder, paid at the cashier, is in today\'s pa
     ]);
     payAtCashier($order, $this->cashier);
 
-    $this->actingAs($this->cashier)->get(route('cashier.record'))->assertInertia(fn (Assert $page) => $page
-        ->where('paidToday.total_centavos', 8000)
-        ->where('paidToday.rows.0.number', $order->number));
+    $this->actingAs($this->cashier)->get(route('cashier.payments.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('totals.total_centavos', 8000)
+        ->where('payments.data.0.number', $order->number));
 });
 
 test('the cashier undoes a payment recorded by mistake: the receipt becomes VOID and the order waits for payment again', function () {
@@ -383,9 +392,9 @@ test('the cashier undoes a payment recorded by mistake: the receipt becomes VOID
     });
 
     // Today's list keeps it as VOID, out of the total; the Specialist can no longer release it.
-    $this->get(route('cashier.record'))->assertInertia(fn (Assert $page) => $page
-        ->where('paidToday.total_centavos', 16000)
-        ->where('paidToday.rows', fn ($rows): bool => collect($rows)->where('void', true)->pluck('number')->all() === [$order->number]));
+    $this->get(route('cashier.payments.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('totals.total_centavos', 16000)
+        ->where('payments.data', fn ($rows): bool => collect($rows)->where('void', true)->pluck('number')->all() === [$order->number]));
     $this->actingAs($this->specialist)->post(route('orders.release', $order))
         ->assertInertiaFlash('toast.message', "Order {$order->number} has not been paid. The buyer must pay at the cashier before the items can be released.");
 

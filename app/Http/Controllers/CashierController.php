@@ -60,7 +60,6 @@ class CashierController extends Controller
         return Inertia::render('cashier/record', [
             'code' => $code,
             'result' => $code === '' ? null : CashierDesk::lookup($code),
-            'paidToday' => CashierDesk::paidToday(),
         ]);
     }
 
