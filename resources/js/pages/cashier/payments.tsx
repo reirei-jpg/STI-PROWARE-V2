@@ -105,9 +105,10 @@ type Types = { all: number; order: number; preorder: number };
 
 /**
  * Payment History (new look 6 Dec 2026, from the approved picture): every
- * payment with its OR#, today by default. Four cards choose the list (All
+ * payment with its OR#, All Time by default. Four cards choose the list (All
  * Payments, Cash, GCash, Voided), each with its amount for the period;
- * below them the period (Today, This Week, This Month, or From / To days)
+ * below them the period (Today, This Week, This Month, All Time, or From /
+ * To days)
  * with Download for Excel on the right; on the table, All / Orders /
  * Preorders and the search (OR#, slip number, buyer name or ID, GCash
  * reference). View opens the details. The School Admin views it read-only.
@@ -133,7 +134,7 @@ export default function PaymentHistory({
     const show = (next: Partial<PaymentFilters>) => {
         router.get(
             CashierRecordsController.history().url,
-            paymentQuery({ ...filters, ...next }, 'today'),
+            paymentQuery({ ...filters, ...next }, 'all'),
             { preserveState: true, preserveScroll: true, replace: true },
         );
     };
@@ -185,7 +186,7 @@ export default function PaymentHistory({
     };
 
     const exportUrl = CashierRecordsController.historyCsv({
-        query: paymentQuery(filters, 'today'),
+        query: paymentQuery(filters, 'all'),
     }).url;
 
     return (
@@ -261,8 +262,9 @@ export default function PaymentHistory({
 
                 <PaymentPeriodFilter
                     look="bar"
+                    withAllTime
                     filters={filters}
-                    clearTo="today"
+                    clearTo="all"
                     error={errors.date_from ?? errors.date_to}
                     onChange={show}
                     actions={

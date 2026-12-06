@@ -13,6 +13,9 @@ const periods: { value: Exclude<PaymentPeriod, 'custom'>; label: string }[] = [
     { value: 'month', label: 'This Month' },
 ];
 
+/** Every payment since the first one (Payment History, 6 Dec 2026). */
+const allTime = { value: 'all', label: 'All Time' } as const;
+
 /**
  * The period of the cashier's Payment History and Collections, as on Sales
  * Reports: Today, This week, This month, or From / To days (e.g. January 1
@@ -30,6 +33,7 @@ export default function PaymentPeriodFilter({
     onChange,
     look = 'panel',
     actions,
+    withAllTime = false,
 }: {
     filters: PaymentFilters;
     /** The period that clearing the dates goes back to. */
@@ -40,38 +44,46 @@ export default function PaymentPeriodFilter({
     look?: 'panel' | 'bar';
     /** On the right of the bar, e.g. Download for Excel. */
     actions?: ReactNode;
+    /** Show All Time after This Month. */
+    withAllTime?: boolean;
 }) {
     const bar = look === 'bar';
     const pickedDates = filters.period === 'custom';
     const today = todayIso();
     const periodText =
-        filters.date_from === filters.date_to
-            ? formatDateOrdered(filters.date_from)
-            : `${formatDateOrdered(filters.date_from)} to ${formatDateOrdered(filters.date_to)}`;
+        filters.period === 'all'
+            ? `All time, since ${formatDateOrdered(filters.date_from)}`
+            : filters.date_from === filters.date_to
+              ? formatDateOrdered(filters.date_from)
+              : `${formatDateOrdered(filters.date_from)} to ${formatDateOrdered(filters.date_to)}`;
 
     return (
         <div>
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex flex-wrap items-center gap-2">
-                    {periods.map((period) => (
-                        <button
-                            key={period.value}
-                            type="button"
-                            onClick={() => onChange({ period: period.value })}
-                            aria-pressed={filters.period === period.value}
-                            className={cn(
-                                'rounded-xl px-4 py-2.5 text-sm font-black transition',
-                                bar && 'border shadow-sm',
-                                filters.period === period.value
-                                    ? 'border-blue-600 bg-blue-600 text-white'
-                                    : bar
-                                      ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
-                            )}
-                        >
-                            {period.label}
-                        </button>
-                    ))}
+                    {(withAllTime ? [...periods, allTime] : periods).map(
+                        (period) => (
+                            <button
+                                key={period.value}
+                                type="button"
+                                onClick={() =>
+                                    onChange({ period: period.value })
+                                }
+                                aria-pressed={filters.period === period.value}
+                                className={cn(
+                                    'rounded-xl px-4 py-2.5 text-sm font-black transition',
+                                    bar && 'border shadow-sm',
+                                    filters.period === period.value
+                                        ? 'border-blue-600 bg-blue-600 text-white'
+                                        : bar
+                                          ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
+                                )}
+                            >
+                                {period.label}
+                            </button>
+                        ),
+                    )}
                     <span
                         className={cn(
                             'inline-flex flex-wrap items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-black',

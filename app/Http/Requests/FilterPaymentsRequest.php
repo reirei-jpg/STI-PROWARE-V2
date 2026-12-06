@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\PaymentMethod;
+use App\Models\Payment;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -12,15 +13,15 @@ use Illuminate\Validation\Validator;
 /**
  * The filters of the cashier's Payment History, Collections and their
  * downloads (also the School Admin's read-only view), read from the page
- * address: the period (today, this week, this month, or From / To days up
- * to today, at most a year), the payment method, Order or Preorder, Paid or
+ * address: the period (today, this week, this month, all time (since the
+ * first payment, 6 Dec 2026), or From / To days up to today, at most a year), the payment method, Order or Preorder, Paid or
  * Void, a search (receipt, slip number, buyer name or ID, GCash reference),
  * and for Collections, by day or by month. A wrong filter is refused with a
  * plain reason, never dropped quietly.
  */
 class FilterPaymentsRequest extends FormRequest
 {
-    public const PERIODS = ['today', 'week', 'month', 'custom'];
+    public const PERIODS = ['today', 'week', 'month', 'all', 'custom'];
 
     public const MAX_DAYS = 366;
 
@@ -76,7 +77,7 @@ class FilterPaymentsRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'period.in' => 'Choose Today, This week, This month or a custom period.',
+            'period.in' => 'Choose Today, This Week, This Month, All Time or a custom period.',
             'date_from.required' => 'Choose the "From" date.',
             'date_to.required' => 'Choose the "To" date.',
             'date_from.date_format' => 'Choose a valid "From" date.',
@@ -105,12 +106,21 @@ class FilterPaymentsRequest extends FormRequest
         return match ($this->period($default)) {
             'week' => [$today->startOfWeek(), $today->endOfDay()],
             'month' => [$today->startOfMonth(), $today->endOfDay()],
+            // Every payment: from the day of the first one (today when there is none).
+            'all' => [$this->firstPaymentDay() ?? $today->startOfDay(), $today->endOfDay()],
             'custom' => [
                 CarbonImmutable::parse($this->string('date_from')->toString())->startOfDay(),
                 CarbonImmutable::parse($this->string('date_to')->toString())->endOfDay(),
             ],
             default => [$today->startOfDay(), $today->endOfDay()],
         };
+    }
+
+    private function firstPaymentDay(): ?CarbonImmutable
+    {
+        $first = Payment::query()->min('paid_at');
+
+        return $first === null ? null : CarbonImmutable::parse($first)->startOfDay();
     }
 
     public function period(string $default = 'today'): string
