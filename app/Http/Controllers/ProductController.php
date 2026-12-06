@@ -237,6 +237,8 @@ class ProductController extends Controller
             'variants' => $product->variants->map(fn (ProductVariant $variant): array => [
                 'id' => $variant->id,
                 'label' => $variant->choices === [] ? null : $variant->label(),
+                // e.g. Size: S, Program: BSIT (the pop-up groups the sizes by Program).
+                'choices' => $variant->choices,
                 'item_code' => $variant->estore_item_code,
                 'status' => $variant->status->value,
                 'status_label' => $variant->status->label(),

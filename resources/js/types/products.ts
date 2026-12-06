@@ -105,6 +105,8 @@ export type ProductDetails = {
         id: number;
         /** Null for a product without sizes or colors. */
         label: string | null;
+        /** e.g. Size: S, Program: BSIT; empty without options (to group the sizes). */
+        choices: { option: string; choice: string }[];
         /** Its own Item Code, e.g. BP-01-S-G11-RED; null while not linked. */
         item_code: string | null;
         status: VariantStatus;

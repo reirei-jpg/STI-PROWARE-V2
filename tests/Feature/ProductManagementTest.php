@@ -425,6 +425,7 @@ test('a product\'s View Details shows each size with its stock, held pieces and 
                 ->where('details.low_stock_alert_at', 5)
                 ->has('details.variants', 2)
                 ->where('details.variants.0.label', 'S')
+                ->where('details.variants.0.choices', [['option' => 'Size', 'choice' => 'S']])
                 ->where('details.variants.0.held_pieces', 2)
                 ->where('details.variants.0.free_to_sell', 4)
                 ->where('details.variants.0.price_centavos', 48000)
