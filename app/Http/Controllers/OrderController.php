@@ -31,9 +31,21 @@ class OrderController extends Controller
      * Cancelled of the period, with a search by order number, OR# or buyer
      * name. The open order's popup asks for it again after each step, so it
      * stays open when the order moves to another card.
+     *
+     * One search box (6 Dec 2026): typing searches the list; Enter, Search
+     * or the camera (find) opens the slip of an exact order number, preorder
+     * slip number, slip QR or OR#, and searches the list for anything else.
      */
-    public function index(FilterOrdersRequest $request): Response
+    public function index(FilterOrdersRequest $request): Response|RedirectResponse
     {
+        if ($request->boolean('find')) {
+            $search = $request->search();
+
+            return $search !== null && self::opensSlip($search)
+                ? to_route('orders.slip', ['code' => $search])
+                : to_route('orders.index', $request->except(['find', 'page', 'viewing']));
+        }
+
         [$from, $to] = $request->range();
         $show = $request->show();
         $dates = $request->dates();
@@ -88,6 +100,21 @@ class OrderController extends Controller
             'preorderResult' => $preorderResult,
             'foundBy' => $foundBy,
         ]);
+    }
+
+    /**
+     * Whether the code opens an order, a preorder slip, or what an OR# paid
+     * for, as the slip page finds them.
+     */
+    private static function opensSlip(string $code): bool
+    {
+        if (SpecialistOrders::findBySlip($code) !== null || PreorderPayment::bySlip($code) !== null) {
+            return true;
+        }
+
+        $payment = OrNumberLookup::find($code);
+
+        return $payment?->order !== null || $payment?->preorderSlip !== null;
     }
 
     /**

@@ -1,5 +1,14 @@
 import { Head, router, usePage, usePoll } from '@inertiajs/react';
-import { Eye, Search, ShoppingBag, X } from 'lucide-react';
+import {
+    Ban,
+    Eye,
+    Hourglass,
+    Package,
+    Search,
+    ShoppingBag,
+    X,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import OrderController from '@/actions/App/Http/Controllers/OrderController';
 import OrderDetailsDialog from '@/components/order-details-dialog';
@@ -23,12 +32,54 @@ type OrderFilters = ReportPeriod & {
     search: string | null;
 };
 
-/** The cards, which choose the list; the chosen one clicked again shows All. */
-const cards: { value: Exclude<Show, 'all'>; label: string }[] = [
-    { value: 'paid', label: 'Ready to Release' },
-    { value: 'placed', label: 'Awaiting Payment' },
-    { value: 'picked_up', label: 'Released' },
-    { value: 'cancelled', label: 'Cancelled' },
+/**
+ * The cards, which choose the list; the chosen one clicked again shows All.
+ * Each has its status colour (V1's, as the badges) and its own icon, so they
+ * are told apart at a glance (6 Dec 2026); the chosen one is tinted in its
+ * colour. No coloured edge: the user finds it weird.
+ */
+const cards: {
+    value: Exclude<Show, 'all'>;
+    label: string;
+    icon: LucideIcon;
+    /** Label and icon colours. */
+    tone: string;
+    iconBox: string;
+    /** The chosen card. */
+    chosen: string;
+}[] = [
+    {
+        value: 'paid',
+        label: 'Ready to Release',
+        icon: Package,
+        tone: 'text-blue-700',
+        iconBox: 'bg-blue-100',
+        chosen: 'border-blue-500 bg-blue-50 ring-2 ring-blue-100 hover:bg-blue-50',
+    },
+    {
+        value: 'placed',
+        label: 'Awaiting Payment',
+        icon: Hourglass,
+        tone: 'text-amber-700',
+        iconBox: 'bg-amber-100',
+        chosen: 'border-amber-500 bg-amber-50 ring-2 ring-amber-100 hover:bg-amber-50',
+    },
+    {
+        value: 'picked_up',
+        label: 'Released',
+        icon: ShoppingBag,
+        tone: 'text-emerald-700',
+        iconBox: 'bg-emerald-100',
+        chosen: 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-100 hover:bg-emerald-50',
+    },
+    {
+        value: 'cancelled',
+        label: 'Cancelled',
+        icon: Ban,
+        tone: 'text-red-700',
+        iconBox: 'bg-red-100',
+        chosen: 'border-red-500 bg-red-50 ring-2 ring-red-100 hover:bg-red-50',
+    },
 ];
 
 /** Released and Cancelled keep growing, so they follow the period. */
@@ -52,12 +103,13 @@ const dateHeadings: Record<Show, string> = {
 
 /**
  * The Specialist's Orders page (new look, 6 Dec 2026, from the approved
- * picture): Find a slip or OR# on one row (the slip's QR, PW-0042, PR-0007
- * or the OR# opens what to release), 4 cards that choose the list (Ready to
- * Release by default, Awaiting Payment, Released, Cancelled; the chosen card
- * clicked again shows All), the period for Released and Cancelled, a search
- * on the left with one line on what the list shows, and a short table whose
- * View opens the order. Orders hold no stock: whoever pays first gets the
+ * picture): one search box on top (typing searches the list by order #,
+ * OR# or buyer name; Enter, Search, a USB scanner or the camera opens the
+ * slip of an exact PW-0042, PR-0007, slip QR or OR#), 4 coloured cards that
+ * choose the list (Ready to Release by default, Awaiting Payment, Released,
+ * Cancelled; the chosen card clicked again shows All), the period for
+ * Released and Cancelled, one line on what the list shows, and a short
+ * table whose View opens the order. Orders hold no stock: whoever pays first gets the
  * items. Only the buyer can cancel an order.
  */
 export default function OrdersIndex({
@@ -75,7 +127,9 @@ export default function OrdersIndex({
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const [search, setSearch] = useState(filters.search ?? '');
     const [viewingId, setViewingId] = useState<number | null>(null);
-    const firstRender = useRef(true);
+    // Not searched as typed: the first render, and a code sent with find.
+    const skipSearch = useRef(true);
+    const searchTimer = useRef<number | undefined>(undefined);
     // The open order follows the list, so it updates after each step. When
     // it moves to another card (e.g. released), it is asked for again, and
     // the popup stays open on it until closed; meanwhile the last version
@@ -109,7 +163,7 @@ export default function OrdersIndex({
         { mode: 'rest' },
     );
 
-    const show = (next: Partial<OrderFilters>) => {
+    const show = (next: Partial<OrderFilters>, find = false) => {
         const merged = { ...filters, ...next };
         const query: Record<string, string> = {};
 
@@ -132,6 +186,12 @@ export default function OrdersIndex({
             query.search = merged.search;
         }
 
+        // Sent with Enter, Search or the camera: an exact slip, order number
+        // or OR# opens its slip; anything else is searched in the list.
+        if (find) {
+            query.find = '1';
+        }
+
         router.get(OrderController.index().url, query, {
             preserveState: true,
             preserveScroll: true,
@@ -141,8 +201,8 @@ export default function OrdersIndex({
 
     // Search as the Specialist types, after a short pause.
     useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
+        if (skipSearch.current) {
+            skipSearch.current = false;
 
             return;
         }
@@ -151,15 +211,28 @@ export default function OrdersIndex({
             return;
         }
 
-        const timer = window.setTimeout(
+        searchTimer.current = window.setTimeout(
             () => show({ search: search.trim() === '' ? null : search.trim() }),
             400,
         );
 
-        return () => window.clearTimeout(timer);
+        return () => window.clearTimeout(searchTimer.current);
         // Only the typed search starts a new search.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search]);
+
+    // Enter, Search or the camera: the search waiting to start is dropped,
+    // so it cannot cut off the slip being opened.
+    const find = (code: string) => {
+        window.clearTimeout(searchTimer.current);
+
+        if (code !== search) {
+            skipSearch.current = true;
+            setSearch(code);
+        }
+
+        show({ search: code }, true);
+    };
 
     return (
         <>
@@ -171,11 +244,21 @@ export default function OrdersIndex({
                     description="Orders from the storefront. The cashier records each payment; release the items once paid. First to pay, first served."
                 />
 
-                <SlipScanBox compact openLabel="Open" />
+                <SlipScanBox
+                    compact
+                    value={search}
+                    onValueChange={setSearch}
+                    onOpen={find}
+                    openLabel="Search"
+                    openIcon={Search}
+                    title="Search orders or scan a slip"
+                    placeholder="Scan a slip or type an order #, OR# or name"
+                />
 
                 <section className="grid gap-3 sm:grid-cols-4">
                     {cards.map((card) => {
                         const active = filters.show === card.value;
+                        const Icon = card.icon;
 
                         return (
                             <button
@@ -187,24 +270,33 @@ export default function OrdersIndex({
                                 }
                                 aria-pressed={active}
                                 className={cn(
-                                    'flex flex-col rounded-2xl border bg-white px-5 py-3 text-left shadow-sm transition hover:bg-slate-50',
-                                    active
-                                        ? 'border-[#0D6EFD] bg-blue-50 ring-2 ring-blue-100 hover:bg-blue-50'
-                                        : 'border-slate-200',
+                                    'flex items-center justify-between gap-3 rounded-2xl border bg-white px-5 py-3 text-left shadow-sm transition hover:bg-slate-50',
+                                    active ? card.chosen : 'border-slate-200',
                                 )}
                             >
+                                <span className="flex flex-col">
+                                    <span
+                                        className={cn(
+                                            'text-xs font-black tracking-wide uppercase',
+                                            card.tone,
+                                        )}
+                                    >
+                                        {card.label}
+                                    </span>
+                                    <span className="mt-0.5 text-xl font-black tracking-tight text-slate-900">
+                                        {counts[card.value].toLocaleString(
+                                            'en-PH',
+                                        )}
+                                    </span>
+                                </span>
                                 <span
                                     className={cn(
-                                        'text-xs font-black tracking-wide uppercase',
-                                        active
-                                            ? 'text-blue-700'
-                                            : 'text-slate-500',
+                                        'flex size-10 shrink-0 items-center justify-center rounded-xl',
+                                        card.iconBox,
+                                        card.tone,
                                     )}
                                 >
-                                    {card.label}
-                                </span>
-                                <span className="mt-0.5 text-xl font-black tracking-tight text-slate-900">
-                                    {counts[card.value].toLocaleString('en-PH')}
+                                    <Icon size={20} />
                                 </span>
                             </button>
                         );
@@ -222,25 +314,9 @@ export default function OrdersIndex({
                 )}
 
                 <Panel>
-                    <div className="flex flex-col gap-2 border-b border-slate-100 px-5 py-3 lg:flex-row lg:items-center lg:gap-4">
-                        <label className="flex h-10 w-full shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 lg:w-88">
-                            <Search size={18} className="shrink-0" />
-                            <input
-                                type="search"
-                                maxLength={120}
-                                value={search}
-                                onChange={(event) =>
-                                    setSearch(event.target.value)
-                                }
-                                placeholder="Search order #, OR# or buyer name"
-                                className="w-full min-w-0 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
-                                aria-label="Search order #, OR# or buyer name"
-                            />
-                        </label>
-                        <p className="text-sm text-slate-500">
-                            {notes[filters.show]}
-                        </p>
-                    </div>
+                    <p className="border-b border-slate-100 px-5 py-3 text-sm text-slate-500">
+                        {notes[filters.show]}
+                    </p>
 
                     {orders.data.length === 0 ? (
                         <EmptyList

@@ -12,6 +12,8 @@ use Illuminate\Validation\Rule;
  * Payment, Released, Cancelled, or All when the chosen card is clicked
  * again), the period of the released or cancelled orders (as on the
  * reports, All Time by default) and a search by order number, OR# or name.
+ * Find: the search was sent with Enter, Search or the camera, so an exact
+ * order number, preorder slip number, slip QR or OR# opens its slip.
  */
 class FilterOrdersRequest extends SalesReportRequest
 {
@@ -28,6 +30,7 @@ class FilterOrdersRequest extends SalesReportRequest
             'show' => ['nullable', Rule::in(SpecialistOrders::SHOW)],
             'page' => ['nullable', 'integer', 'min:1'],
             'viewing' => ['nullable', 'integer'],
+            'find' => ['nullable', 'boolean'],
         ];
     }
 

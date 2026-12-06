@@ -139,6 +139,27 @@ test('an OR# the cashier undid still opens its order, and says it was undone', f
         ->assertInertia(fn (Assert $page) => $page->has('orders.data', 0));
 });
 
+test('Enter in the search box opens the slip of an exact order number or OR#', function (string $typed) {
+    $order = paidOrder('0012345');
+    $typed = str_replace('{number}', strtolower($order->number), $typed);
+
+    $this->actingAs($this->specialist)
+        ->get(route('orders.index', ['search' => $typed, 'find' => 1]))
+        ->assertRedirect(route('orders.slip', ['code' => $typed]));
+})->with(['order number' => '{number}', 'OR#' => 'OR# 0012345']);
+
+test('Enter in the search box with anything else searches the list, on the same card', function () {
+    paidOrder('0012345');
+    $this->actingAs($this->specialist);
+
+    $this->get(route('orders.index', ['show' => 'all', 'search' => 'Juan', 'find' => 1]))
+        ->assertRedirect(route('orders.index', ['show' => 'all', 'search' => 'Juan']));
+
+    // Part of an OR# is searched, not opened.
+    $this->get(route('orders.index', ['search' => '12345', 'find' => 1]))
+        ->assertRedirect(route('orders.index', ['search' => '12345']));
+});
+
 test('an OR# no payment has is not a PROWARE slip', function () {
     paidOrder('0012345');
 

@@ -1,5 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
 import { Camera, FileText, QrCode, Search } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import OrderController from '@/actions/App/Http/Controllers/OrderController';
@@ -15,16 +16,22 @@ import { cn } from '@/lib/utils';
  * official receipt (6 Dec 2026). The box is ready for a USB scanner as soon
  * as the page opens. Compact: one row, the box and its buttons only, no
  * title (the Specialist's Orders pages; the user found the title useless).
+ * No coloured edge (the user finds it weird, 6 Dec 2026). The Orders list
+ * gives its own value and onOpen, so the one box also searches the list.
  */
 export default function SlipScanBox({
     initialCode = '',
     className,
     openUrl = OrderController.slip().url,
-    placeholder = 'Scan the slip, or type PW-0042, PR-0007 or the OR#',
+    placeholder = 'Scan a slip or type an order # or OR#',
     title = 'Find a slip or OR#',
     description = "Scan the QR on the buyer's slip, or type the order number (PW-0042), the preorder slip number (PR-0007) or the OR# on the official receipt.",
     openLabel = 'Open slip',
     compact = false,
+    openIcon: OpenIcon = FileText,
+    value,
+    onValueChange,
+    onOpen,
     children,
 }: {
     initialCode?: string;
@@ -37,16 +44,30 @@ export default function SlipScanBox({
     openLabel?: string;
     /** One row, without the title and the description. */
     compact?: boolean;
+    openIcon?: LucideIcon;
+    /** The typed text, when the page keeps it (e.g. to search a list as it is typed). */
+    value?: string;
+    onValueChange?: (value: string) => void;
+    /** What Enter, the open button and the camera do instead of opening openUrl. */
+    onOpen?: (code: string) => void;
     /** A line under the box, e.g. "Found by OR# 0012345". */
     children?: ReactNode;
 }) {
-    const [code, setCode] = useState(initialCode);
+    const [typed, setTyped] = useState(initialCode);
+    const code = value ?? typed;
+    const setCode = onValueChange ?? setTyped;
     const [scanning, setScanning] = useState(false);
     // The server's reason when it refuses the code (e.g. a scanned QR that is too long).
     const refusal = usePage().props.errors?.code;
 
     const open = (value: string) => {
-        if (value.trim() !== '') {
+        if (value.trim() === '') {
+            return;
+        }
+
+        if (onOpen) {
+            onOpen(value.trim());
+        } else {
             router.get(openUrl, { code: value.trim() });
         }
     };
@@ -54,7 +75,7 @@ export default function SlipScanBox({
     return (
         <section
             className={cn(
-                'border border-l-4 border-slate-200 border-l-blue-500 bg-white shadow-sm',
+                'border border-slate-200 bg-white shadow-sm',
                 compact ? 'rounded-2xl px-4 py-3' : 'rounded-3xl p-5',
                 className,
             )}
@@ -96,7 +117,7 @@ export default function SlipScanBox({
                     disabled={code.trim() === ''}
                     className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-blue-300 bg-blue-50 px-5 text-sm font-black text-blue-700 shadow-sm transition hover:bg-blue-100 disabled:opacity-70"
                 >
-                    <FileText size={17} />
+                    <OpenIcon size={17} />
                     {openLabel}
                 </button>
                 <button
