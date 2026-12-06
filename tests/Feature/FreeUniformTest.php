@@ -392,7 +392,7 @@ test('the page lists groups, finds a student, shows who is still owed, and a gro
         ->where('groups.data.0.more_names', 3)
         ->where('groups.data.0.sets', 'BSIT × 5')
         ->where('groups.data.1.still_to_give', 1)
-        ->where('summary', ['this_month' => 10, 'students' => 10, 'groups' => 2, 'still_to_give' => 1, 'group_size' => 5])
+        ->where('summary', ['this_month' => 10, 'students' => 10, 'groups' => 2, 'still_to_give' => 1, 'groups_pending' => 1, 'groups_given' => 1, 'group_size' => 5])
         ->where('sets.0.name', 'BSIT')
         ->where('sets.0.polo.sizes.1', ['id' => uniformSize($set->polo_product_id, 'M')->id, 'label' => 'M', 'free_to_sell' => 0]));
 
@@ -400,6 +400,11 @@ test('the page lists groups, finds a student, shows who is still owed, and a gro
         ->assertInertia(fn (Assert $page) => $page->has('groups.data', 1)->where('groups.data.0.names.0', 'Juan Dela Cruz'));
     $this->get(route('free-uniforms.index', ['show' => 'still_to_give']))
         ->assertInertia(fn (Assert $page) => $page->has('groups.data', 1)->where('groups.data.0.id', $owedGroup->id));
+    $this->get(route('free-uniforms.index', ['show' => 'given']))
+        ->assertInertia(fn (Assert $page) => $page->has('groups.data', 1)->where('groups.data.0.enrolled_on', '2026-10-08'));
+    $this->get(route('free-uniforms.index', ['show' => 'everything']))
+        ->assertRedirect(route('free-uniforms.index'))
+        ->assertInertiaFlash('toast.message', 'Choose All Groups, Pending or All Given. The list is shown without its filters.');
 
     $this->get(route('free-uniforms.index', ['details' => $owedGroup->id]))->assertInertia(fn (Assert $page) => $page
         ->missing('details')

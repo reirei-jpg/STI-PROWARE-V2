@@ -55,11 +55,15 @@ export type FreeUniformsSummary = {
     students: number;
     groups: number;
     still_to_give: number;
+    /** Groups with a piece still to give. */
+    groups_pending: number;
+    /** Groups whose every student got the set. */
+    groups_given: number;
     /** The fewest students a group needs (Maintenance). */
     group_size: number;
 };
 
-export type FreeUniformsShow = 'all' | 'still_to_give';
+export type FreeUniformsShow = 'all' | 'still_to_give' | 'given';
 
 export type FreeUniformFilters = {
     show: FreeUniformsShow;
