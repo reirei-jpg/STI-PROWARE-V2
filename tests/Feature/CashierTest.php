@@ -441,13 +441,42 @@ test('Pending Payment lists who still has to pay, the oldest first, and finds th
 
     $this->actingAs($this->cashier)->get(route('cashier.awaiting.index'))->assertInertia(fn (Assert $page) => $page
         ->component('cashier/awaiting')
-        ->where('orders.total', 2)
-        ->where('orders.data.0.number', $first->number)
-        ->where('orders.data.0.amount_centavos', 8000));
-    $this->get(route('cashier.awaiting.index', ['search' => 'bea']))->assertInertia(fn (Assert $page) => $page->where('orders.total', 1)->where('orders.data.0.buyer_name', 'Bea Villareal'));
-    $this->get(route('cashier.awaiting.index', ['search' => '999888']))->assertInertia(fn (Assert $page) => $page->where('orders.total', 1));
-    $this->get(route('cashier.awaiting.index', ['search' => strtolower((string) $first->number)]))->assertInertia(fn (Assert $page) => $page->where('orders.data.0.number', $first->number));
+        ->where('show', 'all')
+        ->where('pending.total', 2)
+        ->where('pending.data.0.number', $first->number)
+        ->where('pending.data.0.amount_centavos', 8000)
+        ->where('summary.orders', 2)
+        ->where('summary.orders_centavos', 16000));
+    $this->get(route('cashier.awaiting.index', ['search' => 'bea']))->assertInertia(fn (Assert $page) => $page->where('pending.total', 1)->where('pending.data.0.buyer_name', 'Bea Villareal'));
+    $this->get(route('cashier.awaiting.index', ['search' => '999888']))->assertInertia(fn (Assert $page) => $page->where('pending.total', 1));
+    $this->get(route('cashier.awaiting.index', ['search' => strtolower((string) $first->number)]))->assertInertia(fn (Assert $page) => $page->where('pending.data.0.number', $first->number));
     $this->get(route('cashier.awaiting.index', ['search' => str_repeat('x', 101)]))->assertInertiaFlash('toast.message', 'The search may not be longer than 100 characters. The list is shown without its filters.');
+    $this->get(route('cashier.awaiting.index', ['show' => 'paid']))->assertInertiaFlash('toast.message', 'Choose All Pending, Orders or Preorder Slips. The list is shown without its filters.');
+});
+
+test('Pending Payment lists orders and preorder slips together, the longest waiting first; the cards show only orders or only preorder slips, with how much to collect', function () {
+    $hoodie = Product::factory()->create(['name' => 'STI Hoodie', 'status' => ProductStatus::Preorder, 'price_centavos' => 65000]);
+    $preorder = Preorder::factory()->forVariant(ProductVariant::factory()->for($hoodie)->create())
+        ->create(['user_id' => $this->juan->id, 'status' => PreorderStatus::Active, 'price_centavos' => 65000]);
+    $slip = PreorderSlip::forBatch($preorder);
+    $this->travel(10)->minutes();
+    $order = lanyardOrder(User::factory()->student()->create(), 1);
+
+    $this->actingAs($this->cashier)->get(route('cashier.awaiting.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('pending.total', 2)
+        ->where('pending.data', fn ($rows): bool => collect($rows)->map(fn (array $row): string => "{$row['kind']} {$row['number']}")->all() === ["preorder {$slip->number}", "order {$order->number}"])
+        ->where('summary.slips', 1)
+        ->where('summary.slips_centavos', $slip->amountDue())
+        ->where('summary.orders_centavos', 8000)
+        ->where('summary.total_centavos', $slip->amountDue() + 8000));
+    $this->get(route('cashier.awaiting.index', ['show' => 'orders']))->assertInertia(fn (Assert $page) => $page
+        ->where('show', 'orders')->where('pending.total', 1)->where('pending.data.0.number', $order->number));
+    $this->get(route('cashier.awaiting.index', ['show' => 'slips']))->assertInertia(fn (Assert $page) => $page
+        ->where('show', 'slips')->where('pending.total', 1)->where('pending.data.0.number', $slip->number));
+});
+
+test('Record Payment is not in the menu: opened without a slip it goes to the Dashboard', function () {
+    $this->actingAs($this->cashier)->get(route('cashier.record'))->assertRedirect(route('cashier.index'));
 });
 
 test('Payment History filters by period, method, Order or Preorder, Paid or Void and a search, with the totals of what matches', function () {

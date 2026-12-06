@@ -1,7 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import {
-    Banknote,
     CalendarClock,
     ChevronDown,
     ChevronsUpDown,
@@ -94,6 +93,8 @@ function useStaffMenuSections(): NavSection[] {
     };
 
     // The cashier takes payments and keeps their records (panel revision, 20 Nov 2026).
+    // Record Payment is not in the menu (6 Dec 2026): it opens from the
+    // Dashboard's scanner or a Record Payment button, so it sits under Dashboard.
     if (auth.user.role === 'cashier') {
         return [
             {
@@ -103,17 +104,18 @@ function useStaffMenuSections(): NavSection[] {
                         title: 'Dashboard',
                         href: CashierController.index(),
                         icon: LayoutDashboard,
+                        pages: [
+                            {
+                                path: CashierController.record().url,
+                                title: 'Record Payment',
+                            },
+                        ],
                     },
                 ],
             },
             {
                 title: 'Payments',
                 items: [
-                    {
-                        title: 'Record Payment',
-                        href: CashierController.record(),
-                        icon: Banknote,
-                    },
                     {
                         title: 'Pending Payment',
                         href: CashierRecordsController.awaiting(),
@@ -370,7 +372,13 @@ export function useMenuTrail(): string[] {
             }
 
             if (!item.children?.length && toUrl(item.href) === active) {
-                return [section.title, item.title];
+                const page = item.pages?.find(
+                    (opened) => opened.path === currentUrl,
+                );
+
+                return page
+                    ? [section.title, item.title, page.title]
+                    : [section.title, item.title];
             }
         }
     }

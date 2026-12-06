@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -22,19 +23,27 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class CashierRecordsController extends Controller
 {
     /**
-     * Orders and preorder slips pending payment, the oldest first; search by number, buyer name or ID.
+     * Pending Payment (6 Dec 2026): the orders and preorder slips not paid
+     * yet in one list, the longest waiting first; the cards All Pending,
+     * Orders and Preorder Slips choose it; search by number, buyer name or ID.
      */
     public function awaiting(Request $request): Response
     {
-        $search = trim((string) ($request->validate(
-            ['search' => ['nullable', 'string', 'max:100']],
-            ['search.max' => 'The search may not be longer than 100 characters.'],
-        )['search'] ?? ''));
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'show' => ['nullable', 'string', Rule::in(CashierRecords::PENDING_SHOWS)],
+        ], [
+            'search.max' => 'The search may not be longer than 100 characters.',
+            'show.in' => 'Choose All Pending, Orders or Preorder Slips.',
+        ]);
+        $search = trim((string) ($filters['search'] ?? ''));
+        $show = (string) ($filters['show'] ?? 'all');
 
         return Inertia::render('cashier/awaiting', [
             'search' => $search,
-            'orders' => CashierRecords::awaitingOrders($search),
-            'slips' => CashierRecords::awaitingSlips($search),
+            'show' => $show,
+            'pending' => CashierRecords::pending($show, $search),
+            'summary' => CashierRecords::awaitingSummary(),
         ]);
     }
 

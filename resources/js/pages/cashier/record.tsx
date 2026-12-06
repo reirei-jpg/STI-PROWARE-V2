@@ -4,7 +4,6 @@ import {
     Banknote,
     LoaderCircle,
     ReceiptText,
-    ScanLine,
     SearchX,
     Smartphone,
     Undo2,
@@ -149,10 +148,8 @@ export default function RecordPayment({
 
                 {result !== null ? (
                     <Payment key={code} result={result} />
-                ) : code !== '' ? (
-                    <NotFound code={code} />
                 ) : (
-                    <NothingOpen />
+                    <NotFound code={code} />
                 )}
             </div>
         </>
@@ -975,27 +972,6 @@ function UndoPayment({
                 </DialogContent>
             </Dialog>
         </>
-    );
-}
-
-/** Nothing scanned yet. */
-function NothingOpen() {
-    return (
-        <section
-            data-test="nothing-open"
-            className="flex items-center gap-4 rounded-3xl border border-slate-200 bg-white px-6 py-5 shadow-sm"
-        >
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
-                <ScanLine size={20} />
-            </span>
-            <div>
-                <p className="font-black text-slate-900">No slip opened</p>
-                <p className="text-sm text-slate-500">
-                    Scan the QR code on the buyer's slip or type its number,
-                    e.g. PW-0042 or PR-0003.
-                </p>
-            </div>
-        </section>
     );
 }
 

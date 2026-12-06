@@ -11,6 +11,11 @@ export type NavItem = {
     children?: NavItem[];
     /** How many things need doing there, shown as a badge (none when 0). */
     badge?: number;
+    /**
+     * Pages opened from this one that are not in the menu: the top bar
+     * shows their name after it, e.g. Dashboard › Record Payment.
+     */
+    pages?: { path: string; title: string }[];
 };
 
 /** A group of the sidebar under a small title, e.g. INVENTORY (1 Dec 2026). */
