@@ -11,12 +11,12 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
- * The filters of the cashier's Payment History, Collections and their
+ * The filters of the cashier's Payment History, Collection Report and their
  * downloads (also the School Admin's read-only view), read from the page
  * address: the period (today, this week, this month, all time (since the
  * first payment, 6 Dec 2026), or From / To days up to today, at most a year), the payment method, Order or Preorder, Paid or
  * Void, a search (receipt, slip number, buyer name or ID, GCash reference),
- * and for Collections, by day or by month. A wrong filter is refused with a
+ * and for the Collection Report, by day or by month. A wrong filter is refused with a
  * plain reason, never dropped quietly.
  */
 class FilterPaymentsRequest extends FormRequest

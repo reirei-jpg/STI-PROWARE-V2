@@ -15,10 +15,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * The cashier's records: Pending Payment (who still has to pay), Payment
- * History (every receipt, filtered), Collections (the money collected by
+ * History (every receipt, filtered), Collection Report (the money collected by
  * day or month), their CSV downloads for Excel, and the printable daily
  * collection report. The School Admin can view Payment History and
- * Collections, read-only. The Specialist cannot open any of it.
+ * Collection Report, read-only. The Specialist cannot open any of it.
  */
 class CashierRecordsController extends Controller
 {
@@ -84,11 +84,12 @@ class CashierRecordsController extends Controller
     }
 
     /**
-     * Collections: this month by default, by day or by month.
+     * Collection Report (renamed from Collections, 6 Dec 2026): All Time by
+     * default, like Payment History, by day or by month.
      */
     public function collections(FilterPaymentsRequest $request): Response
     {
-        $filters = $request->filters('month');
+        $filters = $request->filters('all');
 
         return Inertia::render('cashier/collections', [
             ...CashierRecords::collections($filters),
@@ -134,14 +135,14 @@ class CashierRecordsController extends Controller
     }
 
     /**
-     * Collections by day or month, for Excel.
+     * The Collection Report by day or month, for Excel.
      */
     public function collectionsCsv(FilterPaymentsRequest $request): StreamedResponse
     {
-        $filters = $request->filters('month');
+        $filters = $request->filters('all');
         $collections = CashierRecords::collections($filters);
 
-        return $this->csv("collections-{$filters['date_from']}-to-{$filters['date_to']}.csv", [
+        return $this->csv("collection-report-{$filters['date_from']}-to-{$filters['date_to']}.csv", [
             $filters['group'] === 'month' ? 'Month' : 'Day', 'Payments', 'Cash', 'GCash', 'Total collected', 'Voided payments',
         ], function () use ($collections): iterable {
             foreach (array_reverse($collections['rows']) as $row) {
