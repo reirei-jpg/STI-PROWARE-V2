@@ -13,8 +13,8 @@ import { cn } from '@/lib/utils';
  * presses Enter by itself), or type the order number ("PW-0042"), the
  * preorder slip number ("PR-0007") or, for the Specialist, the OR# on the
  * official receipt (6 Dec 2026). The box is ready for a USB scanner as soon
- * as the page opens. Compact: one row with the title on the left (the
- * Specialist's Orders pages).
+ * as the page opens. Compact: one row, the box and its buttons only, no
+ * title (the Specialist's Orders pages; the user found the title useless).
  */
 export default function SlipScanBox({
     initialCode = '',
@@ -35,7 +35,7 @@ export default function SlipScanBox({
     title?: string;
     description?: string;
     openLabel?: string;
-    /** One row, without the description. */
+    /** One row, without the title and the description. */
     compact?: boolean;
     /** A line under the box, e.g. "Found by OR# 0012345". */
     children?: ReactNode;
@@ -78,12 +78,6 @@ export default function SlipScanBox({
                     open(code);
                 }}
             >
-                {compact && (
-                    <h2 className="flex shrink-0 items-center gap-2 pr-2 text-sm font-black whitespace-nowrap text-slate-900">
-                        <QrCode size={18} className="text-blue-600" />
-                        {title}
-                    </h2>
-                )}
                 <label className="flex h-11 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100">
                     <Search size={18} className="shrink-0" />
                     <input
