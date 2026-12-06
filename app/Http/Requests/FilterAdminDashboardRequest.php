@@ -3,14 +3,18 @@
 namespace App\Http\Requests;
 
 use App\Enums\AdminDeliveryTab;
+use App\Enums\UserRole;
+use App\Services\Dashboard\SpecialistDashboard;
 use App\Services\Reports\SchoolCalendar;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
  * The School Admin dashboard's Deliveries tab, Order # search and Top
- * sellers period, read from the page address.
+ * sellers period, and the Specialist's sales graph period, read from the
+ * page address.
  */
 class FilterAdminDashboardRequest extends FormRequest
 {
@@ -25,6 +29,17 @@ class FilterAdminDashboardRequest extends FormRequest
             'tab' => ['nullable', Rule::enum(AdminDeliveryTab::class)],
             'search' => ['nullable', 'string', 'max:40'],
             'period' => ['nullable', Rule::in(self::PERIODS)],
+            // The Specialist's sales graph (a named period or an earlier month with sales); the School Admin has none.
+            'sales' => [
+                Rule::excludeIf(fn (): bool => $this->user()?->role !== UserRole::Specialist),
+                'nullable',
+                'string',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if (! is_string($value) || ! SpecialistDashboard::isSalesPeriod($value)) {
+                        $fail($this->messages()['sales']);
+                    }
+                },
+            ],
         ];
     }
 
@@ -37,7 +52,14 @@ class FilterAdminDashboardRequest extends FormRequest
             'tab' => 'Choose Awaiting Delivery, Partially Received or Completed.',
             'search' => 'Type an Order # of up to 40 characters.',
             'period' => 'Choose Today, This week, This month, This semester, This school year or All time.',
+            'sales' => 'Invalid sales period. Showing This Month.',
         ];
+    }
+
+    /** The Specialist's sales graph: This Month unless another period or month is chosen (SpecialistDashboard checks it). */
+    public function salesPeriod(): string
+    {
+        return (string) $this->input('sales', SpecialistDashboard::DEFAULT_SALES_PERIOD);
     }
 
     /** The Sales period: this month by default (panel revision D2), or another of SchoolCalendar's. */

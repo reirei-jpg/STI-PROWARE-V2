@@ -9,6 +9,7 @@ use App\Models\StockMovement;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Inertia\Testing\AssertableInertia as Assert;
+use Laravel\Sanctum\Sanctum;
 
 beforeEach(function () {
     $this->specialist = User::factory()->specialist()->create();
@@ -219,10 +220,11 @@ test('the specialist is told the day before a sale ends, from 7 AM, once', funct
     ]);
 });
 
-test('the dashboard says when a sale ends, and that it ended if the hourly check has not run yet', function () {
+test('the phone To-do says when a sale ends, and that it ended if the hourly check has not run yet', function () {
     $product = saleProduct();
     $this->actingAs($this->specialist)->post(route('products.sale.store', $product), ['sale_price' => '50', 'days' => '1'])->assertSessionHasNoErrors();
-    $saleTitle = fn (): ?string => collect($this->get(route('dashboard'))->viewData('page')['props']['tasks']['today'])
+    Sanctum::actingAs($this->specialist);
+    $saleTitle = fn (): ?string => collect($this->getJson(route('api.v1.specialist.tasks'))->json('today'))
         ->firstWhere('kind', 'sale_ending')['title'] ?? null;
 
     expect($saleTitle())->toBe('Sale of Lanyard ends tomorrow');

@@ -141,7 +141,7 @@ test('the school admin dashboard shows the orders in Coming, Ongoing and Complet
     $this->actingAs($this->schoolAdmin);
     $this->get(route('dashboard'))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('tasks', null)
+            ->where('today', null)
             ->where('overview.deliveries.tab', 'ongoing')
             ->where('overview.deliveries.late_days', 30)
             ->where('overview.deliveries.counts', ['coming' => 1, 'ongoing' => 1, 'completed' => 2, 'coming_late' => 1, 'ongoing_late' => 0])
