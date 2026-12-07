@@ -114,6 +114,13 @@ class PurchaseOrderController extends Controller
                 fn (string $card): int => self::shown(clone $inPeriod, $card)->count(),
                 FilterPurchaseOrdersRequest::SHOW,
             )),
+            // The small line on the Awaiting Delivery and Completed cards.
+            'cardNotes' => [
+                'pieces_to_come' => (int) self::shown(clone $inPeriod, 'awaiting')
+                    ->whereColumn('quantity_ordered_total', '>', 'quantity_received_total')
+                    ->sum(DB::raw('quantity_ordered_total - quantity_received_total')),
+                'completed_short' => (clone $inPeriod)->where('delivery_status', DeliveryStatus::CompletedShort)->count(),
+            ],
             'filters' => [
                 'show' => $show,
                 'period' => $request->period(),

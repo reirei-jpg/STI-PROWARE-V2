@@ -1,12 +1,16 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
+    AlarmClock,
     Boxes,
     ClipboardList,
     Eye,
     FileScan,
+    PackageCheck,
     Search,
     SearchX,
+    Truck,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import PurchaseOrderController from '@/actions/App/Http/Controllers/PurchaseOrderController';
 import PurchaseOrderScanController from '@/actions/App/Http/Controllers/PurchaseOrderScanController';
@@ -17,9 +21,12 @@ import Pagination from '@/components/pagination';
 import Panel, { TableHeading, TableScroll } from '@/components/panel';
 import PurchaseOrderDetailsDialog from '@/components/purchase-order-details-dialog';
 import ReportPeriodBar from '@/components/report-period-bar';
+import StatusCard from '@/components/status-card';
+import type { StatusCardTone } from '@/components/status-card';
 import { formatDateOrdered, formatDateTime, formatPeso } from '@/lib/format';
 import { managesStock } from '@/lib/roles';
-import { cn, isSameSearch } from '@/lib/utils';
+import { formatUnits } from '@/lib/units';
+import { isSameSearch } from '@/lib/utils';
 import type {
     Auth,
     ItemOrdered,
@@ -30,24 +37,58 @@ import type {
     PurchaseOrderTotals,
 } from '@/types';
 
-const cardLabels: { value: PurchaseOrderCard; label: string }[] = [
-    { value: 'all', label: 'All Orders' },
-    { value: 'awaiting', label: 'Awaiting Delivery' },
-    { value: 'delayed', label: 'Delayed Deliveries' },
-    { value: 'completed', label: 'Completed' },
+const cardLabels: {
+    value: PurchaseOrderCard;
+    label: string;
+    icon: LucideIcon;
+    tone: StatusCardTone;
+    /** The line above the table. */
+    listNote: string;
+}[] = [
+    {
+        value: 'all',
+        label: 'All Orders',
+        icon: ClipboardList,
+        tone: 'blue',
+        listNote:
+            'Every order uploaded. The ones still waiting come first, the oldest at the top.',
+    },
+    {
+        value: 'awaiting',
+        label: 'Awaiting Delivery',
+        icon: Truck,
+        tone: 'amber',
+        listNote: 'Orders with pieces still to come, the oldest at the top.',
+    },
+    {
+        value: 'delayed',
+        label: 'Delayed Deliveries',
+        icon: AlarmClock,
+        tone: 'red',
+        listNote: 'Ask Head Office about these. The oldest is at the top.',
+    },
+    {
+        value: 'completed',
+        label: 'Completed',
+        icon: PackageCheck,
+        tone: 'emerald',
+        listNote:
+            'Orders that fully arrived, then the ones closed with some missing.',
+    },
 ];
 
 /**
- * Purchase Orders (redone 4 Dec 2026, like Receive Stock): four small cards
- * that choose the list (All Orders by default, Awaiting Delivery, Delayed
- * Deliveries, Completed), the Date Ordered period in its own card, search on
- * the left with the list's totals on the right, and a table that fits the
- * screen. Orders still waiting come first, the oldest at the top.
+ * Purchase Orders (laid out like Orders, 7 Dec 2026): search on top with See
+ * the items on its right (which has the list's totals), four cards that
+ * choose the list (All Orders by default, Awaiting Delivery, Delayed
+ * Deliveries, Completed; chosen again = All Orders), the Date Ordered period
+ * in its own card, and a table that fits the screen.
  */
 export default function PurchaseOrdersIndex({
     purchaseOrders,
     summary,
     cards,
+    cardNotes,
     filters,
     openPurchaseOrderId,
     followUpDays,
@@ -56,6 +97,8 @@ export default function PurchaseOrdersIndex({
     purchaseOrders: Paginated<PurchaseOrderSummary>;
     summary: PurchaseOrderTotals;
     cards: Record<PurchaseOrderCard, number>;
+    /** Pieces still to come, and orders completed with some missing. */
+    cardNotes: { pieces_to_come: number; completed_short: number };
     filters: PurchaseOrderFilters;
     openPurchaseOrderId: number | null;
     /** Days after the Date Ordered an order should be complete (Maintenance). */
@@ -155,8 +198,17 @@ export default function PurchaseOrdersIndex({
     };
 
     const chosenCard =
-        cardLabels.find((card) => card.value === filters.show)?.label ??
-        'All Orders';
+        cardLabels.find((card) => card.value === filters.show) ?? cardLabels[0];
+
+    const notes: Record<PurchaseOrderCard, string> = {
+        all: 'uploaded from the eStore',
+        awaiting: `${formatUnits(cardNotes.pieces_to_come, 'Piece')} still to come`,
+        delayed: `waiting ${followUpDays} days or more`,
+        completed:
+            cardNotes.completed_short > 0
+                ? `${cardNotes.completed_short.toLocaleString('en-PH')} with some missing`
+                : 'none with missing pieces',
+    };
 
     return (
         <>
@@ -169,11 +221,12 @@ export default function PurchaseOrdersIndex({
             <ItemsOrderedDialog
                 open={showingItems}
                 items={itemsOrdered}
-                scope={chosenCard}
+                scope={chosenCard.label}
+                totals={summary}
                 onClose={() => setShowingItems(false)}
             />
 
-            <div className="space-y-6">
+            <div className="space-y-4">
                 <PageHeader
                     title="Purchase Orders"
                     description={
@@ -183,54 +236,64 @@ export default function PurchaseOrdersIndex({
                     }
                 />
 
-                <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <section className="rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm">
+                    <div className="flex flex-col gap-2.5 sm:flex-row">
+                        <label className="flex h-11 flex-1 items-center gap-2 rounded-xl border border-slate-200 px-3 text-slate-400 focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100">
+                            <Search size={18} className="shrink-0" />
+                            <input
+                                type="search"
+                                maxLength={40}
+                                value={search}
+                                onChange={(event) =>
+                                    setSearch(event.target.value)
+                                }
+                                inputMode="numeric"
+                                placeholder="Search Order #"
+                                className="w-full min-w-0 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
+                                aria-label="Search Order #"
+                            />
+                        </label>
+                        <button
+                            type="button"
+                            onClick={openItems}
+                            disabled={summary.orders_count === 0}
+                            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 disabled:shadow-none"
+                        >
+                            <Boxes size={16} />
+                            See the items
+                        </button>
+                    </div>
+                    {errors.search && (
+                        <p className="mt-2 px-1 text-sm font-semibold text-red-600">
+                            {errors.search}
+                        </p>
+                    )}
+                </section>
+
+                <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     {cardLabels.map((card) => {
                         const active = filters.show === card.value;
-                        const alert =
-                            card.value === 'delayed' && cards.delayed > 0;
 
                         return (
-                            <button
+                            <StatusCard
                                 key={card.value}
-                                type="button"
+                                label={card.label}
+                                value={`${cards[card.value].toLocaleString('en-PH')} ${cards[card.value] === 1 ? 'order' : 'orders'}`}
+                                note={notes[card.value]}
+                                icon={card.icon}
+                                tone={card.tone}
+                                active={active}
+                                // The chosen card clicked again shows every order.
                                 onClick={() => {
                                     setSearch('');
                                     show({
-                                        show: card.value,
+                                        show: active ? 'all' : card.value,
                                         search: null,
                                         category: null,
                                         status: null,
                                     });
                                 }}
-                                aria-pressed={active}
-                                className={cn(
-                                    'flex flex-col rounded-2xl border bg-white px-5 py-4 text-left shadow-sm transition hover:bg-slate-50',
-                                    active
-                                        ? 'border-[#0D6EFD] bg-blue-50 ring-2 ring-blue-100 hover:bg-blue-50'
-                                        : 'border-slate-200',
-                                )}
-                            >
-                                <span
-                                    className={cn(
-                                        'text-xs font-black tracking-wide uppercase',
-                                        active
-                                            ? 'text-blue-700'
-                                            : 'text-slate-500',
-                                    )}
-                                >
-                                    {card.label}
-                                </span>
-                                <span
-                                    className={cn(
-                                        'mt-1 text-xl font-black tracking-tight',
-                                        alert
-                                            ? 'text-red-600'
-                                            : 'text-slate-900',
-                                    )}
-                                >
-                                    {cards[card.value].toLocaleString('en-PH')}
-                                </span>
-                            </button>
+                            />
                         );
                     })}
                 </section>
@@ -244,57 +307,9 @@ export default function PurchaseOrdersIndex({
                 </Panel>
 
                 <Panel>
-                    <div className="flex flex-col gap-3 border-b border-slate-100 px-6 py-4 lg:flex-row lg:items-center lg:justify-between">
-                        <div>
-                            <label className="flex h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 sm:w-72">
-                                <Search size={18} className="shrink-0" />
-                                <input
-                                    type="search"
-                                    maxLength={40}
-                                    value={search}
-                                    onChange={(event) =>
-                                        setSearch(event.target.value)
-                                    }
-                                    inputMode="numeric"
-                                    placeholder="Search Order #"
-                                    className="w-full min-w-0 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
-                                    aria-label="Search Order #"
-                                />
-                            </label>
-                            {errors.search && (
-                                <p className="mt-2 text-sm font-semibold text-red-600">
-                                    {errors.search}
-                                </p>
-                            )}
-                        </div>
-
-                        {summary.orders_count > 0 && (
-                            <div className="flex flex-wrap items-center gap-3">
-                                <p className="text-sm text-slate-500">
-                                    <b className="text-slate-900">
-                                        {summary.total_qty_ordered.toLocaleString(
-                                            'en-PH',
-                                        )}
-                                    </b>{' '}
-                                    pcs ordered ·{' '}
-                                    <b className="text-slate-900">
-                                        {formatPeso(
-                                            summary.total_amount_centavos,
-                                        )}
-                                    </b>{' '}
-                                    at Head Office cost
-                                </p>
-                                <button
-                                    type="button"
-                                    onClick={openItems}
-                                    className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
-                                >
-                                    <Boxes size={16} />
-                                    See the items
-                                </button>
-                            </div>
-                        )}
-                    </div>
+                    <p className="border-b border-slate-100 px-5 py-3 text-sm text-slate-500">
+                        {chosenCard.listNote}
+                    </p>
 
                     {purchaseOrders.data.length === 0 ? (
                         <EmptyList

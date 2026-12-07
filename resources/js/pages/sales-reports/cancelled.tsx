@@ -1,5 +1,6 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Ban, Download, Eye, Search, X } from 'lucide-react';
+import { Ban, CalendarX, Download, Eye, Search, X } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import CancelledReportController from '@/actions/App/Http/Controllers/CancelledReportController';
@@ -8,6 +9,8 @@ import Pagination from '@/components/pagination';
 import Panel, { TableHeading, TableScroll } from '@/components/panel';
 import ReportPeriodBar from '@/components/report-period-bar';
 import type { ReportPeriod } from '@/components/report-period-bar';
+import StatusCard from '@/components/status-card';
+import type { StatusCardTone } from '@/components/status-card';
 import {
     Dialog,
     DialogClose,
@@ -17,7 +20,7 @@ import {
 } from '@/components/ui/dialog';
 import { formatDateOrdered, formatDateTime, formatPeso } from '@/lib/format';
 import { formatUnits } from '@/lib/units';
-import { cn, isSameSearch } from '@/lib/utils';
+import { isSameSearch } from '@/lib/utils';
 import type { CancelledRow, Paginated } from '@/types';
 
 type CancelledType = 'order' | 'preorder';
@@ -109,22 +112,28 @@ export default function CancelledReport({
     }).url;
 
     const cards: {
-        value: CancelledType | null;
+        value: CancelledType;
         label: string;
         count: number;
         unit: [string, string];
+        icon: LucideIcon;
+        tone: StatusCardTone;
     }[] = [
         {
             value: 'order',
             label: 'Cancelled Orders',
             count: counts.order,
             unit: ['order', 'orders'],
+            icon: Ban,
+            tone: 'red',
         },
         {
             value: 'preorder',
             label: 'Cancelled Preorders',
             count: counts.preorder,
             unit: ['preorder', 'preorders'],
+            icon: CalendarX,
+            tone: 'orange',
         },
     ];
 
@@ -139,55 +148,22 @@ export default function CancelledReport({
                 />
 
                 {/* The cards are the filter (27 Nov 2026); clicked again, every cancellation shows. */}
-                <section className="grid gap-4 sm:grid-cols-2">
+                <section className="grid gap-3 sm:grid-cols-2">
                     {cards.map((card) => {
                         const active = filters.type === card.value;
 
                         return (
-                            <button
-                                key={card.label}
-                                type="button"
-                                // Clicked again: every cancellation.
+                            <StatusCard
+                                key={card.value}
+                                label={card.label}
+                                value={`${card.count.toLocaleString('en-PH')} ${card.unit[card.count === 1 ? 0 : 1]}`}
+                                icon={card.icon}
+                                tone={card.tone}
+                                active={active}
                                 onClick={() =>
                                     show({ type: active ? null : card.value })
                                 }
-                                aria-pressed={active}
-                                className={cn(
-                                    'flex flex-col rounded-2xl border bg-white px-5 py-4 text-left shadow-sm transition hover:bg-slate-50',
-                                    active
-                                        ? 'border-[#0D6EFD] bg-blue-50 ring-2 ring-blue-100 hover:bg-blue-50'
-                                        : 'border-slate-200',
-                                )}
-                            >
-                                <span
-                                    className={cn(
-                                        'text-xs font-black tracking-wide uppercase',
-                                        active
-                                            ? 'text-blue-700'
-                                            : 'text-slate-500',
-                                    )}
-                                >
-                                    {card.label}
-                                </span>
-                                <span className="mt-1 flex items-baseline gap-2">
-                                    <span
-                                        className={cn(
-                                            'text-xl font-black tracking-tight',
-                                            card.count === 0
-                                                ? 'text-slate-400'
-                                                : 'text-red-600',
-                                        )}
-                                    >
-                                        {card.count.toLocaleString('en-PH')}
-                                    </span>
-                                    <span className="text-xs font-bold whitespace-nowrap text-slate-500">
-                                        ·{' '}
-                                        {card.count === 1
-                                            ? card.unit[0]
-                                            : card.unit[1]}
-                                    </span>
-                                </span>
-                            </button>
+                            />
                         );
                     })}
                 </section>

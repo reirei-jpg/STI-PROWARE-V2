@@ -29,7 +29,7 @@ export function CloseDate({
                     : 'No payment dates yet'}
             </p>
             <span
-                className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-black ${
+                className={`mr-2 inline-flex rounded-full px-2 py-0.5 text-[11px] font-black ${
                     product.accepts_preorders
                         ? 'bg-emerald-100 text-emerald-800'
                         : 'bg-slate-100 text-slate-600'

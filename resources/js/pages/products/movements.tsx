@@ -1,5 +1,16 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ArrowRight, Download, Eye, History, Search } from 'lucide-react';
+import {
+    ArrowRight,
+    Download,
+    Eye,
+    Gift,
+    History,
+    PackagePlus,
+    Search,
+    ShoppingBag,
+    SlidersHorizontal,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import ProductStockController from '@/actions/App/Http/Controllers/ProductStockController';
@@ -9,6 +20,8 @@ import Pagination from '@/components/pagination';
 import Panel, { TableHeading, TableScroll } from '@/components/panel';
 import ReportPeriodBar from '@/components/report-period-bar';
 import type { ReportPeriod } from '@/components/report-period-bar';
+import StatusCard from '@/components/status-card';
+import type { StatusCardTone } from '@/components/status-card';
 import {
     primaryButtonClassName,
     secondaryButtonClassName,
@@ -48,19 +61,34 @@ type Entry = {
 
 type Filters = ReportPeriod & { group: Group | null; search: string | null };
 
-/** V1's colors: green in, blue sold, amber free, slate adjusted. */
+/** V1's colors: green in, blue sold, orange free, slate adjusted. */
 const groupClasses: Record<Group, string> = {
     received: 'bg-emerald-100 text-emerald-800',
     sold: 'bg-blue-100 text-blue-700',
-    free: 'bg-amber-100 text-amber-800',
+    free: 'bg-orange-100 text-orange-800',
     adjusted: 'bg-slate-100 text-slate-700',
 };
 
-const cards: { value: Group; label: string }[] = [
-    { value: 'received', label: 'Received' },
-    { value: 'sold', label: 'Sold' },
-    { value: 'free', label: 'Issued Free' },
-    { value: 'adjusted', label: 'Adjustments' },
+const cards: {
+    value: Group;
+    label: string;
+    icon: LucideIcon;
+    tone: StatusCardTone;
+}[] = [
+    {
+        value: 'received',
+        label: 'Received',
+        icon: PackagePlus,
+        tone: 'emerald',
+    },
+    { value: 'sold', label: 'Sold', icon: ShoppingBag, tone: 'blue' },
+    { value: 'free', label: 'Issued Free', icon: Gift, tone: 'orange' },
+    {
+        value: 'adjusted',
+        label: 'Adjustments',
+        icon: SlidersHorizontal,
+        tone: 'slate',
+    },
 ];
 
 /**
@@ -150,41 +178,26 @@ export default function StockMovements({
                     description="Every stock entry in the period: items received, sold, issued free or adjusted, with the balance after each."
                 />
 
-                <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     {cards.map((card) => {
                         const active = filters.group === card.value;
                         const count = counts[card.value];
 
                         return (
-                            <button
+                            <StatusCard
                                 key={card.value}
-                                type="button"
+                                label={card.label}
+                                icon={card.icon}
+                                tone={card.tone}
+                                active={active}
                                 // Clicked again: every entry.
                                 onClick={() =>
                                     show({ group: active ? null : card.value })
                                 }
-                                aria-pressed={active}
-                                className={cn(
-                                    'flex flex-col rounded-2xl border bg-white px-5 py-4 text-left shadow-sm transition hover:bg-slate-50',
-                                    active
-                                        ? 'border-[#0D6EFD] bg-blue-50 ring-2 ring-blue-100 hover:bg-blue-50'
-                                        : 'border-slate-200',
-                                )}
-                            >
-                                <span
-                                    className={cn(
-                                        'text-xs font-black tracking-wide uppercase',
-                                        active
-                                            ? 'text-blue-700'
-                                            : 'text-slate-500',
-                                    )}
-                                >
-                                    {card.label}
-                                </span>
-                                <span className="mt-1 flex items-baseline gap-2">
-                                    {/* Adjustments take out and add pieces: shown apart. */}
-                                    {card.value === 'adjusted' ? (
-                                        <span className="text-xl font-black tracking-tight whitespace-nowrap">
+                                // Adjustments take out and add pieces: shown apart.
+                                value={
+                                    card.value === 'adjusted' ? (
+                                        <>
                                             <span className="text-red-600">
                                                 −
                                                 {count.removed.toLocaleString(
@@ -199,25 +212,15 @@ export default function StockMovements({
                                                 {count.added.toLocaleString(
                                                     'en-PH',
                                                 )}
-                                            </span>
-                                            <span className="text-base text-slate-900">
-                                                {' '}
-                                                pcs
-                                            </span>
-                                        </span>
+                                            </span>{' '}
+                                            pcs
+                                        </>
                                     ) : (
-                                        <span className="text-xl font-black tracking-tight text-slate-900">
-                                            {formatUnits(count.pieces, 'Piece')}
-                                        </span>
-                                    )}
-                                    <span className="text-xs font-bold whitespace-nowrap text-slate-500">
-                                        · {count.entries}{' '}
-                                        {count.entries === 1
-                                            ? 'entry'
-                                            : 'entries'}
-                                    </span>
-                                </span>
-                            </button>
+                                        formatUnits(count.pieces, 'Piece')
+                                    )
+                                }
+                                note={`${count.entries.toLocaleString('en-PH')} ${count.entries === 1 ? 'entry' : 'entries'}`}
+                            />
                         );
                     })}
                 </section>

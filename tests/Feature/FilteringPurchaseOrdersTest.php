@@ -85,6 +85,28 @@ test('the page opens on All Orders and All Time, and the cards count the period\
             ->has('purchaseOrders.data', 2));
 });
 
+test('the cards say how many pieces are still to come and how many orders were completed with some missing', function () {
+    $this->travelTo(now()->setDate(2026, 12, 4));
+    $order = fn (string $date, DeliveryStatus $status, int $ordered, int $received) => PurchaseOrder::factory()->create([
+        'date_ordered' => $date,
+        'delivery_status' => $status,
+        'quantity_ordered_total' => $ordered,
+        'quantity_received_total' => $received,
+    ]);
+    $order('2026-09-01', DeliveryStatus::Awaiting, 50, 0);
+    $order('2026-12-01', DeliveryStatus::PartiallyReceived, 30, 12);
+    $order('2026-12-02', DeliveryStatus::Completed, 20, 20);
+    // Closed with some missing: its missing pieces are no longer to come.
+    $order('2026-09-10', DeliveryStatus::CompletedShort, 40, 35);
+
+    $this->get(route('purchase-orders.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('cardNotes', ['pieces_to_come' => 68, 'completed_short' => 1]));
+
+    // They count the period's orders, whichever card is chosen.
+    $this->get(route('purchase-orders.index', ['period' => 'month', 'show' => 'completed']))
+        ->assertInertia(fn (Assert $page) => $page->where('cardNotes', ['pieces_to_come' => 18, 'completed_short' => 0]));
+});
+
 test('a wrong filter in the address says what was wrong in plain words', function (array $query, string $field, string $message) {
     $this->from(route('purchase-orders.index'))
         ->get(route('purchase-orders.index', $query))

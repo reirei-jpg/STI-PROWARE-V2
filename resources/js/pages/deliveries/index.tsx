@@ -1,5 +1,13 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Eye, PackageCheck, Search, SearchX, Truck } from 'lucide-react';
+import {
+    AlarmClock,
+    Eye,
+    PackageCheck,
+    Search,
+    SearchX,
+    Truck,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import DeliveryController from '@/actions/App/Http/Controllers/DeliveryController';
 import DeliveryDetailsDialog from '@/components/delivery-details-dialog';
@@ -10,6 +18,8 @@ import Panel, { TableHeading, TableScroll } from '@/components/panel';
 import PurchaseOrderDetailsDialog from '@/components/purchase-order-details-dialog';
 import RecordDeliveryDialog from '@/components/record-delivery-dialog';
 import ReportPeriodBar from '@/components/report-period-bar';
+import StatusCard from '@/components/status-card';
+import type { StatusCardTone } from '@/components/status-card';
 import { formatDateOrdered } from '@/lib/format';
 import { managesStock } from '@/lib/roles';
 import { formatUnits } from '@/lib/units';
@@ -119,23 +129,29 @@ export default function DeliveriesIndex({
         value: DeliveriesShow;
         label: string;
         count: number;
-        alert?: boolean;
+        icon: LucideIcon;
+        tone: StatusCardTone;
     }[] = [
         {
             value: 'awaiting',
             label: 'Awaiting Delivery',
             count: cards.awaiting,
+            icon: Truck,
+            tone: 'amber',
         },
         {
             value: 'delayed',
             label: 'Delayed Deliveries',
             count: cards.delayed,
-            alert: cards.delayed > 0,
+            icon: AlarmClock,
+            tone: 'red',
         },
         {
             value: 'received',
             label: 'Received',
             count: cards.received,
+            icon: PackageCheck,
+            tone: 'emerald',
         },
     ];
 
@@ -153,49 +169,21 @@ export default function DeliveriesIndex({
                     }
                 />
 
-                <section className="grid gap-4 sm:grid-cols-3">
-                    {cardList.map((card) => {
-                        const active = filters.show === card.value;
-
-                        return (
-                            <button
-                                key={card.value}
-                                type="button"
-                                onClick={() => {
-                                    setSearch('');
-                                    show({ show: card.value, search: null });
-                                }}
-                                aria-pressed={active}
-                                className={cn(
-                                    'flex flex-col rounded-2xl border bg-white px-5 py-4 text-left shadow-sm transition hover:bg-slate-50',
-                                    active
-                                        ? 'border-[#0D6EFD] bg-blue-50 ring-2 ring-blue-100 hover:bg-blue-50'
-                                        : 'border-slate-200',
-                                )}
-                            >
-                                <span
-                                    className={cn(
-                                        'text-xs font-black tracking-wide uppercase',
-                                        active
-                                            ? 'text-blue-700'
-                                            : 'text-slate-500',
-                                    )}
-                                >
-                                    {card.label}
-                                </span>
-                                <span
-                                    className={cn(
-                                        'mt-1 text-xl font-black tracking-tight',
-                                        card.alert
-                                            ? 'text-red-600'
-                                            : 'text-slate-900',
-                                    )}
-                                >
-                                    {card.count.toLocaleString('en-PH')}
-                                </span>
-                            </button>
-                        );
-                    })}
+                <section className="grid gap-3 sm:grid-cols-3">
+                    {cardList.map((card) => (
+                        <StatusCard
+                            key={card.value}
+                            label={card.label}
+                            value={card.count.toLocaleString('en-PH')}
+                            icon={card.icon}
+                            tone={card.tone}
+                            active={filters.show === card.value}
+                            onClick={() => {
+                                setSearch('');
+                                show({ show: card.value, search: null });
+                            }}
+                        />
+                    ))}
                 </section>
 
                 {showingReceived && (
