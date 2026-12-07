@@ -19,7 +19,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator as Paginator;
 
 /**
- * What the School Admin monitors (view only): every eStore order the
+ * What the School Admin monitors on the phone app (the website's dashboard
+ * is SchoolAdminDashboard), view only: every eStore order the
  * Specialist uploaded, in three tabs by what has arrived (Awaiting Delivery, Partially Received,
  * Completed), with the dates and times of each step. 5 orders a page. A
  * search by Order # narrows the list and the tab counts alike, so the
@@ -49,17 +50,6 @@ final class SchoolAdminOverview
             'deliveries' => $this->deliveries($tab, $search),
             'sales' => $this->sales($period),
         ];
-    }
-
-    /**
-     * The website's School Admin dashboard: the eStore orders only. Its Sales
-     * box was removed (24 Nov 2026); the phone app keeps it (all()).
-     *
-     * @return array{deliveries: array{tab: string, search: string|null, late_days: int, counts: array{coming: int, ongoing: int, completed: int, coming_late: int, ongoing_late: int}, orders: LengthAwarePaginator<int, array<string, mixed>>}}
-     */
-    public function withoutSales(AdminDeliveryTab $tab, ?string $search = null): array
-    {
-        return ['deliveries' => $this->deliveries($tab, $search)];
     }
 
     /**

@@ -2,10 +2,14 @@
 
 use App\Enums\DeliveryStatus;
 use App\Enums\OrderStatus;
+use App\Enums\PreorderKind;
+use App\Enums\PreorderStatus;
 use App\Enums\ProductStatus;
 use App\Enums\StockMovementType;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Payment;
+use App\Models\Preorder;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\PurchaseOrder;
@@ -120,7 +124,7 @@ test('opening an order completed notice opens that purchase order', function () 
         ->assertRedirect(route('purchase-orders.index', ['view' => $order->id]));
 });
 
-test('the school admin dashboard shows the orders in Coming, Ongoing and Completed, with the date and time of each step', function () {
+test('the school admin phone app shows the orders in Coming, Ongoing and Completed, with the date and time of each step', function () {
     orderWith(['PRUM01-01' => 20], ['order_number' => '30801', 'date_ordered' => '2026-09-01', 'created_at' => '2026-09-02 08:15']);
     $ongoing = orderWith(['PRHD01-01' => 20], ['order_number' => '30802', 'date_ordered' => '2026-10-05']);
     $complete = orderWith(['PRCP01-01' => 10], ['order_number' => '30803', 'date_ordered' => '2026-10-06']);
@@ -138,65 +142,69 @@ test('the school admin dashboard shows the orders in Coming, Ongoing and Complet
     $this->travelTo(CarbonImmutable::parse('2026-10-08 09:30', 'Asia/Manila'));
     $this->post(route('purchase-orders.close', $short), ['reason' => 'Head Office is out of stock.']);
 
-    $this->actingAs($this->schoolAdmin);
-    $this->get(route('dashboard'))
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('today', null)
-            ->where('overview.deliveries.tab', 'ongoing')
-            ->where('overview.deliveries.late_days', 30)
-            ->where('overview.deliveries.counts', ['coming' => 1, 'ongoing' => 1, 'completed' => 2, 'coming_late' => 1, 'ongoing_late' => 0])
-            ->has('overview.deliveries.orders.data', 1)
-            ->where('overview.deliveries.orders.data.0.order_number', '30802')
-            ->where('overview.deliveries.orders.data.0.status', 'partially_received')
-            ->where('overview.deliveries.orders.data.0.percent_received', 60)
-            ->where('overview.deliveries.orders.data.0.last_delivery_at', CarbonImmutable::parse('2026-10-08 09:00', 'Asia/Manila')->toIso8601String())
-            ->where('overview.deliveries.orders.data.0.completed_at', null)
-            ->where('overview.deliveries.orders.data.0.is_late', false)
+    Sanctum::actingAs($this->schoolAdmin);
+    $this->getJson(route('api.v1.admin.overview'))
+        ->assertJson(fn (AssertableJson $json) => $json
+            ->where('deliveries.tab', 'ongoing')
+            ->where('deliveries.late_days', 30)
+            ->where('deliveries.counts', ['coming' => 1, 'ongoing' => 1, 'completed' => 2, 'coming_late' => 1, 'ongoing_late' => 0])
+            ->has('deliveries.orders.data', 1)
+            ->where('deliveries.orders.data.0.order_number', '30802')
+            ->where('deliveries.orders.data.0.status', 'partially_received')
+            ->where('deliveries.orders.data.0.percent_received', 60)
+            ->where('deliveries.orders.data.0.last_delivery_at', CarbonImmutable::parse('2026-10-08 09:00', 'Asia/Manila')->toIso8601String())
+            ->where('deliveries.orders.data.0.completed_at', null)
+            ->where('deliveries.orders.data.0.is_late', false)
+            ->etc()
         );
 
-    $this->get(route('dashboard', ['tab' => 'coming']))
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('overview.deliveries.orders.data.0.order_number', '30801')
-            ->where('overview.deliveries.orders.data.0.days_since_ordered', 37)
-            ->where('overview.deliveries.orders.data.0.uploaded_at', CarbonImmutable::parse('2026-09-02 08:15', 'Asia/Manila')->toIso8601String())
-            ->where('overview.deliveries.orders.data.0.last_delivery_at', null)
-            ->where('overview.deliveries.orders.data.0.is_late', true)
+    $this->getJson(route('api.v1.admin.overview', ['tab' => 'coming']))
+        ->assertJson(fn (AssertableJson $json) => $json
+            ->where('deliveries.orders.data.0.order_number', '30801')
+            ->where('deliveries.orders.data.0.days_since_ordered', 37)
+            ->where('deliveries.orders.data.0.uploaded_at', CarbonImmutable::parse('2026-09-02 08:15', 'Asia/Manila')->toIso8601String())
+            ->where('deliveries.orders.data.0.last_delivery_at', null)
+            ->where('deliveries.orders.data.0.is_late', true)
+            ->etc()
         );
 
     // The most recently completed first: the short close (9:30) before the full delivery (9:00).
-    $this->get(route('dashboard', ['tab' => 'completed']))
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('overview.deliveries.orders.data.0.order_number', '30722')
-            ->where('overview.deliveries.orders.data.0.status_label', 'Completed (some missing)')
-            ->where('overview.deliveries.orders.data.0.completed_at', CarbonImmutable::parse('2026-10-08 09:30', 'Asia/Manila')->toIso8601String())
-            ->where('overview.deliveries.orders.data.1.order_number', '30803')
-            ->where('overview.deliveries.orders.data.1.completed_at', CarbonImmutable::parse('2026-10-08 09:00', 'Asia/Manila')->toIso8601String())
-            ->where('overview.deliveries.orders.data.1.completed_after_days', 2)
+    $this->getJson(route('api.v1.admin.overview', ['tab' => 'completed']))
+        ->assertJson(fn (AssertableJson $json) => $json
+            ->where('deliveries.orders.data.0.order_number', '30722')
+            ->where('deliveries.orders.data.0.status_label', 'Completed (some missing)')
+            ->where('deliveries.orders.data.0.completed_at', CarbonImmutable::parse('2026-10-08 09:30', 'Asia/Manila')->toIso8601String())
+            ->where('deliveries.orders.data.1.order_number', '30803')
+            ->where('deliveries.orders.data.1.completed_at', CarbonImmutable::parse('2026-10-08 09:00', 'Asia/Manila')->toIso8601String())
+            ->where('deliveries.orders.data.1.completed_after_days', 2)
+            ->etc()
         );
 
     expect($short->refresh()->delivery_status)->toBe(DeliveryStatus::CompletedShort);
 });
 
-test('the school admin dashboard shows 5 orders a page', function () {
+test('the school admin phone app shows 5 orders a page', function () {
     foreach (range(1, 6) as $number) {
         orderWith(['PRUM01-01' => 20], ['order_number' => "3080{$number}", 'date_ordered' => "2026-10-0{$number}"]);
     }
 
-    $this->actingAs($this->schoolAdmin);
-    $this->get(route('dashboard', ['tab' => 'coming']))
-        ->assertInertia(fn (Assert $page) => $page
-            ->has('overview.deliveries.orders.data', 5)
-            ->where('overview.deliveries.orders.data.0.order_number', '30801')
-            ->where('overview.deliveries.orders.last_page', 2)
+    Sanctum::actingAs($this->schoolAdmin);
+    $this->getJson(route('api.v1.admin.overview', ['tab' => 'coming']))
+        ->assertJson(fn (AssertableJson $json) => $json
+            ->has('deliveries.orders.data', 5)
+            ->where('deliveries.orders.data.0.order_number', '30801')
+            ->where('deliveries.orders.last_page', 2)
+            ->etc()
         );
-    $this->get(route('dashboard', ['tab' => 'coming', 'page' => 2]))
-        ->assertInertia(fn (Assert $page) => $page
-            ->has('overview.deliveries.orders.data', 1)
-            ->where('overview.deliveries.orders.data.0.order_number', '30806')
+    $this->getJson(route('api.v1.admin.overview', ['tab' => 'coming', 'page' => 2]))
+        ->assertJson(fn (AssertableJson $json) => $json
+            ->has('deliveries.orders.data', 1)
+            ->where('deliveries.orders.data.0.order_number', '30806')
+            ->etc()
         );
 });
 
-test('the school admin searches by Order #, and the tab counts show which tab it is in', function () {
+test('the school admin searches by Order # on the phone, and the tab counts show which tab it is in', function () {
     orderWith(['PRUM01-01' => 20], ['order_number' => '30801']);
     $partial = orderWith(['PRHD01-01' => 20], ['order_number' => '30802']);
     orderWith(['PRJK01-01' => 20], ['order_number' => '30912']);
@@ -205,22 +213,116 @@ test('the school admin searches by Order #, and the tab counts show which tab it
         'items' => [['purchase_order_item_id' => itemOf($partial, 'PRHD01-01'), 'quantity_received' => 5]],
     ]);
 
-    $this->actingAs($this->schoolAdmin);
-    $this->get(route('dashboard', ['tab' => 'coming', 'search' => '#3080']))
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('overview.deliveries.search', '3080')
-            ->where('overview.deliveries.counts', ['coming' => 1, 'ongoing' => 1, 'completed' => 0, 'coming_late' => 0, 'ongoing_late' => 0])
-            ->has('overview.deliveries.orders.data', 1)
-            ->where('overview.deliveries.orders.data.0.order_number', '30801')
+    Sanctum::actingAs($this->schoolAdmin);
+    $this->getJson(route('api.v1.admin.overview', ['tab' => 'coming', 'search' => '#3080']))
+        ->assertJson(fn (AssertableJson $json) => $json
+            ->where('deliveries.search', '3080')
+            ->where('deliveries.counts', ['coming' => 1, 'ongoing' => 1, 'completed' => 0, 'coming_late' => 0, 'ongoing_late' => 0])
+            ->has('deliveries.orders.data', 1)
+            ->where('deliveries.orders.data.0.order_number', '30801')
+            ->etc()
         );
 
-    $this->get(route('dashboard', ['tab' => 'coming', 'search' => '30802']))
-        ->assertInertia(fn (Assert $page) => $page
-            ->has('overview.deliveries.orders.data', 0)
-            ->where('overview.deliveries.counts.ongoing', 1)
+    $this->getJson(route('api.v1.admin.overview', ['tab' => 'coming', 'search' => '30802']))
+        ->assertJson(fn (AssertableJson $json) => $json
+            ->has('deliveries.orders.data', 0)
+            ->where('deliveries.counts.ongoing', 1)
+            ->etc()
         );
 
-    $this->get(route('dashboard', ['search' => str_repeat('9', 41)]))->assertSessionHasErrors('search');
+    $this->getJson(route('api.v1.admin.overview', ['search' => str_repeat('9', 41)]))->assertJsonValidationErrors('search');
+});
+
+test('the school admin dashboard counts the orders not complete yet and the delayed ones, and lists the oldest 5', function () {
+    foreach (range(1, 6) as $number) {
+        orderWith(['PRUM01-01' => 20], ['order_number' => "3080{$number}", 'date_ordered' => "2026-09-0{$number}"]);
+    }
+    $partial = orderWith(['PRHD01-01' => 20], ['order_number' => '30700', 'date_ordered' => '2026-08-20']);
+    $complete = orderWith(['PRCP01-01' => 10], ['order_number' => '30701', 'date_ordered' => '2026-08-01']);
+    orderWith(['PRJK01-01' => 10], ['order_number' => '30900', 'date_ordered' => '2026-10-05']);
+    $this->actingAs($this->specialist)->post(route('deliveries.store'), [...papers(),
+        'received_on' => '2026-10-08',
+        'items' => [
+            ['purchase_order_item_id' => itemOf($partial, 'PRHD01-01'), 'quantity_received' => 12],
+            ['purchase_order_item_id' => itemOf($complete, 'PRCP01-01'), 'quantity_received' => 10],
+        ],
+    ])->assertSessionHasNoErrors();
+
+    $this->actingAs($this->schoolAdmin)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        // The same counts as the Purchase Orders cards: partly received orders are still awaited.
+        ->where('overview.deliveries.awaiting', 8)
+        ->where('overview.deliveries.delayed', 7)
+        ->has('overview.deliveries.orders', 5)
+        ->where('overview.deliveries.orders.0.order_number', '30700')
+        ->where('overview.deliveries.orders.0.quantity_received', 12)
+        ->where('overview.deliveries.orders.0.is_late', true)
+        ->where('overview.deliveries.orders.1.order_number', '30801'));
+    $this->get(route('purchase-orders.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('cards.awaiting', 8)
+        ->where('cards.delayed', 7));
+});
+
+test('the school admin dashboard lists the products to reorder, the largest suggested order first', function () {
+    $product = fn (string $name, ProductStatus $status = ProductStatus::Available): Product => Product::factory()->create(['name' => $name, 'status' => $status]);
+    $shirt = $product('STI Shirt');
+    ProductVariant::factory()->for($shirt)->create(['choices' => [['option' => 'Size', 'choice' => 'S']], 'combination' => 'size=S', 'status' => ProductStatus::Available, 'stock_on_hand' => 0, 'reorder_point' => 10]);
+    ProductVariant::factory()->for($shirt)->create(['choices' => [['option' => 'Size', 'choice' => 'M']], 'combination' => 'size=M', 'status' => ProductStatus::Available, 'stock_on_hand' => 4, 'reorder_point' => 10]);
+    ProductVariant::factory()->for($shirt)->create(['choices' => [['option' => 'Size', 'choice' => 'L']], 'combination' => 'size=L', 'status' => ProductStatus::Available, 'stock_on_hand' => 50, 'reorder_point' => 10]);
+    ProductVariant::factory()->for($product('STI Mug'))->create(['status' => ProductStatus::Available, 'stock_on_hand' => 2, 'reorder_point' => 5]);
+    // Not counted: enough stock, a size that never had stock, and a product not in the store.
+    ProductVariant::factory()->for($product('STI Cap'))->create(['status' => ProductStatus::Available, 'stock_on_hand' => 30, 'reorder_point' => 5]);
+    ProductVariant::factory()->for($product('BSIT Polo'))->create(['status' => ProductStatus::Preorder, 'stock_on_hand' => 0, 'reorder_point' => 5]);
+    ProductVariant::factory()->for($product('Hidden Pin', ProductStatus::Draft))->create(['status' => ProductStatus::Available, 'stock_on_hand' => 0, 'reorder_point' => 5]);
+
+    $this->actingAs($this->schoolAdmin)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('overview.reorder.out_of_stock', 1)
+        ->where('overview.reorder.low', 2)
+        ->has('overview.reorder.products', 2)
+        ->where('overview.reorder.products.0.product_name', 'STI Shirt')
+        ->where('overview.reorder.products.0.variants_count', 2)
+        ->where('overview.reorder.products.0.out_of_stock_count', 1)
+        ->where('overview.reorder.products.0.variants.0.left', 0)
+        ->where('overview.reorder.products.1.product_name', 'STI Mug')
+        ->where('overview.reorder.products.1.out_of_stock_count', 0));
+});
+
+test('the school admin dashboard shows only the pending back orders', function () {
+    $variant = ProductVariant::factory()->for(Product::factory()->create(['name' => 'STI Hoodie']))->create();
+    $backOrder = fn (User $buyer, int $pieces, array $more = []) => Preorder::factory()->create([
+        'user_id' => $buyer->id, 'product_id' => $variant->product_id, 'product_variant_id' => $variant->id, 'kind' => PreorderKind::BackOrder, 'status' => PreorderStatus::Active, 'quantity' => $pieces, ...$more,
+    ]);
+    [$first, $second] = User::factory()->count(2)->create();
+    $backOrder($first, 2);
+    $backOrder($second, 3);
+    $backOrder($second, 9, ['status' => PreorderStatus::Cancelled]);
+    $backOrder(User::factory()->create(), 7, ['kind' => PreorderKind::Preorder]);
+
+    $this->actingAs($this->schoolAdmin)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('overview.back_orders.pieces', 5)
+        ->where('overview.back_orders.buyers', 2)
+        ->has('overview.back_orders.items', 1)
+        ->where('overview.back_orders.items.0.product_name', 'STI Hoodie')
+        ->where('overview.back_orders.items.0.pieces', 5));
+});
+
+test('the school admin dashboard adds up the collections of today, this month and this school year, without voided payments', function () {
+    $paid = function (string $paidAt, int $centavos, bool $void = false): void {
+        $payment = Payment::factory()->create(['paid_at' => CarbonImmutable::parse($paidAt, 'Asia/Manila'), 'amount_centavos' => $centavos]);
+
+        if ($void) {
+            $payment->void($this->specialist, 'Wrong amount');
+        }
+    };
+    $paid('2026-10-08 08:00', 10000);
+    $paid('2026-10-08 09:00', 99900, void: true);
+    $paid('2026-10-01 00:00', 20000);
+    $paid('2026-08-01 08:00', 40000);
+    $paid('2026-07-31 23:59', 80000);
+
+    $this->actingAs($this->schoolAdmin)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('overview.collections', ['today' => 10000, 'month' => 30000, 'school_year' => 70000])
+        // No sales or profit on the website's dashboard (24 Nov 2026); the phone app keeps its Sales box.
+        ->missing('overview.sales'));
 });
 
 test('an order\'s details give the date and time of each delivery and of its completion', function () {
@@ -262,8 +364,8 @@ test('the school admin reminds the Specialist about a late order, then waits a w
     $late = orderWith(['PRUM01-01' => 20], ['order_number' => '30801', 'date_ordered' => '2026-09-01', 'uploaded_by' => $this->specialist->id]);
     $this->actingAs($this->schoolAdmin);
 
-    $this->get(route('dashboard', ['tab' => 'coming']))->assertInertia(fn (Assert $page) => $page
-        ->where('overview.deliveries.orders.data.0.can_remind', true));
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('overview.deliveries.orders.0.can_remind', true));
 
     $this->from(route('dashboard'))
         ->post(route('purchase-orders.remind-specialist', $late))
@@ -284,10 +386,10 @@ test('the school admin reminds the Specialist about a late order, then waits a w
     ] && $notice->via($this->specialist) === ['database', PushChannel::class]);
     Notification::assertNotSentTo($this->schoolAdmin, PurchaseOrderReminder::class);
 
-    $this->get(route('dashboard', ['tab' => 'coming']))->assertInertia(fn (Assert $page) => $page
-        ->where('overview.deliveries.orders.data.0.can_remind', false)
-        ->where('overview.deliveries.orders.data.0.reminded_by', 'Liza Garcia')
-        ->where('overview.deliveries.orders.data.0.remind_again_on', '2026-10-15'));
+    $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('overview.deliveries.orders.0.can_remind', false)
+        ->where('overview.deliveries.orders.0.reminded_by', 'Liza Garcia')
+        ->where('overview.deliveries.orders.0.remind_again_on', '2026-10-15'));
 
     $this->from(route('dashboard'))
         ->post(route('purchase-orders.remind-specialist', $late))
@@ -375,15 +477,15 @@ test('the school admin sees the top sellers of this month (the default), the wee
         ->where('sales.top_sellers.data.0.product_name', 'BSIT Polo')
         ->etc());
 
-    // A wrong period or tab typed in the address opens the dashboard without
-    // it and says what was wrong.
-    $this->actingAs($this->schoolAdmin, 'web');
-    $this->get(route('dashboard', ['period' => 'decade']))
-        ->assertRedirect(route('dashboard'))
-        ->assertInertiaFlash('toast.message', 'Choose Today, This week, This month, This semester, This school year or All time. The list is shown without its filters.');
-    $this->get(route('dashboard', ['tab' => 'xyz']))
-        ->assertRedirect(route('dashboard'))
-        ->assertInertiaFlash('toast.message', 'Choose Awaiting Delivery, Partially Received or Completed. The list is shown without its filters.');
+    // A wrong period or tab is refused on the phone; the website's dashboard has neither and opens as usual.
+    $this->getJson(route('api.v1.admin.overview', ['period' => 'decade', 'tab' => 'xyz']))->assertJsonValidationErrors([
+        'period' => 'Choose Today, This week, This month, This semester, This school year or All time.',
+        'tab' => 'Choose Awaiting Delivery, Partially Received or Completed.',
+    ]);
+    $this->actingAs($this->schoolAdmin, 'web')
+        ->get(route('dashboard', ['period' => 'decade', 'tab' => 'xyz', 'search' => str_repeat('9', 41)]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->has('overview.deliveries'));
 });
 
 test('the top sellers show 5 products a page', function () {
