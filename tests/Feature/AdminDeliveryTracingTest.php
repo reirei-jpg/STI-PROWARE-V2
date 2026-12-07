@@ -477,15 +477,15 @@ test('the school admin sees the top sellers of this month (the default), the wee
         ->where('sales.top_sellers.data.0.product_name', 'BSIT Polo')
         ->etc());
 
-    // A wrong period or tab typed in the address opens the dashboard without
-    // it and says what was wrong.
-    $this->actingAs($this->schoolAdmin, 'web');
-    $this->get(route('dashboard', ['period' => 'decade']))
-        ->assertRedirect(route('dashboard'))
-        ->assertInertiaFlash('toast.message', 'Choose Today, This week, This month, This semester, This school year or All time. The list is shown without its filters.');
-    $this->get(route('dashboard', ['tab' => 'xyz']))
-        ->assertRedirect(route('dashboard'))
-        ->assertInertiaFlash('toast.message', 'Choose Awaiting Delivery, Partially Received or Completed. The list is shown without its filters.');
+    // A wrong period or tab is refused on the phone; the website's dashboard has neither and opens as usual.
+    $this->getJson(route('api.v1.admin.overview', ['period' => 'decade', 'tab' => 'xyz']))->assertJsonValidationErrors([
+        'period' => 'Choose Today, This week, This month, This semester, This school year or All time.',
+        'tab' => 'Choose Awaiting Delivery, Partially Received or Completed.',
+    ]);
+    $this->actingAs($this->schoolAdmin, 'web')
+        ->get(route('dashboard', ['period' => 'decade', 'tab' => 'xyz', 'search' => str_repeat('9', 41)]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->has('overview.deliveries'));
 });
 
 test('the top sellers show 5 products a page', function () {

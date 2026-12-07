@@ -164,10 +164,14 @@ export default function SchoolAdminOverview({
                     <StatusCard
                         label="Delayed Deliveries"
                         value={count(deliveries.delayed, 'order')}
-                        note={`of ${deliveries.awaiting.toLocaleString('en-PH')} awaiting delivery`}
+                        note={
+                            deliveries.awaiting > 0
+                                ? `of ${deliveries.awaiting.toLocaleString('en-PH')} awaiting delivery`
+                                : 'none awaiting delivery'
+                        }
                         title={`Not complete after ${deliveries.late_days} days`}
                         icon={AlarmClock}
-                        tone="red"
+                        tone={deliveries.delayed > 0 ? 'red' : 'emerald'}
                         href={PurchaseOrderController.index({
                             query: { show: 'delayed' },
                         })}
@@ -175,9 +179,13 @@ export default function SchoolAdminOverview({
                     <StatusCard
                         label="Out of Stock"
                         value={count(reorder.out_of_stock, 'product')}
-                        note="with a sold-out variant"
+                        note={
+                            reorder.out_of_stock > 0
+                                ? 'with a sold-out variant'
+                                : 'none right now'
+                        }
                         icon={PackageX}
-                        tone="red"
+                        tone={reorder.out_of_stock > 0 ? 'red' : 'emerald'}
                         href={ProductController.index({
                             query: { stock: 'out' },
                         })}
@@ -185,9 +193,13 @@ export default function SchoolAdminOverview({
                     <StatusCard
                         label="Reorder Now"
                         value={count(reorder.low, 'product')}
-                        note="stock is running low"
+                        note={
+                            reorder.low > 0
+                                ? 'stock is running low'
+                                : 'none right now'
+                        }
                         icon={ShoppingCart}
-                        tone="amber"
+                        tone={reorder.low > 0 ? 'amber' : 'emerald'}
                         href={ProductController.index({
                             query: { stock: 'low' },
                         })}
@@ -195,9 +207,13 @@ export default function SchoolAdminOverview({
                     <StatusCard
                         label="Back Orders"
                         value={pieces(backOrders.pieces)}
-                        note={`${count(backOrders.buyers, 'buyer')} waiting for stock`}
+                        note={
+                            backOrders.pieces > 0
+                                ? `${count(backOrders.buyers, 'buyer')} waiting for stock`
+                                : 'none right now'
+                        }
                         icon={Hourglass}
-                        tone="amber"
+                        tone={backOrders.pieces > 0 ? 'amber' : 'emerald'}
                         onClick={() => setPopup('back_orders')}
                     />
                 </div>

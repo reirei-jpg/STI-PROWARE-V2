@@ -12,9 +12,9 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * The School Admin dashboard's Deliveries tab, Order # search and Top
- * sellers period, and the Specialist's sales graph period, read from the
- * page address.
+ * The School Admin phone app's Deliveries tab, Order # search and Top
+ * sellers period, and the Specialist's sales graph period on the website's
+ * dashboard, read from the address.
  */
 class FilterAdminDashboardRequest extends FormRequest
 {
@@ -25,10 +25,13 @@ class FilterAdminDashboardRequest extends FormRequest
      */
     public function rules(): array
     {
+        // Only the phone app has the tabs, the search and the Sales box; the website's dashboard ignores them.
+        $phoneOnly = Rule::excludeIf(fn (): bool => ! $this->is('api/*'));
+
         return [
-            'tab' => ['nullable', Rule::enum(AdminDeliveryTab::class)],
-            'search' => ['nullable', 'string', 'max:40'],
-            'period' => ['nullable', Rule::in(self::PERIODS)],
+            'tab' => [$phoneOnly, 'nullable', Rule::enum(AdminDeliveryTab::class)],
+            'search' => [$phoneOnly, 'nullable', 'string', 'max:40'],
+            'period' => [$phoneOnly, 'nullable', Rule::in(self::PERIODS)],
             // The Specialist's sales graph (a named period or an earlier month with sales); the School Admin has none.
             'sales' => [
                 Rule::excludeIf(fn (): bool => $this->user()?->role !== UserRole::Specialist),
