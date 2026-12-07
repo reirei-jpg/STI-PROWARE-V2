@@ -7,6 +7,7 @@ use App\Http\Requests\Api\AppLoginRequest;
 use App\Models\User;
 use App\Notifications\PhoneSignedIn;
 use App\Providers\FortifyServiceProvider;
+use App\Services\Auth\AccountStatus;
 use App\Services\Auth\SignInLock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -40,6 +41,14 @@ class AuthController extends Controller
         }
 
         SignInLock::clear($user);
+
+        if ($user->isDeactivated()) {
+            throw ValidationException::withMessages(['email' => AccountStatus::DEACTIVATED]);
+        }
+
+        if ($user->hasTemporaryPassword()) {
+            throw ValidationException::withMessages(['email' => AccountStatus::TEMPORARY_PASSWORD_ON_PHONE]);
+        }
 
         if (! $user->isBuyer() && ! $user->isSpecialist() && ! $user->isCashier() && ! $user->isSchoolAdmin()) {
             throw ValidationException::withMessages(['email' => 'The PROWARE app is for students, STI staff, the PROWARE Specialist, the cashier and the School Admin. Use the website.']);

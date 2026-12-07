@@ -30,12 +30,20 @@ use App\Http\Controllers\StockMovementController;
 use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\StudentOrderController;
 use App\Http\Controllers\StudentPreorderController;
+use App\Http\Controllers\TemporaryPasswordController;
 use App\Http\Controllers\UniformSetController;
+use App\Http\Controllers\UserAccountController;
 use App\Http\Controllers\WishlistController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [StorefrontController::class, 'home'])->name('home');
 Route::get('merchandise/{product}', [StorefrontController::class, 'show'])->name('storefront.product');
+
+// The only page open after signing in with a temporary password (CheckAccountStatus).
+Route::middleware('auth')->group(function () {
+    Route::get('set-password', [TemporaryPasswordController::class, 'edit'])->name('temporary-password.edit');
+    Route::put('set-password', [TemporaryPasswordController::class, 'update'])->name('temporary-password.update');
+});
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
@@ -77,6 +85,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('deliveries', [DeliveryController::class, 'index'])->name('deliveries.index');
         // The Specialist unlocks buyers, the School Admin the Specialist (SignInLock::canUnlock).
         Route::post('locked-accounts/{user}/unlock', [LockedAccountController::class, 'unlock'])->whereNumber('user')->name('locked-accounts.unlock');
+        // The same split (ManagedAccounts::canManage).
+        Route::post('user-accounts/{user}/reset-password', [UserAccountController::class, 'resetPassword'])->whereNumber('user')->name('user-accounts.reset-password');
     });
 
     // The cashier takes payments with the OR# of the official receipt (panel revision, 20 Nov 2026; OR# 25 Nov).
@@ -104,6 +114,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::middleware('role:school_admin')->group(function () {
         Route::post('purchase-orders/{purchaseOrder}/remind-specialist', [PurchaseOrderReminderController::class, 'store'])->name('purchase-orders.remind-specialist');
+        // The Specialist and Cashier accounts (7 Dec 2026).
+        Route::get('user-accounts', [UserAccountController::class, 'index'])->name('user-accounts.index');
+        Route::post('user-accounts', [UserAccountController::class, 'store'])->name('user-accounts.store');
+        Route::post('user-accounts/{user}/deactivate', [UserAccountController::class, 'deactivate'])->whereNumber('user')->name('user-accounts.deactivate');
+        Route::post('user-accounts/{user}/activate', [UserAccountController::class, 'activate'])->whereNumber('user')->name('user-accounts.activate');
     });
 
     // The products and the stock: the Specialist and the School Admin (panel
@@ -161,6 +176,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::patch('maintenance/promo-group-size', [MaintenanceController::class, 'updatePromoGroupSize'])->name('maintenance.promo-group-size');
         Route::patch('maintenance/reorder-lead-days', [MaintenanceController::class, 'updateReorderLeadDays'])->name('maintenance.reorder-lead-days');
         Route::patch('maintenance/most-per-item', [MaintenanceController::class, 'updateMostPerItem'])->name('maintenance.most-per-item');
+        Route::patch('maintenance/slow-moving-pieces', [MaintenanceController::class, 'updateSlowMovingPieces'])->name('maintenance.slow-moving-pieces');
+        Route::patch('maintenance/slow-moving-days', [MaintenanceController::class, 'updateSlowMovingDays'])->name('maintenance.slow-moving-days');
         Route::post('maintenance/buyers-allowed-more', [MaintenanceController::class, 'allowBuyerMore'])->name('maintenance.buyers-allowed-more.store');
         Route::delete('maintenance/buyers-allowed-more/{buyer}', [MaintenanceController::class, 'removeBuyerAllowance'])->name('maintenance.buyers-allowed-more.destroy');
 

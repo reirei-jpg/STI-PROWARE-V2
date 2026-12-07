@@ -28,6 +28,10 @@ use Laravel\Sanctum\HasApiTokens;
  * @property string $password
  * @property int $failed_sign_ins wrong passwords in a row since the last sign-in (see SignInLock)
  * @property Carbon|null $locked_until after 5 wrong passwords, no sign-in until then
+ * @property Carbon|null $temporary_password_at when staff gave the account a temporary password (null once the owner set their own)
+ * @property int|null $temporary_password_by
+ * @property Carbon|null $deactivated_at a staff account the School Admin deactivated: it cannot sign in
+ * @property int|null $deactivated_by
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
@@ -39,7 +43,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property Carbon|null $updated_at
  */
 #[Fillable(['name', 'email', 'role', 'password'])]
-#[Hidden(['password', 'failed_sign_ins', 'locked_until', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
+#[Hidden(['password', 'failed_sign_ins', 'locked_until', 'temporary_password_at', 'temporary_password_by', 'deactivated_at', 'deactivated_by', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
@@ -71,12 +75,27 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return [
             'email_verified_at' => 'datetime',
             'locked_until' => 'datetime',
+            'temporary_password_at' => 'datetime',
+            'deactivated_at' => 'datetime',
             'role' => UserRole::class,
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'ordering_resumed_at' => 'datetime',
             'most_per_item' => 'integer',
         ];
+    }
+
+    public function isDeactivated(): bool
+    {
+        return $this->deactivated_at !== null;
+    }
+
+    /**
+     * Signed in with a password staff gave them: they must set their own.
+     */
+    public function hasTemporaryPassword(): bool
+    {
+        return $this->temporary_password_at !== null;
     }
 
     public function isSpecialist(): bool

@@ -1,373 +1,479 @@
-import { Head, router, useForm } from '@inertiajs/react';
-import {
-    CircleAlert,
-    Gift,
-    History,
-    LoaderCircle,
-    LockKeyhole,
-    PackageCheck,
-    Save,
-    Timer,
-    UserPlus,
-    Users,
-} from 'lucide-react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { LoaderCircle, Plus, Settings, UserPlus } from 'lucide-react';
+import { useState } from 'react';
 import MaintenanceController from '@/actions/App/Http/Controllers/MaintenanceController';
 import ConfirmDialog from '@/components/confirm-dialog';
 import InputError from '@/components/input-error';
-import LockedAccounts from '@/components/locked-accounts';
 import PageHeader from '@/components/page-header';
-import Panel from '@/components/panel';
-import { useState } from 'react';
-import type { ReactNode } from 'react';
-import { formatDateTime } from '@/lib/format';
+import Panel, { TableHeading, TableScroll } from '@/components/panel';
+import {
+    primaryButtonClassName,
+    secondaryButtonClassName,
+    StockDialogFooter,
+    StockDialogTop,
+} from '@/components/stock-dialog';
+import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
+import UserAccounts from '@/components/user-accounts';
+import { formatDateOrdered } from '@/lib/format';
 import { wholeNumberInput } from '@/lib/number-input';
 import { cn } from '@/lib/utils';
-import type { LockedAccount } from '@/types';
+import type { AccountFilters, AccountList } from '@/types';
 
-type NumberSetting = {
+/** A setting's value, its limits (or its choices), and who changed it last. */
+type SettingValue = {
     value: number;
-    min: number;
-    max: number;
+    min?: number;
+    max?: number;
+    choices?: number[];
     changed_at: string | null;
     changed_by: string | null;
 };
 
-type LimitSetting = {
-    value: number;
-    min: number;
-    max: number;
-    default: number;
-    changed_at: string | null;
-    changed_by: string | null;
+type SettingRow = {
+    name: string;
+    description: string;
+    /** One and many: ['day', 'days']. */
+    unit: [string, string];
+    setting: SettingValue;
+    /** The name the server reads the number by, and where it is saved. */
+    field: string;
+    url: string;
+    fieldLabel: string;
+    help: string;
 };
 
-/** A buyer the Specialist allowed more of one item than everyone else. */
-type BuyerAllowedMore = {
+/** A buyer allowed more of one item than everyone else. */
+type LimitException = {
     id: number;
     name: string;
     email: string;
     most_per_item: number;
 };
 
-type ChoiceSetting = {
-    value: number;
-    choices: number[];
-    changed_at: string | null;
-    changed_by: string | null;
-};
+type Tab = 'settings' | 'accounts' | 'limits';
+
+const dialogClassName =
+    'gap-0 overflow-hidden rounded-3xl border-slate-200 p-0 sm:max-w-lg [&>button:last-child]:hidden';
+
+const fieldClassName =
+    'h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-900 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 focus:outline-none aria-invalid:border-red-400 aria-invalid:focus:ring-red-100';
+
+/** "1 day", "1,000 pieces". */
+const counted = (count: number, [one, many]: [string, string]) =>
+    `${count.toLocaleString('en-PH')} ${count === 1 ? one : many}`;
 
 /**
- * The Specialist's Maintenance page: settings that change how PROWARE
- * works, without changing its code. Each shows what it does, its current
- * value, and who changed it last. Changes apply right away, on the
- * website and the phone app.
+ * The Specialist's Maintenance page, as tables in three tabs (7 Dec 2026):
+ * System Settings, User Accounts (students and STI staff) and Purchase Limit
+ * Exceptions. Changes apply right away, on the website and the phone app.
  */
 export default function Maintenance({
+    tab,
+    accounts,
+    filters,
     followUpDays,
     reorderLeadDays,
     promoGroupSize,
     mostPerItem,
+    slowMovingPieces,
+    slowMovingDays,
     buyersAllowedMore,
-    lockedAccounts,
 }: {
-    followUpDays: ChoiceSetting;
-    reorderLeadDays: LimitSetting;
-    promoGroupSize: NumberSetting;
-    mostPerItem: LimitSetting;
-    buyersAllowedMore: BuyerAllowedMore[];
-    lockedAccounts: LockedAccount[];
+    tab: Tab;
+    accounts: AccountList;
+    filters: AccountFilters;
+    followUpDays: SettingValue;
+    reorderLeadDays: SettingValue;
+    promoGroupSize: SettingValue;
+    mostPerItem: SettingValue;
+    slowMovingPieces: SettingValue;
+    slowMovingDays: SettingValue;
+    buyersAllowedMore: LimitException[];
 }) {
+    const settings: SettingRow[] = [
+        {
+            name: 'Maximum Quantity per Item',
+            description: 'Maximum pieces of one item per buyer',
+            unit: ['piece', 'pieces'],
+            setting: mostPerItem,
+            field: 'most_per_item',
+            url: MaintenanceController.updateMostPerItem().url,
+            fieldLabel: 'Maximum quantity',
+            help: 'A buyer cannot order or preorder more than this of one item. Buyers under Purchase Limit Exceptions keep their own limit.',
+        },
+        {
+            name: 'Delayed Delivery Threshold',
+            description: 'Days before an incomplete order is marked delayed',
+            unit: ['day', 'days'],
+            setting: followUpDays,
+            field: 'follow_up_days',
+            url: MaintenanceController.updateFollowUpDays().url,
+            fieldLabel: 'Days after the Date Ordered',
+            help: 'A purchase order not fully received by then is marked Delayed on Purchase Orders, Receive Stock and the dashboards.',
+        },
+        {
+            name: 'Head Office Lead Time',
+            description: 'Expected delivery time from Head Office',
+            unit: ['day', 'days'],
+            setting: reorderLeadDays,
+            field: 'lead_days',
+            url: MaintenanceController.updateReorderLeadDays().url,
+            fieldLabel: 'Lead time',
+            help: 'Used for the suggested Reorder Points. Reorder Points set on Edit Product are kept.',
+        },
+        {
+            name: 'Free Uniform Group Size',
+            description: 'Minimum number of students enrolling together',
+            unit: ['student', 'students'],
+            setting: promoGroupSize,
+            field: 'group_size',
+            url: MaintenanceController.updatePromoGroupSize().url,
+            fieldLabel: 'Minimum students',
+            help: 'Each student in a group of this size or larger receives one free uniform set. Groups already recorded are not changed.',
+        },
+        {
+            name: 'Slow-Moving Threshold',
+            description: 'Maximum pieces sold to be considered slow-moving',
+            unit: ['piece', 'pieces'],
+            setting: slowMovingPieces,
+            field: 'slow_moving_pieces',
+            url: MaintenanceController.updateSlowMovingPieces().url,
+            fieldLabel: 'Maximum pieces sold',
+            help: 'An item that sold this many pieces or fewer is slow-moving. An item that sold more is fast-moving.',
+        },
+        {
+            name: 'Slow-Moving Review Period',
+            description: 'Number of days of sales reviewed',
+            unit: ['day', 'days'],
+            setting: slowMovingDays,
+            field: 'slow_moving_days',
+            url: MaintenanceController.updateSlowMovingDays().url,
+            fieldLabel: 'Review period',
+            help: 'The Slow-moving list on All Products opens with this period. Reports use the period chosen on the page.',
+        },
+    ];
+
+    const tabs: { value: Tab; label: string; count?: number }[] = [
+        { value: 'settings', label: 'System Settings' },
+        {
+            value: 'accounts',
+            label: 'User Accounts',
+            count: accounts.counts.all,
+        },
+        {
+            value: 'limits',
+            label: 'Purchase Limit Exceptions',
+            count: buyersAllowedMore.length,
+        },
+    ];
+
     return (
         <>
             <Head title="Maintenance" />
 
-            <div className="space-y-6">
+            <div className="space-y-5">
                 <PageHeader
                     title="Maintenance"
-                    description="Settings that change how PROWARE works. Changes apply right away, on the website and the phone app."
+                    description="Manage system settings, user accounts and purchase limits."
                 />
 
-                <Panel title="Orders" description="How orders are handled.">
-                    <MostPerItemSetting setting={mostPerItem} />
-                    <div className="border-t border-slate-100">
-                        <BuyersAllowedMoreSetting
+                <Panel>
+                    <nav
+                        aria-label="Maintenance"
+                        className="flex flex-wrap gap-x-6 border-b border-slate-200 px-5"
+                    >
+                        {tabs.map(({ value, label, count }) => (
+                            <Link
+                                key={value}
+                                href={
+                                    MaintenanceController.index({
+                                        query:
+                                            value === 'settings'
+                                                ? {}
+                                                : { tab: value },
+                                    }).url
+                                }
+                                preserveScroll
+                                aria-current={
+                                    tab === value ? 'page' : undefined
+                                }
+                                className={cn(
+                                    '-mb-px flex items-center gap-2 border-b-2 px-1 py-3.5 text-sm font-black whitespace-nowrap transition',
+                                    tab === value
+                                        ? 'border-[#0D6EFD] text-blue-700'
+                                        : 'border-transparent text-slate-500 hover:text-slate-800',
+                                )}
+                            >
+                                {label}
+                                {count !== undefined && (
+                                    <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-600">
+                                        {count.toLocaleString('en-PH')}
+                                    </span>
+                                )}
+                            </Link>
+                        ))}
+                    </nav>
+
+                    {tab === 'settings' && <SystemSettings rows={settings} />}
+                    {tab === 'accounts' && (
+                        <UserAccounts
+                            accounts={accounts}
+                            filters={filters}
+                            choices={[
+                                ['all', 'All'],
+                                ['student', 'Students'],
+                                ['employee', 'STI Staff'],
+                                ['locked', 'Locked'],
+                            ]}
+                            searchLabel="Search name, email or ID number"
+                            onFilter={({ show, search }) =>
+                                router.get(
+                                    MaintenanceController.index().url,
+                                    {
+                                        tab: 'accounts',
+                                        ...(show !== 'all' && { show }),
+                                        ...(search && { search }),
+                                    },
+                                    {
+                                        preserveState: true,
+                                        preserveScroll: true,
+                                        replace: true,
+                                    },
+                                )
+                            }
+                        />
+                    )}
+                    {tab === 'limits' && (
+                        <LimitExceptions
                             buyers={buyersAllowedMore}
                             setting={mostPerItem}
                         />
-                    </div>
-                </Panel>
-
-                <Panel
-                    title="Stock In"
-                    description="How purchase orders from Head Office are followed up, and when to order more."
-                >
-                    <FollowUpDaysSetting setting={followUpDays} />
-                    <div className="border-t border-slate-100">
-                        <ReorderLeadDaysSetting setting={reorderLeadDays} />
-                    </div>
-                </Panel>
-
-                <Panel
-                    title="Sign-in"
-                    description="Buyer accounts locked after 5 wrong passwords in a row."
-                >
-                    <div className="space-y-3 px-6 py-6">
-                        <h3 className="flex items-center gap-2 font-black text-slate-900">
-                            <LockKeyhole size={19} className="text-red-600" />
-                            Locked accounts
-                        </h3>
-                        <p className="max-w-2xl text-sm leading-6 text-slate-600">
-                            A locked account opens by itself after 15 minutes.
-                            If the buyer asks you, you can unlock it now. Check
-                            that you are talking to the buyer first.
-                        </p>
-                        <LockedAccounts
-                            accounts={lockedAccounts}
-                            emptyText="No account is locked."
-                        />
-                    </div>
-                </Panel>
-
-                <Panel
-                    title="Free Uniforms"
-                    description="The enrollment promo: free uniform sets for students who enroll together."
-                >
-                    <PromoGroupSizeSetting setting={promoGroupSize} />
+                    )}
                 </Panel>
             </div>
         </>
     );
 }
 
-/**
- * After how many days from its Date Ordered a purchase order not complete
- * is shown to follow up with Head Office (Deliveries, dashboards).
- */
-function FollowUpDaysSetting({ setting }: { setting: ChoiceSetting }) {
-    const form = useForm({ follow_up_days: setting.value });
+function SystemSettings({ rows }: { rows: SettingRow[] }) {
+    const [editing, setEditing] = useState<SettingRow | null>(null);
 
     return (
-        <SettingRow
-            icon={<CircleAlert size={19} className="text-red-600" />}
-            title="Days before a purchase order is followed up"
-            explanation="Head Office gives no delivery date. A purchase order not fully delivered this many days after its Date Ordered is shown as Not complete on the Stock In page and the dashboards, so you know to ask Head Office about the rest."
-            example="Example with 30 days: an order dated Sep 29 that has not fully arrived shows from Oct 29."
-            setting={setting}
-            choices={setting.choices}
-            chosen={form.data.follow_up_days}
-            onChoose={(days) => form.setData('follow_up_days', days)}
-            error={form.errors.follow_up_days}
-            processing={form.processing}
-            onSave={() =>
-                form.patch(MaintenanceController.updateFollowUpDays().url, {
-                    preserveScroll: true,
-                })
-            }
-        />
-    );
-}
+        <>
+            <TableScroll stickyActions className="max-h-none">
+                <table className="w-full text-sm">
+                    <thead className="bg-slate-50">
+                        <tr>
+                            <TableHeading>Setting</TableHeading>
+                            <TableHeading>Description</TableHeading>
+                            <TableHeading>Current Value</TableHeading>
+                            <TableHeading>Last Updated</TableHeading>
+                            <TableHeading align="right">Actions</TableHeading>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                        {rows.map((row) => (
+                            <tr key={row.field}>
+                                <td className="px-5 py-2.5 font-black text-slate-900">
+                                    {row.name}
+                                </td>
+                                <td className="px-5 py-2.5 text-slate-500">
+                                    {row.description}
+                                </td>
+                                <td className="px-5 py-2.5 font-black whitespace-nowrap text-slate-900">
+                                    {counted(row.setting.value, row.unit)}
+                                </td>
+                                <td className="px-5 py-2.5 whitespace-nowrap text-slate-500">
+                                    {row.setting.changed_at ? (
+                                        <>
+                                            <p className="font-bold text-slate-700">
+                                                {formatDateOrdered(
+                                                    row.setting.changed_at,
+                                                )}
+                                            </p>
+                                            <p className="text-xs">
+                                                {row.setting.changed_by}
+                                            </p>
+                                        </>
+                                    ) : (
+                                        'Default value'
+                                    )}
+                                </td>
+                                <td className="px-5 py-2.5 text-right">
+                                    <button
+                                        type="button"
+                                        onClick={() => setEditing(row)}
+                                        aria-label={`Edit ${row.name}`}
+                                        className="inline-flex h-9 items-center rounded-xl border border-blue-200 bg-blue-50 px-4 text-sm font-black text-blue-700 transition hover:bg-blue-100"
+                                    >
+                                        Edit
+                                    </button>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </TableScroll>
 
-/**
- * The days Head Office takes to deliver an eStore order, used in every
- * size's Reorder Point (pieces used per day × these days + safety stock).
- * Typed, from 1 to 180.
- */
-function ReorderLeadDaysSetting({ setting }: { setting: LimitSetting }) {
-    const form = useForm({ lead_days: String(setting.value) });
-    const typed = Number(form.data.lead_days) || 0;
-    const tooFew = form.data.lead_days !== '' && typed < setting.min;
-    const changed =
-        form.data.lead_days !== '' && !tooFew && typed !== setting.value;
-
-    return (
-        <div className="grid gap-6 px-6 py-6 lg:grid-cols-[1fr_22rem]">
-            <SettingText
-                icon={<Timer size={19} className="text-amber-600" />}
-                title="Days Head Office takes to deliver"
-                explanation="Used for each size or color's Reorder Point: the pieces it used per day in the last 30 days × these days + its safety stock (on the product). When the stock falls to the Reorder Point, you are notified with a suggested order, so more arrives before it runs out."
-                example={`Example with ${setting.default} days: a shirt size that sold 30 pieces in 30 days (1 a day) with a safety stock of 5 has a Reorder Point of 1 × ${setting.default} + 5 = ${setting.default + 5} pieces.`}
-                setting={setting}
-            />
-
-            <form
-                className="space-y-3 self-start rounded-2xl border border-slate-200 bg-slate-50/60 p-4"
-                onSubmit={(event) => {
-                    event.preventDefault();
-
-                    if (!changed) {
-                        return;
-                    }
-
-                    form.patch(
-                        MaintenanceController.updateReorderLeadDays().url,
-                        { preserveScroll: true },
-                    );
-                }}
-            >
-                <p className="text-xs font-black tracking-wide text-slate-500 uppercase">
-                    Now:{' '}
-                    <span className="text-slate-900">
-                        {setting.value} {setting.value === 1 ? 'day' : 'days'}
-                    </span>
-                </p>
-                <label className="block space-y-1.5">
-                    <span className="text-sm font-bold text-slate-700">
-                        Days ({setting.min} to {setting.max})
-                    </span>
-                    <input
-                        inputMode="numeric"
-                        value={form.data.lead_days}
-                        onChange={(event) =>
-                            form.setData(
-                                'lead_days',
-                                wholeNumberInput(
-                                    event.target.value,
-                                    setting.max,
-                                ),
-                            )
-                        }
-                        aria-invalid={
-                            tooFew || form.errors.lead_days !== undefined
-                        }
-                        className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-900 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 focus:outline-none"
-                    />
-                </label>
-                <InputError
-                    message={
-                        tooFew
-                            ? `Enter a whole number of days from ${setting.min} to ${setting.max}.`
-                            : form.errors.lead_days
-                    }
+            {editing && (
+                <EditSettingDialog
+                    row={editing}
+                    onClose={() => setEditing(null)}
                 />
-                <SaveButton disabled={!changed} processing={form.processing} />
-                {!changed && !tooFew && (
-                    <p className="text-center text-xs font-semibold text-slate-500">
-                        Type a different number to save.
-                    </p>
-                )}
-            </form>
-        </div>
+            )}
+        </>
     );
 }
 
-/**
- * How many students must enroll together for each to get a free uniform
- * set (Free Uniforms page).
- */
-function PromoGroupSizeSetting({ setting }: { setting: NumberSetting }) {
-    const form = useForm({ group_size: setting.value });
-    const choices = Array.from(
-        { length: setting.max - setting.min + 1 },
-        (_, index) => setting.min + index,
-    );
+function EditSettingDialog({
+    row,
+    onClose,
+}: {
+    row: SettingRow;
+    onClose: () => void;
+}) {
+    const { setting, field, unit } = row;
+    const form = useForm<Record<string, string>>({
+        [field]: String(setting.value),
+    });
+    const typed = form.data[field] ?? '';
+    const error = form.errors[field];
 
     return (
-        <SettingRow
-            icon={<Gift size={19} className="text-emerald-600" />}
-            title="Students needed for free uniforms"
-            explanation="Students who enroll together in a group of at least this many each get one uniform set for free: a polo and pants, or a blouse and ladies' pants or a skirt. Record them on the Free Uniforms page."
-            example="Example with 5: five friends who enroll on the same day each get a set. A group of 4 does not. Groups already recorded stay as they are."
-            unit="students"
-            setting={setting}
-            choices={choices}
-            chosen={form.data.group_size}
-            onChoose={(size) => form.setData('group_size', size)}
-            error={form.errors.group_size}
-            processing={form.processing}
-            onSave={() =>
-                form.patch(MaintenanceController.updatePromoGroupSize().url, {
-                    preserveScroll: true,
-                })
-            }
-        />
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className={dialogClassName}>
+                <StockDialogTop
+                    icon={Settings}
+                    label="Edit Setting"
+                    title={row.name}
+                    subtitle={row.description}
+                />
+                <form
+                    noValidate
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        form.patch(row.url, {
+                            preserveScroll: true,
+                            onSuccess: onClose,
+                        });
+                    }}
+                >
+                    <div className="space-y-2 px-6 py-5">
+                        {setting.choices ? (
+                            <>
+                                <p className="text-sm font-bold text-slate-700">
+                                    {row.fieldLabel}
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                    {setting.choices.map((choice) => (
+                                        <button
+                                            key={choice}
+                                            type="button"
+                                            onClick={() =>
+                                                form.setData(
+                                                    field,
+                                                    String(choice),
+                                                )
+                                            }
+                                            aria-pressed={
+                                                typed === String(choice)
+                                            }
+                                            className={cn(
+                                                'h-11 rounded-xl px-4 text-sm font-black transition',
+                                                typed === String(choice)
+                                                    ? 'bg-[#0D6EFD] text-white'
+                                                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+                                            )}
+                                        >
+                                            {choice}
+                                        </button>
+                                    ))}
+                                    <span className="self-center text-sm font-bold text-slate-500">
+                                        {unit[1]}
+                                    </span>
+                                </div>
+                            </>
+                        ) : (
+                            <label className="block space-y-1.5">
+                                <span className="text-sm font-bold text-slate-700">
+                                    {row.fieldLabel} ({setting.min} to{' '}
+                                    {setting.max?.toLocaleString('en-PH')})
+                                </span>
+                                <span className="flex items-center gap-3">
+                                    <input
+                                        inputMode="numeric"
+                                        autoFocus
+                                        value={typed}
+                                        onChange={(event) =>
+                                            form.setData(
+                                                field,
+                                                wholeNumberInput(
+                                                    event.target.value,
+                                                    setting.max ?? 0,
+                                                ),
+                                            )
+                                        }
+                                        aria-invalid={error !== undefined}
+                                        className={`${fieldClassName} w-32`}
+                                    />
+                                    <span className="text-sm font-bold text-slate-500">
+                                        {typed === '1' ? unit[0] : unit[1]}
+                                    </span>
+                                </span>
+                            </label>
+                        )}
+                        <InputError message={error} />
+                        <p className="pt-1 text-sm leading-6 text-slate-500">
+                            {row.help}
+                        </p>
+                    </div>
+                    <StockDialogFooter info="">
+                        <DialogClose
+                            type="button"
+                            className={secondaryButtonClassName}
+                        >
+                            Cancel
+                        </DialogClose>
+                        <button
+                            type="submit"
+                            disabled={
+                                form.processing ||
+                                typed === String(setting.value)
+                            }
+                            className={primaryButtonClassName}
+                        >
+                            {form.processing && (
+                                <LoaderCircle
+                                    size={16}
+                                    className="animate-spin"
+                                />
+                            )}
+                            Save Changes
+                        </button>
+                    </StockDialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
     );
 }
 
 /**
- * The most of one item every buyer can get at once: in the cart (pieces,
- * packs or uniform sets) and preordered per size. Typed, since it can be
- * anything from 1 to 10,000.
+ * Buyers allowed more of one item than everyone else (e.g. 500 shirts for an
+ * event), until the exception is removed.
  */
-function MostPerItemSetting({ setting }: { setting: LimitSetting }) {
-    const form = useForm({ most_per_item: String(setting.value) });
-    const typed = Number(form.data.most_per_item) || 0;
-    const changed = form.data.most_per_item !== '' && typed !== setting.value;
-
-    return (
-        <div className="grid gap-6 px-6 py-6 lg:grid-cols-[1fr_22rem]">
-            <SettingText
-                icon={<PackageCheck size={19} className="text-blue-600" />}
-                title="Most of one item per buyer"
-                explanation="How many of one item a buyer can get at once: in one cart line (pieces, packs or uniform sets), and preordered per size or color in all. An item in stock also stops at its stock. For a buyer who needs more, add them under Buyers allowed more."
-                example={`Example with ${setting.default}: a buyer can add ${setting.default} lanyards, but not ${setting.default + 1}. They are told: "You can get at most ${setting.default} of one item. Contact the PROWARE office to get more."`}
-                setting={setting}
-            />
-
-            <form
-                className="space-y-3 self-start rounded-2xl border border-slate-200 bg-slate-50/60 p-4"
-                onSubmit={(event) => {
-                    event.preventDefault();
-                    form.patch(MaintenanceController.updateMostPerItem().url, {
-                        preserveScroll: true,
-                    });
-                }}
-            >
-                <p className="text-xs font-black tracking-wide text-slate-500 uppercase">
-                    Now:{' '}
-                    <span className="text-slate-900">
-                        {setting.value.toLocaleString('en-PH')} of one item
-                    </span>
-                </p>
-                <label className="block space-y-1.5">
-                    <span className="text-sm font-bold text-slate-700">
-                        Most of one item ({setting.min} to{' '}
-                        {setting.max.toLocaleString('en-PH')})
-                    </span>
-                    <input
-                        inputMode="numeric"
-                        value={form.data.most_per_item}
-                        onChange={(event) =>
-                            form.setData(
-                                'most_per_item',
-                                wholeNumberInput(
-                                    event.target.value,
-                                    setting.max,
-                                ),
-                            )
-                        }
-                        aria-invalid={form.errors.most_per_item !== undefined}
-                        className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-900 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 focus:outline-none"
-                    />
-                </label>
-                <InputError message={form.errors.most_per_item} />
-                <SaveButton disabled={!changed} processing={form.processing} />
-                {!changed && (
-                    <p className="text-center text-xs font-semibold text-slate-500">
-                        Type a different number to save.
-                    </p>
-                )}
-            </form>
-        </div>
-    );
-}
-
-/**
- * Buyers the Specialist allowed more of one item than everyone else (e.g.
- * 500 shirts for an event), found by their email. They keep their number
- * until they are removed.
- */
-function BuyersAllowedMoreSetting({
+function LimitExceptions({
     buyers,
     setting,
 }: {
-    buyers: BuyerAllowedMore[];
-    setting: LimitSetting;
+    buyers: LimitException[];
+    setting: SettingValue;
 }) {
-    const form = useForm({ email: '', most_per_item: '' });
-    const [removing, setRemoving] = useState<BuyerAllowedMore | null>(null);
+    const [adding, setAdding] = useState(false);
+    const [removing, setRemoving] = useState<LimitException | null>(null);
     const [busy, setBusy] = useState(false);
+    const limit = counted(setting.value, ['piece', 'pieces']);
 
-    const remove = (buyer: BuyerAllowedMore) => {
+    const remove = (buyer: LimitException) => {
         setBusy(true);
         router.delete(
             MaintenanceController.removeBuyerAllowance(buyer.id).url,
@@ -382,146 +488,89 @@ function BuyersAllowedMoreSetting({
     };
 
     return (
-        <div className="grid gap-6 px-6 py-6 lg:grid-cols-[1fr_22rem]">
-            <div>
-                <h3 className="flex items-center gap-2 font-black text-slate-900">
-                    <Users size={19} className="text-emerald-600" />
-                    Buyers allowed more
-                </h3>
-                <p className="mt-1.5 max-w-xl text-sm leading-6 text-slate-600">
-                    A buyer who needs more of one item than everyone else, e.g.
-                    500 shirts for an event. They can get up to their own number
-                    until you remove them; everyone else stays at{' '}
-                    {setting.value.toLocaleString('en-PH')}.
+        <>
+            <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-slate-500">
+                    Buyers who may order more than the Maximum Quantity per Item
+                    ({limit}).
                 </p>
-
-                {buyers.length === 0 ? (
-                    <p className="mt-3 max-w-xl rounded-xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-500">
-                        No buyer is allowed more. Everyone can get at most{' '}
-                        {setting.value.toLocaleString('en-PH')} of one item.
-                    </p>
-                ) : (
-                    <div className="mt-3 max-w-xl overflow-hidden rounded-2xl border border-slate-200">
-                        <table className="w-full text-left text-sm">
-                            <thead className="bg-slate-50 text-xs font-black tracking-wide text-slate-500 uppercase">
-                                <tr>
-                                    <th className="px-4 py-2.5">Buyer</th>
-                                    <th className="px-4 py-2.5 text-right">
-                                        Most of one item
-                                    </th>
-                                    <th className="px-4 py-2.5">
-                                        <span className="sr-only">Remove</span>
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                                {buyers.map((buyer) => (
-                                    <tr key={buyer.id}>
-                                        <td className="px-4 py-3">
-                                            <p className="font-bold text-slate-900">
-                                                {buyer.name}
-                                            </p>
-                                            <p className="text-xs text-slate-500">
-                                                {buyer.email}
-                                            </p>
-                                        </td>
-                                        <td className="px-4 py-3 text-right font-black text-slate-900">
-                                            {buyer.most_per_item.toLocaleString(
-                                                'en-PH',
-                                            )}
-                                        </td>
-                                        <td className="px-4 py-3 text-right">
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    setRemoving(buyer)
-                                                }
-                                                className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-black text-red-700 transition hover:bg-red-100"
-                                            >
-                                                Remove
-                                            </button>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
+                <button
+                    type="button"
+                    onClick={() => setAdding(true)}
+                    className={`${primaryButtonClassName} shrink-0 justify-center`}
+                >
+                    <Plus size={17} />
+                    Add Exception
+                </button>
             </div>
 
-            <form
-                className="space-y-3 self-start rounded-2xl border border-slate-200 bg-slate-50/60 p-4"
-                onSubmit={(event) => {
-                    event.preventDefault();
-                    form.post(MaintenanceController.allowBuyerMore().url, {
-                        preserveScroll: true,
-                        onSuccess: () => form.reset(),
-                    });
-                }}
-            >
-                <p className="text-xs font-black tracking-wide text-slate-500 uppercase">
-                    Allow a buyer more
-                </p>
-                <label className="block space-y-1.5">
-                    <span className="text-sm font-bold text-slate-700">
-                        Buyer's email
-                    </span>
-                    <input
-                        type="email"
-                        value={form.data.email}
-                        onChange={(event) =>
-                            form.setData('email', event.target.value)
-                        }
-                        placeholder="delacruz.123456@sti.edu.ph"
-                        aria-invalid={form.errors.email !== undefined}
-                        className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 focus:outline-none"
-                    />
-                </label>
-                <InputError message={form.errors.email} />
-                <label className="block space-y-1.5">
-                    <span className="text-sm font-bold text-slate-700">
-                        Most of one item (
-                        {(setting.value + 1).toLocaleString('en-PH')} to{' '}
-                        {setting.max.toLocaleString('en-PH')})
-                    </span>
-                    <input
-                        inputMode="numeric"
-                        value={form.data.most_per_item}
-                        onChange={(event) =>
-                            form.setData(
-                                'most_per_item',
-                                wholeNumberInput(
-                                    event.target.value,
-                                    setting.max,
-                                ),
-                            )
-                        }
-                        placeholder="500"
-                        aria-invalid={form.errors.most_per_item !== undefined}
-                        className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-900 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 focus:outline-none"
-                    />
-                </label>
-                <InputError message={form.errors.most_per_item} />
-                <button
-                    type="submit"
-                    disabled={form.processing}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0D6EFD] px-4 py-2.5 text-sm font-black text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                    {form.processing ? (
-                        <LoaderCircle size={16} className="animate-spin" />
-                    ) : (
-                        <UserPlus size={16} />
-                    )}
-                    Allow
-                </button>
-            </form>
+            {buyers.length === 0 ? (
+                <div className="px-6 py-14 text-center">
+                    <p className="font-black text-slate-800">
+                        No purchase limit exceptions
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500">
+                        Every buyer can order up to {limit} of one item.
+                    </p>
+                </div>
+            ) : (
+                <TableScroll stickyActions>
+                    <table className="w-full text-sm">
+                        <thead className="bg-slate-50">
+                            <tr>
+                                <TableHeading>Name</TableHeading>
+                                <TableHeading>Email</TableHeading>
+                                <TableHeading align="right">
+                                    Maximum Quantity
+                                </TableHeading>
+                                <TableHeading align="right">
+                                    Actions
+                                </TableHeading>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                            {buyers.map((buyer) => (
+                                <tr key={buyer.id}>
+                                    <td className="px-5 py-2.5 font-black text-slate-900">
+                                        {buyer.name}
+                                    </td>
+                                    <td className="px-5 py-2.5 break-all text-slate-600">
+                                        {buyer.email}
+                                    </td>
+                                    <td className="px-5 py-2.5 text-right font-black whitespace-nowrap text-slate-900">
+                                        {counted(buyer.most_per_item, [
+                                            'piece',
+                                            'pieces',
+                                        ])}
+                                    </td>
+                                    <td className="px-5 py-2.5 text-right">
+                                        <button
+                                            type="button"
+                                            onClick={() => setRemoving(buyer)}
+                                            className="inline-flex h-9 items-center rounded-xl border border-red-200 bg-white px-3 text-sm font-black text-red-700 transition hover:bg-red-50"
+                                        >
+                                            Remove
+                                        </button>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </TableScroll>
+            )}
 
+            {adding && (
+                <AddExceptionDialog
+                    setting={setting}
+                    onClose={() => setAdding(false)}
+                />
+            )}
             {removing && (
                 <ConfirmDialog
                     open
-                    title={`Remove ${removing.name}?`}
-                    description={`${removing.name} goes back to the limit for everyone: ${setting.value.toLocaleString('en-PH')} of one item. A cart line above it must be lowered before they can order.`}
-                    cancelLabel="Keep"
+                    title={`Remove ${removing.name}'s exception?`}
+                    description={`${removing.name} returns to the Maximum Quantity per Item: ${limit}. A cart above it must be lowered before an order is placed.`}
+                    cancelLabel="Cancel"
                     confirmLabel="Remove"
                     tone="red"
                     busy={busy}
@@ -529,189 +578,112 @@ function BuyersAllowedMoreSetting({
                     onClose={() => setRemoving(null)}
                 />
             )}
-        </div>
+        </>
     );
 }
 
-/**
- * The left side of a setting: what it does, an example, and who changed
- * it last.
- */
-function SettingText({
-    icon,
-    title,
-    explanation,
-    example,
+function AddExceptionDialog({
     setting,
+    onClose,
 }: {
-    icon: ReactNode;
-    title: string;
-    explanation: string;
-    example: string;
-    setting: { changed_at: string | null; changed_by: string | null };
+    setting: SettingValue;
+    onClose: () => void;
 }) {
-    return (
-        <div>
-            <h3 className="flex items-center gap-2 font-black text-slate-900">
-                {icon}
-                {title}
-            </h3>
-            <p className="mt-1.5 max-w-xl text-sm leading-6 text-slate-600">
-                {explanation}
-            </p>
-            <p className="mt-2 max-w-xl rounded-xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-500">
-                {example}
-            </p>
-            <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500">
-                <History size={14} />
-                {setting.changed_at
-                    ? `Last changed by ${setting.changed_by ?? 'someone'} on ${formatDateTime(setting.changed_at)}`
-                    : 'Never changed. Using the default.'}
-            </p>
-        </div>
-    );
-}
-
-function SaveButton({
-    disabled,
-    processing,
-}: {
-    disabled: boolean;
-    processing: boolean;
-}) {
-    return (
-        <button
-            type="submit"
-            disabled={disabled || processing}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0D6EFD] px-4 py-2.5 text-sm font-black text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-            {processing ? (
-                <LoaderCircle size={16} className="animate-spin" />
-            ) : (
-                <Save size={16} />
-            )}
-            Save
-        </button>
-    );
-}
-/**
- * One setting: what it does with an example and who changed it last, then
- * its choices as buttons and Save.
- */
-function SettingRow({
-    icon,
-    title,
-    explanation,
-    example,
-    unit = 'days',
-    setting,
-    choices,
-    chosen,
-    onChoose,
-    error,
-    processing,
-    onSave,
-}: {
-    icon: ReactNode;
-    title: string;
-    explanation: string;
-    example: string;
-    /** What the numbers count, e.g. "days" or "students". */
-    unit?: string;
-    setting: {
-        value: number;
-        changed_at: string | null;
-        changed_by: string | null;
-    };
-    choices: number[];
-    chosen: number;
-    onChoose: (days: number) => void;
-    error?: string;
-    processing: boolean;
-    onSave: () => void;
-}) {
-    const changed = chosen !== setting.value;
-    // "1 day", "2 days".
-    const counted = (count: number) =>
-        `${count} ${count === 1 ? unit.replace(/s$/, '') : unit}`;
+    const form = useForm({ email: '', most_per_item: '' });
+    const max = setting.max ?? 0;
 
     return (
-        <div className="grid gap-6 px-6 py-6 lg:grid-cols-[1fr_22rem]">
-            <div>
-                <h3 className="flex items-center gap-2 font-black text-slate-900">
-                    {icon}
-                    {title}
-                </h3>
-                <p className="mt-1.5 max-w-xl text-sm leading-6 text-slate-600">
-                    {explanation}
-                </p>
-                <p className="mt-2 max-w-xl rounded-xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-500">
-                    {example}
-                </p>
-                <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500">
-                    <History size={14} />
-                    {setting.changed_at
-                        ? `Last changed by ${setting.changed_by ?? 'someone'} on ${formatDateTime(setting.changed_at)}`
-                        : 'Never changed. Using the default.'}
-                </p>
-            </div>
-
-            <form
-                className="space-y-3 self-start rounded-2xl border border-slate-200 bg-slate-50/60 p-4"
-                onSubmit={(event) => {
-                    event.preventDefault();
-                    onSave();
-                }}
-            >
-                <p className="text-xs font-black tracking-wide text-slate-500 uppercase">
-                    Now:{' '}
-                    <span className="text-slate-900">
-                        {counted(setting.value)}
-                    </span>
-                </p>
-                <div
-                    className="grid gap-2"
-                    style={{
-                        // At most three buttons per row, so "60 days" fits.
-                        gridTemplateColumns: `repeat(${Math.min(choices.length, 3)}, minmax(0, 1fr))`,
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className={dialogClassName}>
+                <StockDialogTop
+                    icon={UserPlus}
+                    label="Purchase Limit Exceptions"
+                    title="Add Exception"
+                    subtitle="Allow one buyer to order more of one item, e.g. for an event."
+                />
+                <form
+                    noValidate
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        form.post(MaintenanceController.allowBuyerMore().url, {
+                            preserveScroll: true,
+                            onSuccess: onClose,
+                        });
                     }}
                 >
-                    {choices.map((days) => (
-                        <button
-                            key={days}
+                    <div className="space-y-4 px-6 py-5">
+                        <label className="block space-y-1.5">
+                            <span className="text-sm font-bold text-slate-700">
+                                Buyer's Email
+                            </span>
+                            <input
+                                type="email"
+                                autoFocus
+                                value={form.data.email}
+                                onChange={(event) =>
+                                    form.setData('email', event.target.value)
+                                }
+                                placeholder="delacruz.123456@sti.edu.ph"
+                                aria-invalid={form.errors.email !== undefined}
+                                className={`${fieldClassName} w-full`}
+                            />
+                            <InputError message={form.errors.email} />
+                        </label>
+                        <label className="block space-y-1.5">
+                            <span className="text-sm font-bold text-slate-700">
+                                Maximum Quantity (
+                                {(setting.value + 1).toLocaleString('en-PH')} to{' '}
+                                {max.toLocaleString('en-PH')})
+                            </span>
+                            <span className="flex items-center gap-3">
+                                <input
+                                    inputMode="numeric"
+                                    value={form.data.most_per_item}
+                                    onChange={(event) =>
+                                        form.setData(
+                                            'most_per_item',
+                                            wholeNumberInput(
+                                                event.target.value,
+                                                max,
+                                            ),
+                                        )
+                                    }
+                                    placeholder="500"
+                                    aria-invalid={
+                                        form.errors.most_per_item !== undefined
+                                    }
+                                    className={`${fieldClassName} w-32`}
+                                />
+                                <span className="text-sm font-bold text-slate-500">
+                                    pieces
+                                </span>
+                            </span>
+                            <InputError message={form.errors.most_per_item} />
+                        </label>
+                    </div>
+                    <StockDialogFooter info="">
+                        <DialogClose
                             type="button"
-                            onClick={() => onChoose(days)}
-                            aria-pressed={chosen === days}
-                            className={cn(
-                                'h-11 rounded-xl text-sm font-black transition',
-                                chosen === days
-                                    ? 'bg-blue-600 text-white shadow-sm'
-                                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-                            )}
+                            className={secondaryButtonClassName}
                         >
-                            {counted(days)}
+                            Cancel
+                        </DialogClose>
+                        <button
+                            type="submit"
+                            disabled={form.processing}
+                            className={primaryButtonClassName}
+                        >
+                            {form.processing && (
+                                <LoaderCircle
+                                    size={16}
+                                    className="animate-spin"
+                                />
+                            )}
+                            Add Exception
                         </button>
-                    ))}
-                </div>
-                <InputError message={error} />
-                <button
-                    type="submit"
-                    disabled={!changed || processing}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0D6EFD] px-4 py-2.5 text-sm font-black text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                    {processing ? (
-                        <LoaderCircle size={16} className="animate-spin" />
-                    ) : (
-                        <Save size={16} />
-                    )}
-                    Save
-                </button>
-                {!changed && (
-                    <p className="text-center text-xs font-semibold text-slate-500">
-                        Choose a different number to save.
-                    </p>
-                )}
-            </form>
-        </div>
+                    </StockDialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
     );
 }

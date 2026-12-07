@@ -30,6 +30,12 @@ class Setting extends Model
     /** Days Head Office takes to deliver an eStore order, for the Reorder Points. */
     public const REORDER_LEAD_DAYS = 'reorder_lead_days';
 
+    /** An item that sold this many pieces or fewer is slow-moving (SlowMoving). */
+    public const SLOW_MOVING_PIECES = 'slow_moving_pieces';
+
+    /** The days of sales reviewed for slow-moving items (SlowMoving). */
+    public const SLOW_MOVING_DAYS = 'slow_moving_days';
+
     protected $primaryKey = 'key';
 
     protected $keyType = 'string';

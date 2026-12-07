@@ -44,7 +44,7 @@ class NotificationController extends Controller
             // Your own account: change the password if it was not you.
             'account_locked', 'phone_signed_in' => to_route('security.edit'),
             // Someone else's account to unlock: Maintenance for the Specialist, the Dashboard for the School Admin.
-            'account_locked_staff' => $request->user()->isSchoolAdmin() ? to_route('dashboard') : to_route('maintenance.index'),
+            'account_locked_staff' => $request->user()->isSchoolAdmin() ? to_route('dashboard') : to_route('maintenance.index', ['tab' => 'accounts', 'show' => 'locked']),
             default => to_route('purchase-orders.index', ['view' => $notification->data['purchase_order_id'] ?? null]),
         };
     }

@@ -93,11 +93,7 @@ class SignInLock
      */
     public static function canUnlock(User $staff, User $owner): bool
     {
-        return $staff->id !== $owner->id && match ($staff->role) {
-            UserRole::Specialist => $owner->isBuyer(),
-            UserRole::SchoolAdmin => $owner->isSpecialist() || $owner->isCashier(),
-            default => false,
-        };
+        return ManagedAccounts::canManage($staff, $owner);
     }
 
     /**
@@ -130,11 +126,7 @@ class SignInLock
      */
     public static function lockedFor(User $staff): array
     {
-        $roles = match ($staff->role) {
-            UserRole::Specialist => [UserRole::Student, UserRole::Employee],
-            UserRole::SchoolAdmin => [UserRole::Specialist, UserRole::Cashier],
-            default => [],
-        };
+        $roles = ManagedAccounts::rolesFor($staff);
 
         if ($roles === []) {
             return [];
@@ -143,6 +135,7 @@ class SignInLock
         return array_values(User::query()
             ->whereIn('role', $roles)
             ->where('locked_until', '>', now())
+            ->whereNull('deactivated_at')
             ->orderBy('locked_until')
             ->get()
             ->map(fn (User $owner): array => [

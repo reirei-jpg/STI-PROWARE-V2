@@ -5,6 +5,7 @@ use App\Enums\StockMovementType;
 use App\Models\Product;
 use App\Models\ProductPack;
 use App\Models\ProductVariant;
+use App\Models\Setting;
 use App\Models\StockMovement;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -271,17 +272,24 @@ test('slow-moving lists available products in stock that sold nothing in the cho
     $corrected = saleProduct(['name' => 'Corrected Lanyard'], daysAgo: 50, itemCode: null);
     StockMovement::factory()->for($corrected->variants()->sole(), 'variant')->create(['type' => StockMovementType::Correction, 'quantity' => -2]);
 
-    // It starts at 1 month.
+    // It starts at the review period set in Maintenance, 18 days.
     $this->actingAs($this->specialist)
         ->get(route('products.index', ['stock' => 'slow']))
         ->assertInertia(fn (Assert $page) => $page
             ->where('slowMovingCount', 2)
-            ->where('filters.slow', 'month')
+            ->where('filters.slow', 'review')
+            ->where('slowMoving', ['pieces' => 5, 'days' => 18, 'steps' => ['few' => [1, 2], 'some' => [3, 5]]])
             ->where('products.data.0.name', 'Corrected Lanyard')
             ->where('products.data.0.days_without_sale', 50)
             ->where('products.data.1.name', 'Old Lanyard')
             ->where('products.data.1.last_sale_at', null)
         );
+
+    Setting::put(Setting::SLOW_MOVING_DAYS, 45);
+    Setting::put(Setting::SLOW_MOVING_PIECES, 1);
+    $this->get(route('products.index', ['stock' => 'slow']))
+        ->assertInertia(fn (Assert $page) => $page->where('slowMovingCount', 1)->where('slowMoving.steps', ['few' => null, 'some' => [1, 1]]));
+    Setting::put(Setting::SLOW_MOVING_PIECES, 5);
 
     $this->get(route('products.index', ['stock' => 'slow', 'slow' => 'week']))
         ->assertInertia(fn (Assert $page) => $page->where('slowMovingCount', 3)->has('products.data', 3));

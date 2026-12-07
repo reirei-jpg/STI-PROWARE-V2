@@ -198,7 +198,7 @@ test('the Specialist sets the days Head Office takes to deliver on the Maintenan
     $this->from(route('maintenance.index'))
         ->patch(route('maintenance.reorder-lead-days'), ['lead_days' => '7'])
         ->assertRedirect(route('maintenance.index'))
-        ->assertInertiaFlash('toast.message', 'Head Office now takes 7 days to deliver. The suggested Reorder Points use it; the Reorder Points set on Edit Product are kept.');
+        ->assertInertiaFlash('toast.message', 'Head Office Lead Time has been updated to 7 days.');
 
     // 1 a day × 7 days + 5 safety stock is suggested; the one set stays.
     expect($tee->refresh()->reorder_point)->toBe(19)
