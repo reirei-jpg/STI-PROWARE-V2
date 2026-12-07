@@ -4,9 +4,14 @@ import {
     Download,
     Eye,
     PackageCheck,
+    PackageX,
     Search,
+    ShoppingCart,
+    TrendingDown,
+    Truck,
     X,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import ProductStockController from '@/actions/App/Http/Controllers/ProductStockController';
@@ -14,6 +19,8 @@ import ReorderReportController from '@/actions/App/Http/Controllers/ReorderRepor
 import PageHeader from '@/components/page-header';
 import Pagination from '@/components/pagination';
 import Panel, { TableHeading, TableScroll } from '@/components/panel';
+import StatusCard from '@/components/status-card';
+import type { StatusCardTone } from '@/components/status-card';
 import {
     Dialog,
     DialogClose,
@@ -113,19 +120,32 @@ export default function ReorderProducts({
     const cards: {
         value: ReorderStatusFilter | null;
         label: string;
-        tone: string;
+        icon: LucideIcon;
+        tone: StatusCardTone;
     }[] = [
-        { value: null, label: 'Items to Reorder', tone: 'text-slate-900' },
-        { value: 'out_of_stock', label: 'Out of Stock', tone: 'text-red-600' },
+        {
+            value: null,
+            label: 'Items to Reorder',
+            icon: ShoppingCart,
+            tone: 'slate',
+        },
+        {
+            value: 'out_of_stock',
+            label: 'Out of Stock',
+            icon: PackageX,
+            tone: 'red',
+        },
         {
             value: 'reorder',
             label: 'Below Reorder Point',
-            tone: 'text-amber-700',
+            icon: TrendingDown,
+            tone: 'amber',
         },
         {
             value: 'on_order',
             label: 'Awaiting Delivery',
-            tone: 'text-blue-700',
+            icon: Truck,
+            tone: 'blue',
         },
     ];
 
@@ -139,50 +159,20 @@ export default function ReorderProducts({
                     description="Items at or below their reorder point, and the suggested quantity to order from the eStore."
                 />
 
-                <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     {cards.map((card) => {
                         const count = counts[card.value ?? 'all'];
-                        const active = filters.status === card.value;
 
                         return (
-                            <button
+                            <StatusCard
                                 key={card.label}
-                                type="button"
+                                label={card.label}
+                                value={`${count.toLocaleString('en-PH')} ${count === 1 ? 'item' : 'items'}`}
+                                icon={card.icon}
+                                tone={card.tone}
+                                active={filters.status === card.value}
                                 onClick={() => show({ status: card.value })}
-                                aria-pressed={active}
-                                className={cn(
-                                    'flex flex-col rounded-2xl border bg-white px-5 py-4 text-left shadow-sm transition hover:bg-slate-50',
-                                    active
-                                        ? 'border-[#0D6EFD] bg-blue-50 ring-2 ring-blue-100 hover:bg-blue-50'
-                                        : 'border-slate-200',
-                                )}
-                            >
-                                <span
-                                    className={cn(
-                                        'text-xs font-black tracking-wide uppercase',
-                                        active
-                                            ? 'text-blue-700'
-                                            : 'text-slate-500',
-                                    )}
-                                >
-                                    {card.label}
-                                </span>
-                                <span className="mt-1 flex items-baseline gap-2">
-                                    <span
-                                        className={cn(
-                                            'text-xl font-black tracking-tight',
-                                            count === 0
-                                                ? 'text-slate-400'
-                                                : card.tone,
-                                        )}
-                                    >
-                                        {count.toLocaleString('en-PH')}
-                                    </span>
-                                    <span className="text-xs font-bold text-slate-500">
-                                        · {count === 1 ? 'item' : 'items'}
-                                    </span>
-                                </span>
-                            </button>
+                            />
                         );
                     })}
                 </section>

@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, Users } from 'lucide-react';
+import { ArrowLeft, Package, Users } from 'lucide-react';
 import { useState } from 'react';
 import PreorderController from '@/actions/App/Http/Controllers/PreorderController';
 import PageHeader from '@/components/page-header';
@@ -8,7 +8,7 @@ import Panel, { TableHeading, TableScroll } from '@/components/panel';
 import PreorderCloseDateDialog from '@/components/preorder-close-date-dialog';
 import { CloseDate, VariantCounts } from '@/components/preorder-counts';
 import { PreorderOutcome } from '@/components/preorder-stage-badge';
-import SummaryCard from '@/components/summary-card';
+import StatusCard from '@/components/status-card';
 import { formatDateTime } from '@/lib/format';
 import { formatUnits } from '@/lib/units';
 import type { Paginated, PreorderProductSummary, PreorderRow } from '@/types';
@@ -52,21 +52,23 @@ export default function PreorderShow({
                     }
                 />
 
-                <section className="grid gap-5 md:grid-cols-3">
-                    <SummaryCard
+                <section className="grid gap-3 md:grid-cols-3">
+                    <StatusCard
                         label="No. of Students"
                         value={product.students_count.toLocaleString('en-PH')}
-                        description="Students with a preorder for it."
+                        note="with a preorder for it"
                         icon={Users}
+                        tone="blue"
                     />
-                    <SummaryCard
+                    <StatusCard
                         label="Total Pieces"
                         value={formatUnits(product.pieces_total, 'Piece')}
-                        description={`How many they reserved in all; ${product.paid_pieces} paid. Order for the paid ones.`}
-                        icon={Users}
+                        note={`${product.paid_pieces} paid. Order for the paid ones.`}
+                        icon={Package}
+                        tone="amber"
                     />
-                    <article className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-                        <p className="text-sm font-bold text-slate-600">
+                    <article className="rounded-2xl border border-slate-200 bg-white px-5 py-3 shadow-sm">
+                        <p className="text-xs font-black tracking-wide text-slate-600 uppercase">
                             Preorders Close
                         </p>
                         <div className="mt-2">

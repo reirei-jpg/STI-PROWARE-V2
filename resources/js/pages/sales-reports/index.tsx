@@ -1,15 +1,20 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
 import {
+    Banknote,
+    ClipboardList,
     Download,
     Eye,
     Gift,
     LoaderCircle,
+    PackageCheck,
+    PackageX,
     Search,
     ShoppingCart,
     TrendingDown,
     TrendingUp,
     Trophy,
+    Wallet,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -21,6 +26,7 @@ import ReportPeriodBar from '@/components/report-period-bar';
 import Pagination from '@/components/pagination';
 import Panel, { TableHeading, TableScroll } from '@/components/panel';
 import { OptionTable, SalesTrendView } from '@/components/sales-breakdown';
+import StatusCard from '@/components/status-card';
 import {
     Dialog,
     DialogClose,
@@ -475,91 +481,53 @@ function SalesNumbers({
     onBelowCost: () => void;
 }) {
     const lossLines = summary.below_cost_lines;
-    const numbers: {
-        label: string;
-        value: string;
-        tone: string;
-        note?: string;
-        onClick?: () => void;
-    }[] = [
-        {
-            label: 'Total Sales',
-            value: formatPeso(summary.price_centavos),
-            tone: 'text-slate-900',
-        },
-        {
-            label: 'Total Cost',
-            value: formatPeso(summary.cost_centavos),
-            tone: 'text-slate-900',
-        },
-        {
-            label: 'Gross Profit',
-            value: formatPeso(summary.profit_centavos),
-            tone:
-                summary.profit_centavos < 0
-                    ? 'text-red-600'
-                    : 'text-emerald-700',
-        },
-        {
-            label: 'Below-Cost Loss',
-            value: formatPeso(summary.below_cost_loss_centavos),
-            tone: lossLines > 0 ? 'text-red-600' : 'text-slate-400',
-            note:
-                lossLines > 0
-                    ? `${lossLines} ${lossLines === 1 ? 'sale' : 'sales'}`
-                    : undefined,
-            onClick: lossLines > 0 ? onBelowCost : undefined,
-        },
-    ];
 
     return (
-        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {numbers.map((number) => {
-                const body = (
-                    <>
-                        <span className="text-xs font-black tracking-wide text-slate-500 uppercase">
-                            {number.label}
-                        </span>
-                        <span className="mt-1 flex items-baseline gap-2">
-                            <span
-                                className={cn(
-                                    'text-xl font-black tracking-tight',
-                                    number.tone,
-                                )}
-                            >
-                                {number.value}
-                            </span>
-                            {number.note && (
-                                <span className="text-xs font-bold text-slate-500">
-                                    · {number.note}
-                                </span>
-                            )}
-                        </span>
-                    </>
-                );
-
-                return number.onClick ? (
-                    <button
-                        key={number.label}
-                        type="button"
-                        onClick={number.onClick}
-                        title="Show only the products sold below cost"
+        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <StatusCard
+                label="Total Sales"
+                value={formatPeso(summary.price_centavos)}
+                icon={Banknote}
+                tone="blue"
+            />
+            <StatusCard
+                label="Total Cost"
+                value={formatPeso(summary.cost_centavos)}
+                icon={Wallet}
+                tone="slate"
+            />
+            <StatusCard
+                label="Gross Profit"
+                value={
+                    <span
                         className={cn(
-                            'flex flex-col rounded-2xl border border-slate-200 bg-white px-5 py-4 text-left shadow-sm transition hover:bg-red-50/60',
-                            showingBelowCost && 'bg-red-50/60',
+                            summary.profit_centavos < 0 && 'text-red-600',
                         )}
                     >
-                        {body}
-                    </button>
-                ) : (
-                    <div
-                        key={number.label}
-                        className="flex flex-col rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm"
-                    >
-                        {body}
-                    </div>
-                );
-            })}
+                        {formatPeso(summary.profit_centavos)}
+                    </span>
+                }
+                icon={summary.profit_centavos < 0 ? TrendingDown : TrendingUp}
+                tone={summary.profit_centavos < 0 ? 'red' : 'emerald'}
+            />
+            <StatusCard
+                label="Below-Cost Loss"
+                value={formatPeso(summary.below_cost_loss_centavos)}
+                note={
+                    lossLines > 0
+                        ? `${lossLines} ${lossLines === 1 ? 'sale' : 'sales'}`
+                        : undefined
+                }
+                icon={TrendingDown}
+                tone="red"
+                active={showingBelowCost}
+                title={
+                    lossLines > 0
+                        ? 'Show only the products sold below cost'
+                        : undefined
+                }
+                onClick={lossLines > 0 ? onBelowCost : undefined}
+            />
         </section>
     );
 }
@@ -585,85 +553,42 @@ function InventoryNumbers({
     onReceived: () => void;
     onFree: () => void;
 }) {
-    const numbers: {
-        label: string;
-        value: string;
-        tone: string;
-        note: string;
-        hint?: string;
-        active?: boolean;
-        onClick: () => void;
-    }[] = [
-        {
-            label: 'Total Purchases',
-            value: formatPeso(summary.spent_centavos),
-            tone: 'text-slate-900',
-            note: `${summary.purchase_orders} ${summary.purchase_orders === 1 ? 'order' : 'orders'}`,
-            onClick: onPurchases,
-        },
-        {
-            label: 'Not Received',
-            value: formatPeso(summary.not_arrived_centavos),
-            tone:
-                summary.not_arrived_centavos > 0
-                    ? 'text-amber-700'
-                    : 'text-slate-400',
-            note: `${summary.short_orders} ${summary.short_orders === 1 ? 'order' : 'orders'}`,
-            active: showingShort,
-            onClick: onShort,
-        },
-        {
-            label: 'Pieces Received',
-            value: formatUnits(summary.received_pieces, 'Piece'),
-            tone: 'text-slate-900',
-            note: 'from Head Office',
-            onClick: onReceived,
-        },
-        {
-            label: 'Free Uniforms Given',
-            value: formatPeso(summary.free_cost_centavos),
-            tone: 'text-slate-900',
-            note: formatUnits(summary.free_pieces, 'Piece'),
-            hint: `Cost to PROWARE. Worth ${formatPeso(summary.free_price_centavos)} at selling price.`,
-            onClick: onFree,
-        },
-    ];
-
     return (
-        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {numbers.map((number) => (
-                <button
-                    key={number.label}
-                    type="button"
-                    onClick={number.onClick}
-                    className={cn(
-                        'flex flex-col rounded-2xl border border-slate-200 bg-white px-5 py-4 text-left shadow-sm transition hover:bg-slate-50',
-                        number.active && 'border-amber-300 bg-amber-50/60',
-                    )}
-                >
-                    <span className="text-xs font-black tracking-wide text-slate-500 uppercase">
-                        {number.label}
-                    </span>
-                    <span className="mt-1 flex items-baseline gap-2">
-                        <span
-                            className={cn(
-                                'text-xl font-black tracking-tight whitespace-nowrap',
-                                number.tone,
-                            )}
-                        >
-                            {number.value}
-                        </span>
-                        <span className="text-xs font-bold whitespace-nowrap text-slate-500">
-                            · {number.note}
-                        </span>
-                    </span>
-                    {number.hint && (
-                        <span className="mt-1 text-xs text-slate-500">
-                            {number.hint}
-                        </span>
-                    )}
-                </button>
-            ))}
+        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <StatusCard
+                label="Total Purchases"
+                value={formatPeso(summary.spent_centavos)}
+                note={`${summary.purchase_orders} ${summary.purchase_orders === 1 ? 'order' : 'orders'}`}
+                icon={ClipboardList}
+                tone="blue"
+                onClick={onPurchases}
+            />
+            <StatusCard
+                label="Not Received"
+                value={formatPeso(summary.not_arrived_centavos)}
+                note={`${summary.short_orders} ${summary.short_orders === 1 ? 'order' : 'orders'}`}
+                icon={PackageX}
+                tone="amber"
+                active={showingShort}
+                onClick={onShort}
+            />
+            <StatusCard
+                label="Pieces Received"
+                value={formatUnits(summary.received_pieces, 'Piece')}
+                note="from Head Office"
+                icon={PackageCheck}
+                tone="emerald"
+                onClick={onReceived}
+            />
+            <StatusCard
+                label="Free Uniforms Given"
+                value={formatPeso(summary.free_cost_centavos)}
+                note={formatUnits(summary.free_pieces, 'Piece')}
+                title={`Cost to PROWARE. Worth ${formatPeso(summary.free_price_centavos)} at selling price.`}
+                icon={Gift}
+                tone="orange"
+                onClick={onFree}
+            />
         </section>
     );
 }

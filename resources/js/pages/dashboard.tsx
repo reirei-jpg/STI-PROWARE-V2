@@ -4,9 +4,12 @@ import {
     ChartLine,
     FileScan,
     Gift,
+    Hourglass,
+    Package,
     PackageCheck,
     Plus,
     Scale,
+    ShoppingBag,
     Truck,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -22,6 +25,8 @@ import type { SalesGraphData } from '@/components/dashboard-sales-graph';
 import PageHeader from '@/components/page-header';
 import SchoolAdminOverview from '@/components/school-admin-overview';
 import type { SchoolAdminOverviewData } from '@/components/school-admin-overview';
+import StatusCard from '@/components/status-card';
+import type { StatusCardTone } from '@/components/status-card';
 import StockCards from '@/components/stock-cards';
 import type { StockCardsData } from '@/components/stock-cards';
 import { cn } from '@/lib/utils';
@@ -148,21 +153,29 @@ export default function Dashboard({
         },
     ];
 
-    const todayCards: { label: string; value: number; tone: string }[] = [
+    const todayCards: {
+        label: string;
+        value: number;
+        icon: LucideIcon;
+        tone: StatusCardTone;
+    }[] = [
         {
             label: 'Orders Today',
             value: todayCounts.orders_today,
-            tone: 'text-slate-900',
+            icon: ShoppingBag,
+            tone: 'slate',
         },
         {
             label: 'Pending Payment',
             value: todayCounts.waiting_for_payment,
-            tone: 'text-amber-700',
+            icon: Hourglass,
+            tone: 'amber',
         },
         {
             label: 'Ready for Release',
             value: todayCounts.ready_for_release,
-            tone: 'text-slate-900',
+            icon: Package,
+            tone: 'blue',
         },
     ];
 
@@ -196,22 +209,13 @@ export default function Dashboard({
                     </h2>
                     <div className="grid gap-4 sm:grid-cols-3">
                         {todayCards.map((card) => (
-                            <div
+                            <StatusCard
                                 key={card.label}
-                                className="flex flex-col rounded-2xl border border-slate-200 bg-white px-5 py-3 shadow-sm"
-                            >
-                                <span className="text-xs font-black tracking-wide text-slate-500 uppercase">
-                                    {card.label}
-                                </span>
-                                <span
-                                    className={cn(
-                                        'mt-1 text-xl font-black tracking-tight',
-                                        card.tone,
-                                    )}
-                                >
-                                    {card.value.toLocaleString('en-PH')}
-                                </span>
-                            </div>
+                                label={card.label}
+                                value={card.value.toLocaleString('en-PH')}
+                                icon={card.icon}
+                                tone={card.tone}
+                            />
                         ))}
                     </div>
                 </section>

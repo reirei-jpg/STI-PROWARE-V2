@@ -7,9 +7,10 @@ import {
     DialogDescription,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { formatPeso } from '@/lib/format';
 import { formatUnits } from '@/lib/units';
 import { cn } from '@/lib/utils';
-import type { ItemOrdered } from '@/types';
+import type { ItemOrdered, PurchaseOrderTotals } from '@/types';
 
 /** "10 pcs", "5 Packs", or just the number while not linked to a product. */
 function quantity(value: number, unitName: string | null): string {
@@ -21,29 +22,32 @@ function quantity(value: number, unitName: string | null): string {
 /**
  * What Total QTY Ordered is made of: every item of the listed orders,
  * added up per Item Code, the most ordered first, with how many were for
- * preorders and how many are the Specialist's own order.
+ * preorders and how many are the Specialist's own order. The list's totals
+ * are on the right of the title.
  */
 export default function ItemsOrderedDialog({
     open,
     items,
     scope,
+    totals,
     onClose,
 }: {
     open: boolean;
     /** Undefined while it loads. */
     items: ItemOrdered[] | undefined;
-    /** e.g. "Nov 12, 2026 to Nov 13, 2026", or "All orders". */
+    /** The chosen card, e.g. "All Orders". */
     scope: string;
+    totals: PurchaseOrderTotals;
     onClose: () => void;
 }) {
     return (
         <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
             <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden rounded-3xl border-slate-200 p-0 sm:max-w-5xl">
-                <div className="flex items-start gap-3 border-b border-slate-100 px-6 py-5">
+                <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 py-5 pr-14 pl-6">
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
                         <Boxes size={22} />
                     </span>
-                    <div>
+                    <div className="mr-auto">
                         <DialogTitle className="text-lg font-black text-slate-900">
                             Total QTY Ordered, by item
                         </DialogTitle>
@@ -51,6 +55,14 @@ export default function ItemsOrderedDialog({
                             {scope} · the most ordered first
                         </DialogDescription>
                     </div>
+                    <TotalBox
+                        label="Pieces Ordered"
+                        value={formatUnits(totals.total_qty_ordered, 'Piece')}
+                    />
+                    <TotalBox
+                        label="Head Office Cost"
+                        value={formatPeso(totals.total_amount_centavos)}
+                    />
                 </div>
 
                 <div className="overflow-y-auto px-6 py-4">
@@ -191,5 +203,16 @@ export default function ItemsOrderedDialog({
                 </footer>
             </DialogContent>
         </Dialog>
+    );
+}
+
+function TotalBox({ label, value }: { label: string; value: string }) {
+    return (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2">
+            <p className="text-xs font-bold text-slate-500">{label}</p>
+            <p className="text-base font-black whitespace-nowrap text-slate-900">
+                {value}
+            </p>
+        </div>
     );
 }
