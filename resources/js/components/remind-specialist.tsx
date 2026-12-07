@@ -37,10 +37,13 @@ export default function RemindSpecialist({
     order,
     onSent,
     className,
+    compact = false,
 }: {
     order: ReminderOrder;
     onSent?: () => void;
     className?: string;
+    /** In a short table row: only a small Remind button. */
+    compact?: boolean;
 }) {
     const { auth } = usePage().props;
     const [open, setOpen] = useState(false);
@@ -87,13 +90,16 @@ export default function RemindSpecialist({
                         setError(null);
                         setOpen(true);
                     }}
-                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 text-sm font-black whitespace-nowrap text-red-700 transition hover:bg-red-100"
+                    className={cn(
+                        'inline-flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 text-sm font-black whitespace-nowrap text-red-700 transition hover:bg-red-100',
+                        compact ? 'h-9 px-3' : 'h-10 px-3.5',
+                    )}
                 >
-                    <BellRing size={16} />
-                    Remind Specialist
+                    {!compact && <BellRing size={16} />}
+                    {compact ? 'Remind' : 'Remind Specialist'}
                 </button>
             )}
-            {order.reminded_at && (
+            {!compact && order.reminded_at && (
                 <p className="max-w-56 text-right text-xs text-slate-500">
                     {order.reminded_by === auth.user.name
                         ? 'You reminded'

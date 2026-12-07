@@ -1,3 +1,5 @@
+import { Link } from '@inertiajs/react';
+import type { InertiaLinkProps } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
@@ -50,7 +52,8 @@ const tones: Record<
 /**
  * A small card with a number, in the look of the Orders cards (7 Dec 2026):
  * its label and icon in its own color, tinted in it when chosen. With
- * onClick it is a button (a filter); without, it only shows the number.
+ * onClick it is a button (a filter); with href it opens a page; without
+ * either, it only shows the number.
  */
 export default function StatusCard({
     label,
@@ -61,6 +64,7 @@ export default function StatusCard({
     active = false,
     title,
     onClick,
+    href,
 }: {
     label: string;
     value: ReactNode;
@@ -71,11 +75,12 @@ export default function StatusCard({
     active?: boolean;
     title?: string;
     onClick?: () => void;
+    href?: NonNullable<InertiaLinkProps['href']>;
 }) {
     const colors = tones[tone];
     const classes = cn(
         'flex items-center justify-between gap-2 rounded-2xl border bg-white px-4 py-3 text-left shadow-sm',
-        onClick && 'transition hover:bg-slate-50',
+        (onClick || href) && 'transition hover:bg-slate-50',
         active ? colors.chosen : 'border-slate-200',
     );
 
@@ -110,6 +115,14 @@ export default function StatusCard({
             </span>
         </>
     );
+
+    if (href) {
+        return (
+            <Link href={href} title={title} className={classes}>
+                {content}
+            </Link>
+        );
+    }
 
     return onClick ? (
         <button

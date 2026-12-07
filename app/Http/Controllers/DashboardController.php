@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\UserRole;
 use App\Http\Requests\FilterAdminDashboardRequest;
 use App\Services\Auth\SignInLock;
-use App\Services\Dashboard\SchoolAdminOverview;
+use App\Services\Dashboard\SchoolAdminDashboard;
 use App\Services\Dashboard\SpecialistDashboard;
 use App\Services\Dashboard\StockCards;
 use Illuminate\Http\RedirectResponse;
@@ -16,12 +16,12 @@ use Inertia\Response;
  * Where signing in lands: the staff dashboard, or the storefront for a
  * student (students have no staff pages). The Specialist's dashboard has
  * Quick Actions, today's order counts, the sales graph (?sales=) and the
- * Highlights; the School Admin's monitors the eStore orders in Coming /
- * Ongoing / Completed (?tab=), with a search by Order # (?search=).
+ * Highlights; the School Admin's shows what needs their
+ * attention (SchoolAdminDashboard).
  */
 class DashboardController extends Controller
 {
-    public function __invoke(FilterAdminDashboardRequest $request, SchoolAdminOverview $overview, StockCards $stockCards): Response|RedirectResponse
+    public function __invoke(FilterAdminDashboardRequest $request, StockCards $stockCards): Response|RedirectResponse
     {
         $user = $request->user();
 
@@ -40,7 +40,7 @@ class DashboardController extends Controller
             'today' => $isSpecialist ? SpecialistDashboard::today() : null,
             'salesGraph' => $isSpecialist ? SpecialistDashboard::salesGraph($request->salesPeriod()) : null,
             'stockCards' => $isSpecialist ? $stockCards->all() : null,
-            'overview' => $user?->role === UserRole::SchoolAdmin ? $overview->withoutSales($request->tab(), $request->search()) : null,
+            'overview' => $user?->role === UserRole::SchoolAdmin ? SchoolAdminDashboard::all() : null,
             // The School Admin unlocks the Specialist's account, locked after 5 wrong passwords.
             'lockedAccounts' => $user?->role === UserRole::SchoolAdmin ? SignInLock::lockedFor($user) : [],
         ]);

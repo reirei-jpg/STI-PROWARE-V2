@@ -13,7 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * The School Admin on the phone, view only like the website's dashboard:
+ * The School Admin on the phone, view only:
  * the eStore orders by what has arrived (Awaiting Delivery, Partially
  * Received, Completed) with a search by Order #, what sells, and the staff
  * accounts locked after wrong passwords. The only actions are Remind
@@ -22,7 +22,8 @@ use Illuminate\Http\Request;
 class OverviewController extends Controller
 {
     /**
-     * The website's School Admin dashboard data (SchoolAdminOverview).
+     * The phone's own School Admin data (SchoolAdminOverview); the website's
+     * dashboard is SchoolAdminDashboard.
      */
     public function index(FilterAdminDashboardRequest $request, SchoolAdminOverview $overview): JsonResponse
     {

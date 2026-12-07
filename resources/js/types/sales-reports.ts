@@ -278,7 +278,7 @@ export type FreeRow = {
     names: string[];
     more_names: number;
     students_count: number;
-    /** e.g. "BSIT Ã— 3 Â· BSTM Ã— 2"; null outside a group. */
+    /** e.g. "BSIT × 3 · BSTM × 2"; null outside a group. */
     sets: string | null;
     pieces: number;
     still_to_give: number;
