@@ -8,6 +8,7 @@ use App\Enums\StockMovementType;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\StockMovement;
+use App\Services\Stock\SlowMoving;
 use Carbon\CarbonImmutable;
 use Illuminate\Pagination\LengthAwarePaginator;
 
@@ -20,7 +21,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
  *   without that option are a "No size" / "No color" row, so every table
  *   adds up to the Sales tab's total. View Details lists every sale in it.
  * - Fast & Slow Moving: every product sold in the period or in stock, Fast
- *   (10 or more pieces sold in the period) or Slow (fewer, or none).
+ *   or Slow by the pieces sold in the period (SlowMoving::pieces).
  * - Stock Trend: pieces received, sold, given free and corrected per day (a
  *   month or less) or per week, and the stock at the end of each, for every
  *   product or one.
@@ -32,12 +33,6 @@ use Illuminate\Pagination\LengthAwarePaginator;
  */
 final class SalesBreakdown
 {
-    /**
-     * A product that sold this many pieces or more in the period is
-     * Fast-moving; fewer (or none) is Slow-moving (user's choice, 25 Nov 2026).
-     */
-    public const FAST_MOVING_PIECES = 10;
-
     public const SPEEDS = ['all', 'fast', 'slow'];
 
     /** The three tabs, and the first column of each. */
@@ -161,7 +156,9 @@ final class SalesBreakdown
                     ->whereHas('variants', fn ($variants) => $variants->where('stock_on_hand', '>', 0))))
             ->get();
 
-        $all = $products->map(function (Product $product) use ($sold): array {
+        $slowMovingPieces = SlowMoving::pieces();
+
+        $all = $products->map(function (Product $product) use ($sold, $slowMovingPieces): array {
             $line = $sold->get($product->id);
             $pieces = (int) $line?->getAttribute('pieces');
             // Not sold in the period: its price now (a size without its own price has the product's).
@@ -181,7 +178,7 @@ final class SalesBreakdown
                 'stock' => (int) $product->variants->sum('stock_on_hand'),
                 'price_total_centavos' => (int) $line?->getAttribute('price_total'),
                 'profit_centavos' => $hasCost ? (int) $line->getAttribute('costed_price') - (int) $line->getAttribute('cost_total') : null,
-                'speed' => $pieces >= self::FAST_MOVING_PIECES ? 'fast' : 'slow',
+                'speed' => $pieces > $slowMovingPieces ? 'fast' : 'slow',
             ];
         });
 

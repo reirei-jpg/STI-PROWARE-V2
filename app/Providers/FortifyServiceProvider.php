@@ -8,6 +8,7 @@ use App\Http\Requests\ForgotPasswordRequest;
 use App\Http\Requests\LoginRequest;
 use App\Http\Responses\PasswordResetLinkResponse;
 use App\Models\User;
+use App\Services\Auth\AccountStatus;
 use App\Services\Auth\SignInLock;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -94,6 +95,10 @@ class FortifyServiceProvider extends ServiceProvider
             }
 
             SignInLock::clear($user);
+
+            if ($user->isDeactivated()) {
+                throw ValidationException::withMessages([Fortify::username() => AccountStatus::DEACTIVATED]);
+            }
 
             return $user;
         });

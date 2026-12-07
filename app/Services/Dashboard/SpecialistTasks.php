@@ -10,6 +10,7 @@ use App\Models\ProductVariant;
 use App\Models\PurchaseOrder;
 use App\Services\Deliveries\FollowUp;
 use App\Services\Sales\SellingBelowCost;
+use App\Services\Stock\SlowMoving;
 use App\Services\Stock\Units;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -29,8 +30,6 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 final class SpecialistTasks
 {
     public const SHOWN_PER_KIND = 5;
-
-    public const SLOW_MOVING_DAYS = 18;
 
     /**
      * Every task. Student orders are not tasks: the website dashboard and
@@ -316,7 +315,7 @@ final class SpecialistTasks
      */
     private function slowMoving(): array
     {
-        $count = Product::query()->slowMoving(self::SLOW_MOVING_DAYS)->count();
+        $count = Product::query()->slowMoving(SlowMoving::days())->count();
 
         return $count === 0 ? [] : [self::task(
             key: 'slow-moving',
@@ -330,7 +329,7 @@ final class SpecialistTasks
 
     private function days(): string
     {
-        return self::SLOW_MOVING_DAYS.' days';
+        return SlowMoving::days().' days';
     }
 
     /**

@@ -26,6 +26,9 @@ class ResetUserPassword implements ResetsUserPasswords
 
         $user->forceFill([
             'password' => $input['password'],
+            // Their own password now, not one staff gave them.
+            'temporary_password_at' => null,
+            'temporary_password_by' => null,
         ])->save();
 
         // A new password ends a lock from wrong passwords, and whoever knew

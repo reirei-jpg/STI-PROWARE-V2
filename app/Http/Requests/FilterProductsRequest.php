@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\ProductStatus;
+use App\Services\Stock\SlowMoving;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -11,12 +12,13 @@ use Illuminate\Validation\Validator;
 
 /**
  * The search, status filter and the "Low stock" / "Slow-moving" filters on
- * the Products list, read from the page address. Slow-moving means no sales
- * for 18 days unless the Specialist chooses another number.
+ * the Products list, read from the page address. Slow-moving
+ * follows Maintenance (SlowMoving): 5 sold or fewer in the last 18 days,
+ * unless another period is chosen.
  */
 class FilterProductsRequest extends FormRequest
 {
-    public const DEFAULT_SLOW_MOVING_DAYS = 18;
+    private ?int $slowMostSold = null;
 
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
@@ -28,11 +30,11 @@ class FilterProductsRequest extends FormRequest
             'status' => ['nullable', Rule::enum(ProductStatus::class)],
             'stock' => ['nullable', 'in:low,out,slow'],
             'slow_days' => ['nullable', 'integer', 'min:1', 'max:365'],
-            // Slow-moving: the last week, month or year, or From – To days picked on the calendar,
-            'slow' => ['nullable', 'in:week,month,year,range'],
+            // Slow-moving: the review period set in Maintenance, the last week, month or year, or From – To days picked on the calendar,
+            'slow' => ['nullable', 'in:review,week,month,year,range'],
             'slow_from' => ['bail', 'required_if:slow,range', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'slow_to' => ['bail', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
-            // and how slow: all slow (5 sold or fewer), no sales, 1–2 sold, or 3–5 sold.
+            // and how slow: all slow (5 sold or fewer), no sales, 1–2 sold, or 3–5 sold (soldSteps).
             'sold' => ['nullable', 'in:all,none,few,some'],
         ];
     }
@@ -45,8 +47,8 @@ class FilterProductsRequest extends FormRequest
         return [
             'status' => 'Choose All, Draft, Preorder, Available or On Sale.',
             'stock' => 'Choose Reorder now, Out of stock or Slow-moving.',
-            'slow' => 'Choose 1 week, 1 month, 1 year or From – To.',
-            'sold' => 'Choose 5 or fewer, None, 1–2 or 3–5.',
+            'slow' => 'Choose '.SlowMoving::days().' days, 1 week, 1 month, 1 year or From – To.',
+            'sold' => $this->soldMessage(),
             'slow_days.integer' => 'Enter the number of days as a whole number.',
             'slow_days.min' => 'Enter at least 1 day.',
             'slow_days.max' => 'Enter at most 365 days.',
@@ -97,18 +99,46 @@ class FilterProductsRequest extends FormRequest
 
     public function slowMovingDays(): int
     {
-        return $this->filled('slow_days') ? $this->integer('slow_days') : self::DEFAULT_SLOW_MOVING_DAYS;
+        return $this->filled('slow_days') ? $this->integer('slow_days') : SlowMoving::days();
     }
 
     /** At most this many pieces sold in the time chosen: slow-moving. */
-    public const SLOW_MOST_SOLD = 5;
+    public function slowMostSold(): int
+    {
+        return $this->slowMostSold ??= SlowMoving::pieces();
+    }
 
     /**
-     * Which time the Slow-moving list is for: 1 week, 1 month (the first
-     * one shown), 1 year, or From – To days picked on the calendar. A link
+     * The slow-moving items with sales, in two halves: 1–2 and 3–5 sold
+     * with a threshold of 5. A threshold of 1 has only the second.
+     *
+     * @return array{few: array{0: int, 1: int}|null, some: array{0: int, 1: int}}
+     */
+    public function soldSteps(): array
+    {
+        $most = $this->slowMostSold();
+        $half = intdiv($most, 2);
+
+        return ['few' => $half === 0 ? null : [1, $half], 'some' => [$half + 1, $most]];
+    }
+
+    /** "Choose 5 or fewer, None, 1–2 or 3–5." */
+    private function soldMessage(): string
+    {
+        $labels = array_map(
+            fn (array $step): string => $step[0] === $step[1] ? (string) $step[0] : "{$step[0]}–{$step[1]}",
+            array_values(array_filter($this->soldSteps())),
+        );
+
+        return "Choose {$this->slowMostSold()} or fewer, None".(count($labels) === 2 ? ", {$labels[0]} or {$labels[1]}." : " or {$labels[0]}.");
+    }
+
+    /**
+     * Which time the Slow-moving list is for: the review period set in
+     * Maintenance (the first one shown), 1 week, 1 month, 1 year, or From – To days picked on the calendar. A link
      * with a number of days (from the Dashboard) keeps that number.
      *
-     * @return 'week'|'month'|'year'|'range'|'days'
+     * @return 'review'|'week'|'month'|'year'|'range'|'days'
      */
     public function slowChoice(): string
     {
@@ -118,9 +148,10 @@ class FilterProductsRequest extends FormRequest
 
         return match ($this->input('slow')) {
             'week' => 'week',
+            'month' => 'month',
             'year' => 'year',
-            'range' => $this->filled('slow_from') ? 'range' : 'month',
-            default => 'month',
+            'range' => $this->filled('slow_from') ? 'range' : 'review',
+            default => 'review',
         };
     }
 
@@ -136,12 +167,13 @@ class FilterProductsRequest extends FormRequest
         return match ($this->slowChoice()) {
             'days' => [$now->subDays($this->slowMovingDays()), $now],
             'week' => [$now->subWeek(), $now],
+            'month' => [$now->subMonth(), $now],
             'year' => [$now->subYear(), $now],
             'range' => [
                 CarbonImmutable::parse((string) $this->input('slow_from'))->startOfDay(),
                 $this->filled('slow_to') ? CarbonImmutable::parse((string) $this->input('slow_to'))->endOfDay() : $now,
             ],
-            default => [$now->subMonth(), $now],
+            default => [$now->subDays(SlowMoving::days()), $now],
         };
     }
 
@@ -160,7 +192,7 @@ class FilterProductsRequest extends FormRequest
 
         return match ($this->input('sold')) {
             'none' => 'none',
-            'few' => 'few',
+            'few' => $this->soldSteps()['few'] === null ? 'all' : 'few',
             'some' => 'some',
             default => 'all',
         };
@@ -175,9 +207,9 @@ class FilterProductsRequest extends FormRequest
     {
         return match ($this->soldChoice()) {
             'none' => [0, 0],
-            'few' => [1, 2],
-            'some' => [3, self::SLOW_MOST_SOLD],
-            default => [0, self::SLOW_MOST_SOLD],
+            'few' => $this->soldSteps()['few'] ?? [0, $this->slowMostSold()],
+            'some' => $this->soldSteps()['some'],
+            default => [0, $this->slowMostSold()],
         };
     }
 

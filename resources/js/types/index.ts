@@ -1,3 +1,4 @@
+export type * from './accounts';
 export type * from './auth';
 export type * from './cashier';
 export type * from './deliveries';

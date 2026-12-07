@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\CheckAccountStatus;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Services\Auth\SignInExpiry;
@@ -28,6 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [
             HandleInertiaRequests::class,
+            CheckAccountStatus::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
     })

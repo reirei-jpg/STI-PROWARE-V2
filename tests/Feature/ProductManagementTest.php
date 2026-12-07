@@ -395,7 +395,7 @@ test('the list can be searched by name and filtered by status', function () {
             ->has('products.data', 1)
             ->where('products.data.0.name', '42nd Anniversary Shirt')
             ->where('products.data.0.status_label', 'Preorder')
-            ->where('filters', ['search' => 'anniversary', 'status' => 'preorder', 'stock' => null, 'slow_days' => 18, 'slow' => 'month', 'slow_from' => null, 'slow_to' => null, 'sold' => 'all'])
+            ->where('filters', ['search' => 'anniversary', 'status' => 'preorder', 'stock' => null, 'slow_days' => 18, 'slow' => 'review', 'slow_from' => null, 'slow_to' => null, 'sold' => 'all'])
         );
 });
 
@@ -407,7 +407,7 @@ test('a wrong filter in the list\'s address says which choices there are', funct
 })->with([
     'status' => [['status' => 'sold'], 'Choose All, Draft, Preorder, Available or On Sale.'],
     'stock list' => [['stock' => 'wrong'], 'Choose Reorder now, Out of stock or Slow-moving.'],
-    'slow-moving period' => [['stock' => 'slow', 'slow' => 'decade'], 'Choose 1 week, 1 month, 1 year or From – To.'],
+    'slow-moving period' => [['stock' => 'slow', 'slow' => 'decade'], 'Choose 18 days, 1 week, 1 month, 1 year or From – To.'],
     'pieces sold' => [['stock' => 'slow', 'sold' => 'lots'], 'Choose 5 or fewer, None, 1–2 or 3–5.'],
 ]);
 

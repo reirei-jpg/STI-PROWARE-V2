@@ -22,6 +22,7 @@ use App\Services\Sales\HeadOfficeCost;
 use App\Services\Sales\SellingBelowCost;
 use App\Services\Stock\LowStockAlerts;
 use App\Services\Stock\ReorderPoints;
+use App\Services\Stock\SlowMoving;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -191,7 +192,9 @@ class ProductController extends Controller
             ],
             'lowStockCount' => Product::query()->lowButNotOut()->count(),
             'outOfStockCount' => Product::query()->soldOut()->count(),
-            'slowMovingCount' => Product::query()->slowSelling($slowFrom, $slowTo, 0, FilterProductsRequest::SLOW_MOST_SOLD)->count(),
+            'slowMovingCount' => Product::query()->slowSelling($slowFrom, $slowTo, 0, $request->slowMostSold())->count(),
+            // Maintenance: 5 sold or fewer in 18 days, and the Sold buttons that follow from it.
+            'slowMoving' => ['pieces' => $request->slowMostSold(), 'days' => SlowMoving::days(), 'steps' => $request->soldSteps()],
             'itemsToLinkCount' => PurchaseOrderItem::query()
                 ->notLinkedToProduct()
                 ->distinct()

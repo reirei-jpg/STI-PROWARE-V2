@@ -124,18 +124,26 @@ export type ProductDetails = {
     }[];
 };
 
+/** The slow-moving rule set in Maintenance, e.g. 5 pieces or fewer in 18 days. */
+export type SlowMovingRule = {
+    pieces: number;
+    days: number;
+    /** The Sold buttons: [1, 2] and [3, 5]; few is null when the rule is 1 piece. */
+    steps: { few: [number, number] | null; some: [number, number] };
+};
+
 export type ProductFilters = {
     search: string | null;
     status: ProductStatus | null;
     stock: 'low' | 'out' | 'slow' | null;
     /** Slow-moving means no sales for this many days (a link from the Dashboard). */
     slow_days: number;
-    /** The last week, month or year, or From – To days picked on the calendar. */
-    slow?: 'week' | 'month' | 'year' | 'range' | 'days';
+    /** The review period set in Maintenance, the last week, month or year, or From – To days picked on the calendar. */
+    slow?: 'review' | 'week' | 'month' | 'year' | 'range' | 'days';
     /** The From and To days picked on the calendar ("YYYY-MM-DD"). */
     slow_from?: string | null;
     slow_to?: string | null;
-    /** How slow: all slow (5 sold or fewer), no sales, 1–2 sold, or 3–5 sold. */
+    /** How slow: all slow (5 sold or fewer), no sales, 1–2 sold, or 3–5 sold (SlowMovingRule). */
     sold?: 'all' | 'none' | 'few' | 'some';
 };
 

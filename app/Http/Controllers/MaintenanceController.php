@@ -3,14 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Enums\UserRole;
+use App\Http\Requests\FilterAccountsRequest;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\Auth\ManagedAccounts;
 use App\Services\Auth\SignInLock;
 use App\Services\Deliveries\FollowUp;
 use App\Services\FreeUniforms\PromoRules;
 use App\Services\Shop\BuyerLimit;
 use App\Services\Stock\LowStockAlerts;
 use App\Services\Stock\ReorderPoints;
+use App\Services\Stock\SlowMoving;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -18,18 +21,36 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * The Specialist's Maintenance page: settings that change how PROWARE
- * works without changing its code, each with who changed it last: after how many days
- * a purchase order not complete is to be followed up, how many days Head
- * Office takes to deliver (for the Reorder Points), how many students
- * must enroll together to get free uniforms, and the most of one item a
- * buyer can get (with the buyers the Specialist allowed more).
+ * The Specialist's Maintenance page, in three tabs (7 Dec 2026):
+ *
+ * - System Settings: values that change how PROWARE works without changing
+ *   its code, each with who changed it last: Maximum Quantity per Item,
+ *   Delayed Delivery Threshold, Head Office Lead Time, Free Uniform Group
+ *   Size, Slow-Moving Threshold and Slow-Moving Review Period.
+ * - User Accounts: the students and STI staff (ManagedAccounts), to reset a
+ *   password or unlock an account.
+ * - Purchase Limit Exceptions: the buyers allowed more of one item.
  */
 class MaintenanceController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(FilterAccountsRequest $request): Response
     {
         return Inertia::render('maintenance/index', [
+            'tab' => $request->tab(),
+            'accounts' => ManagedAccounts::list($request->user(), $request->show(), $request->search()),
+            'filters' => ['show' => $request->show(), 'search' => $request->search()],
+            'slowMovingPieces' => [
+                'value' => SlowMoving::pieces(),
+                'min' => SlowMoving::MIN_PIECES,
+                'max' => SlowMoving::MAX_PIECES,
+                ...Setting::lastChange(Setting::SLOW_MOVING_PIECES),
+            ],
+            'slowMovingDays' => [
+                'value' => SlowMoving::days(),
+                'min' => SlowMoving::MIN_DAYS,
+                'max' => SlowMoving::MAX_DAYS,
+                ...Setting::lastChange(Setting::SLOW_MOVING_DAYS),
+            ],
             'followUpDays' => [
                 'value' => FollowUp::days(),
                 'choices' => FollowUp::CHOICES,
@@ -89,7 +110,7 @@ class MaintenanceController extends Controller
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => "Head Office now takes {$days} ".($days === 1 ? 'day' : 'days').' to deliver. The suggested Reorder Points use it; the Reorder Points set on Edit Product are kept.',
+            'message' => "Head Office Lead Time has been updated to {$days} ".($days === 1 ? 'day' : 'days').'.',
         ]);
 
         return back();
@@ -113,7 +134,7 @@ class MaintenanceController extends Controller
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => "Purchase orders not complete after {$days} days are now shown to follow up with Head Office.",
+            'message' => "Delayed Delivery Threshold has been updated to {$days} days.",
         ]);
 
         return back();
@@ -136,7 +157,7 @@ class MaintenanceController extends Controller
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => "Groups of at least {$size} students who enroll together now get free uniforms. Groups already recorded stay as they are.",
+            'message' => "Free Uniform Group Size has been updated to {$size} students.",
         ]);
 
         return back();
@@ -158,7 +179,51 @@ class MaintenanceController extends Controller
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => 'Buyers can now get at most '.number_format($most).' of one item. Buyers allowed more keep their own number.',
+            'message' => 'Maximum Quantity per Item has been updated to '.number_format($most).($most === 1 ? ' piece.' : ' pieces.'),
+        ]);
+
+        return back();
+    }
+
+    /**
+     * An item that sold this many pieces or fewer is slow-moving; one that
+     * sold more is fast-moving (SlowMoving).
+     */
+    public function updateSlowMovingPieces(Request $request): RedirectResponse
+    {
+        $message = 'Enter a whole number from '.SlowMoving::MIN_PIECES.' to '.SlowMoving::MAX_PIECES.'.';
+        $pieces = (int) $request->validate(
+            ['slow_moving_pieces' => ['required', 'integer', 'between:'.SlowMoving::MIN_PIECES.','.SlowMoving::MAX_PIECES]],
+            ['slow_moving_pieces' => $message],
+        )['slow_moving_pieces'];
+
+        Setting::put(Setting::SLOW_MOVING_PIECES, $pieces, $request->user());
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => "Slow-Moving Threshold has been updated to {$pieces} ".($pieces === 1 ? 'piece.' : 'pieces.'),
+        ]);
+
+        return back();
+    }
+
+    /**
+     * The days of sales reviewed for slow-moving items, where no period is
+     * chosen on the page.
+     */
+    public function updateSlowMovingDays(Request $request): RedirectResponse
+    {
+        $message = 'Enter a whole number of days from '.SlowMoving::MIN_DAYS.' to '.SlowMoving::MAX_DAYS.'.';
+        $days = (int) $request->validate(
+            ['slow_moving_days' => ['required', 'integer', 'between:'.SlowMoving::MIN_DAYS.','.SlowMoving::MAX_DAYS]],
+            ['slow_moving_days' => $message],
+        )['slow_moving_days'];
+
+        Setting::put(Setting::SLOW_MOVING_DAYS, $days, $request->user());
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => "Slow-Moving Review Period has been updated to {$days} ".($days === 1 ? 'day.' : 'days.'),
         ]);
 
         return back();
@@ -192,14 +257,14 @@ class MaintenanceController extends Controller
 
         // "Allowed more": a number at or below everyone's limit would give them less.
         if ($most <= BuyerLimit::everyone()) {
-            throw ValidationException::withMessages(['most_per_item' => 'Enter more than '.number_format(BuyerLimit::everyone()).', the most for everyone.']);
+            throw ValidationException::withMessages(['most_per_item' => 'Enter a number higher than '.number_format(BuyerLimit::everyone()).', the Maximum Quantity per Item.']);
         }
 
         $buyer->forceFill(['most_per_item' => $most])->save();
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => "{$buyer->name} can now get at most ".number_format($most).' of one item.',
+            'message' => "{$buyer->name} can now order up to ".number_format($most).' pieces of one item.',
         ]);
 
         return back();
@@ -216,7 +281,7 @@ class MaintenanceController extends Controller
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => "{$buyer->name} is back to the limit for everyone: ".number_format(BuyerLimit::everyone()).' of one item.',
+            'message' => "{$buyer->name}'s purchase limit exception has been removed.",
         ]);
 
         return back();

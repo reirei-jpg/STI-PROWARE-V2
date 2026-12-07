@@ -30,6 +30,7 @@ import type {
     ProductFilters,
     ProductListItem,
     ProductStatus,
+    SlowMovingRule,
     VariantStatus,
 } from '@/types';
 
@@ -59,11 +60,11 @@ function filterQuery(filters: ProductFilters): Record<string, string> {
         query.stock = filters.stock;
     }
 
-    // Slow-moving starts at 1 month and All slow; other choices are kept in the address.
+    // Slow-moving starts at the review period and All slow; other choices are kept in the address.
     if (filters.stock === 'slow') {
         if (filters.slow === 'days') {
             query.slow_days = String(filters.slow_days);
-        } else if (filters.slow && filters.slow !== 'month') {
+        } else if (filters.slow && filters.slow !== 'review') {
             query.slow = filters.slow;
         }
 
@@ -89,6 +90,7 @@ export default function ProductsIndex({
     lowStockCount,
     outOfStockCount,
     slowMovingCount,
+    slowMoving,
     details,
 }: {
     products: Paginated<ProductListItem>;
@@ -97,6 +99,7 @@ export default function ProductsIndex({
     lowStockCount: number;
     outOfStockCount: number;
     slowMovingCount: number;
+    slowMoving: SlowMovingRule;
     /** The product opened in View Details, loaded when it opens. */
     details?: ProductDetails | null;
 }) {
@@ -314,6 +317,10 @@ export default function ProductsIndex({
                                 <span className="mr-1 font-black">Period:</span>
                                 {(
                                     [
+                                        [
+                                            'review',
+                                            counted(slowMoving.days, 'day'),
+                                        ],
                                         ['week', '1 week'],
                                         ['month', '1 month'],
                                         ['year', '1 year'],
@@ -330,11 +337,9 @@ export default function ProductsIndex({
                                                 slow_to: null,
                                             })
                                         }
-                                        aria-pressed={
-                                            (filters.slow ?? 'month') === value
-                                        }
+                                        aria-pressed={filters.slow === value}
                                         className={chipClasses(
-                                            (filters.slow ?? 'month') === value,
+                                            filters.slow === value,
                                         )}
                                     >
                                         {label}
@@ -410,40 +415,37 @@ export default function ProductsIndex({
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="mr-1 font-black">Sold:</span>
-                                {(
-                                    [
-                                        ['all', `${SLOW_MOST_SOLD} or fewer`],
-                                        ['none', 'None'],
-                                        ['few', '1–2'],
-                                        ['some', `3–${SLOW_MOST_SOLD}`],
-                                    ] as const
-                                ).map(([value, label]) => (
-                                    <button
-                                        key={value}
-                                        type="button"
-                                        onClick={() =>
-                                            showList({
-                                                ...filters,
-                                                sold: value,
-                                            })
-                                        }
-                                        aria-pressed={
-                                            (filters.sold ?? 'all') === value
-                                        }
-                                        className={chipClasses(
-                                            (filters.sold ?? 'all') === value,
-                                        )}
-                                    >
-                                        {label}
-                                    </button>
-                                ))}
+                                {soldChoices(slowMoving).map(
+                                    ([value, label]) => (
+                                        <button
+                                            key={value}
+                                            type="button"
+                                            onClick={() =>
+                                                showList({
+                                                    ...filters,
+                                                    sold: value,
+                                                })
+                                            }
+                                            aria-pressed={
+                                                (filters.sold ?? 'all') ===
+                                                value
+                                            }
+                                            className={chipClasses(
+                                                (filters.sold ?? 'all') ===
+                                                    value,
+                                            )}
+                                        >
+                                            {label}
+                                        </button>
+                                    ),
+                                )}
                             </div>
                         </div>
                     )}
                     {/* One line under the filters says what the chosen stock list shows. */}
                     {filters.stock !== null && (
                         <p className="border-b border-slate-100 px-6 py-2 text-xs text-slate-500">
-                            {stockListNotes[filters.stock]}
+                            {stockListNote(filters.stock, slowMoving.pieces)}
                         </p>
                     )}
                     {products.data.length === 0 ? (
@@ -476,7 +478,7 @@ export default function ProductsIndex({
                                             status: null,
                                             stock: null,
                                             slow_days: filters.slow_days,
-                                            slow: 'month',
+                                            slow: 'review',
                                             slow_from: null,
                                             slow_to: null,
                                             sold: 'all',
@@ -826,8 +828,26 @@ function statusBreakdown(
     return parts.length > 1 ? ` · ${parts.join(' · ')}` : '';
 }
 
-/** At most this many pieces sold in the time chosen: slow-moving (FilterProductsRequest). */
-const SLOW_MOST_SOLD = 5;
+/** "1 day", "18 days". */
+function counted(count: number, unit: string): string {
+    return `${count} ${unit}${count === 1 ? '' : 's'}`;
+}
+
+/** The Sold buttons: "5 or fewer", "None", "1–2" and "3–5" with a rule of 5 pieces. */
+function soldChoices({
+    pieces,
+    steps,
+}: SlowMovingRule): ['all' | 'none' | 'few' | 'some', string][] {
+    const range = ([from, to]: [number, number]) =>
+        from === to ? `${from}` : `${from}–${to}`;
+
+    return [
+        ['all', `${pieces} or fewer`],
+        ['none', 'None'],
+        ...(steps.few ? [['few', range(steps.few)] as ['few', string]] : []),
+        ['some', range(steps.some)],
+    ];
+}
 
 /** Today on this computer, "YYYY-MM-DD", the latest day the calendars allow. */
 const today = new Date().toLocaleDateString('en-CA');
@@ -842,11 +862,13 @@ function chipClasses(chosen: boolean): string {
 }
 
 /** What each stock list shows, in one line under the filters (6 Dec 2026). */
-const stockListNotes: Record<'low' | 'out' | 'slow', string> = {
-    low: 'Sizes or colors at or below their Reorder Point. The Suggested Order is enough to stay above it for the next 30 days, after what is already on order.',
-    out: 'Sizes or colors with no pieces left to sell.',
-    slow: `In stock but sold ${SLOW_MOST_SOLD} pieces or fewer in the period, the fewest first. Put them on sale to clear them.`,
-};
+function stockListNote(list: 'low' | 'out' | 'slow', slowPieces: number) {
+    return {
+        low: 'Sizes or colors at or below their Reorder Point. The Suggested Order is enough to stay above it for the next 30 days, after what is already on order.',
+        out: 'Sizes or colors with no pieces left to sell.',
+        slow: `In stock but sold ${counted(slowPieces, 'piece')} or fewer in the period, the fewest first. Put them on sale to clear them.`,
+    }[list];
+}
 
 /** Size or color tags shown on a row; View shows the rest. */
 const SIZE_TAGS_SHOWN = 4;

@@ -204,5 +204,5 @@ test('opening a sign-in notice shows the password page; a lock notice shows wher
     $this->specialist->notify(new AccountLockedForStaff($this->buyer, now()->addMinutes(15), 1));
 
     $this->actingAs($this->buyer)->post(route('notifications.open', $this->buyer->notifications()->sole()->id))->assertRedirect(route('security.edit'));
-    $this->actingAs($this->specialist)->post(route('notifications.open', $this->specialist->notifications()->sole()->id))->assertRedirect(route('maintenance.index'));
+    $this->actingAs($this->specialist)->post(route('notifications.open', $this->specialist->notifications()->sole()->id))->assertRedirect(route('maintenance.index', ['tab' => 'accounts', 'show' => 'locked']));
 });

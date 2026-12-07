@@ -46,7 +46,7 @@ test('a buyer the Specialist allowed more can order and preorder more than every
     $this->actingAs($this->specialist)
         ->post(route('maintenance.buyers-allowed-more.store'), ['email' => ' DelaCruz.123456@sti.edu.ph ', 'most_per_item' => '500'])
         ->assertSessionHasNoErrors()
-        ->assertInertiaFlash('toast.message', 'Juan Dela Cruz can now get at most 500 of one item.');
+        ->assertInertiaFlash('toast.message', 'Juan Dela Cruz can now order up to 500 pieces of one item.');
 
     $this->actingAs($this->student->refresh())
         ->post(route('cart.store', $this->product), ['product_variant_id' => $this->variant->id, 'quantity' => '500'])
@@ -92,7 +92,7 @@ test('the Specialist sets the limit for everyone, and a buyer allowed more keeps
     }
 
     $this->patch(route('maintenance.most-per-item'), ['most_per_item' => '50'])
-        ->assertInertiaFlash('toast.message', 'Buyers can now get at most 50 of one item. Buyers allowed more keep their own number.');
+        ->assertInertiaFlash('toast.message', 'Maximum Quantity per Item has been updated to 50 pieces.');
 
     expect(Setting::integer(Setting::MOST_PER_ITEM, 0))->toBe(50);
     $other = User::factory()->student()->create();
@@ -113,7 +113,7 @@ test('allowing a buyer more explains what is wrong', function () {
         ->assertSessionHasErrors(['email' => 'No buyer has this email. Check it, or ask the buyer to register first.']);
     // "More" means above everyone's limit, not less.
     $this->post(route('maintenance.buyers-allowed-more.store'), ['email' => $this->student->email, 'most_per_item' => '99'])
-        ->assertSessionHasErrors(['most_per_item' => 'Enter more than 99, the most for everyone.']);
+        ->assertSessionHasErrors(['most_per_item' => 'Enter a number higher than 99, the Maximum Quantity per Item.']);
     expect($this->student->refresh()->most_per_item)->toBeNull();
     $this->post(route('maintenance.buyers-allowed-more.store'), ['email' => '', 'most_per_item' => ''])
         ->assertSessionHasErrors([
@@ -129,7 +129,7 @@ test('removing a buyer\'s allowance brings them back to the limit for everyone',
 
     $this->actingAs($this->specialist)
         ->delete(route('maintenance.buyers-allowed-more.destroy', $this->student))
-        ->assertInertiaFlash('toast.message', 'Juan Dela Cruz is back to the limit for everyone: 99 of one item.');
+        ->assertInertiaFlash('toast.message', "Juan Dela Cruz's purchase limit exception has been removed.");
 
     expect($this->student->refresh()->most_per_item)->toBeNull();
     $this->delete(route('maintenance.buyers-allowed-more.destroy', $this->student))->assertNotFound();

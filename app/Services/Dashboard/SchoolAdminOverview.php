@@ -11,6 +11,7 @@ use App\Models\PurchaseOrder;
 use App\Services\Deliveries\FollowUp;
 use App\Services\Reports\SalesReport;
 use App\Services\Reports\SchoolCalendar;
+use App\Services\Stock\SlowMoving;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -91,7 +92,7 @@ final class SchoolAdminOverview
             // The Specialist's Best sellers (Sales Reports), 5 a page.
             'top_sellers' => SalesReport::bestSellers($from, $to, self::PER_PAGE, 'top_page')
                 ->through(fn (array $row): array => self::withoutProfit($row)),
-            'slow_days' => SpecialistTasks::SLOW_MOVING_DAYS,
+            'slow_days' => SlowMoving::days(),
             'not_selling' => $this->notSelling(),
         ];
     }
@@ -126,7 +127,7 @@ final class SchoolAdminOverview
             'price_centavos' => $summary['price_centavos'],
             'best' => $best === null ? null : self::withoutProfit($best),
             'not_selling_pieces' => (int) Product::query()
-                ->slowMoving(SpecialistTasks::SLOW_MOVING_DAYS)
+                ->slowMoving(SlowMoving::days())
                 ->withSum('variants as stock_pieces', 'stock_on_hand')
                 ->get()
                 ->sum('stock_pieces'),
@@ -154,7 +155,7 @@ final class SchoolAdminOverview
             .' where pv.product_id = products.id)';
 
         return Product::query()
-            ->slowMoving(SpecialistTasks::SLOW_MOVING_DAYS)
+            ->slowMoving(SlowMoving::days())
             ->select('products.*')
             ->selectRaw("{$lastSale} as last_sold_at")
             ->selectRaw("{$firstArrival} as first_arrived_at")

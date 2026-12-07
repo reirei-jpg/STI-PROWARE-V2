@@ -16,6 +16,7 @@ import {
     ShoppingBag,
     TrendingUp,
     Truck,
+    Users,
     Wallet,
 } from 'lucide-react';
 import CancelledReportController from '@/actions/App/Http/Controllers/CancelledReportController';
@@ -35,6 +36,7 @@ import ReorderReportController from '@/actions/App/Http/Controllers/ReorderRepor
 import SalesReportController from '@/actions/App/Http/Controllers/SalesReportController';
 import StockCorrectionController from '@/actions/App/Http/Controllers/StockCorrectionController';
 import StockMovementController from '@/actions/App/Http/Controllers/StockMovementController';
+import UserAccountController from '@/actions/App/Http/Controllers/UserAccountController';
 import SidebarBrand from '@/components/sidebar-brand';
 import {
     DropdownMenu,
@@ -204,6 +206,16 @@ function useStaffMenuSections(): NavSection[] {
                         title: 'Collection Report',
                         href: CashierRecordsController.collections(),
                         icon: Wallet,
+                    },
+                ],
+            },
+            {
+                title: 'System',
+                items: [
+                    {
+                        title: 'User Accounts',
+                        href: UserAccountController.index(),
+                        icon: Users,
                     },
                 ],
             },

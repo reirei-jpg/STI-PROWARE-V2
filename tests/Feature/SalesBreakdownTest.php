@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\Setting;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Services\Reports\SalesBreakdown;
@@ -117,9 +118,9 @@ test('the reports have the By Size, By Color, By Grade, Fast-Moving Items, Slow-
         ->assertSessionHasErrors(['tab']);
 });
 
-test('Fast-Moving Items are 10 or more pieces sold, Slow-Moving Items fewer or none (the slowest first), each on its own tab', function () {
-    releasedOptionPieces(Product::factory()->create(['name' => 'STI Bucket Hat']), [['option' => 'Size', 'choice' => 'L/XL']], 12);
-    releasedOptionPieces(Product::factory()->create(['name' => 'STI Mug']), [['option' => 'Color', 'choice' => 'White']], 3);
+test('Slow-Moving Items sold 5 pieces or fewer (the slowest first), Fast-Moving Items sold more, each on its own tab', function () {
+    releasedOptionPieces(Product::factory()->create(['name' => 'STI Bucket Hat']), [['option' => 'Size', 'choice' => 'L/XL']], 6);
+    releasedOptionPieces(Product::factory()->create(['name' => 'STI Mug']), [['option' => 'Color', 'choice' => 'White']], 5);
     $umbrella = Product::factory()->create(['name' => 'STI Umbrella', 'status' => ProductStatus::Available]);
     ProductVariant::factory()->for($umbrella)->create(['stock_on_hand' => 8]);
     [$from, $to] = [now()->startOfMonth()->toImmutable(), now()->endOfDay()->toImmutable()];
@@ -128,7 +129,12 @@ test('Fast-Moving Items are 10 or more pieces sold, Slow-Moving Items fewer or n
     expect($all['fast'])->toBe(1)->and($all['slow'])->toBe(2)
         ->and(collect($all['rows']->items())->pluck('speed', 'product_name')->all())->toBe(['STI Bucket Hat' => 'fast', 'STI Mug' => 'slow', 'STI Umbrella' => 'slow'])
         ->and(collect(SalesBreakdown::movement($from, $to, 'slow')['rows']->items())->pluck('product_name')->all())->toBe(['STI Umbrella', 'STI Mug'])
-        ->and(collect(SalesBreakdown::movement($from, $to, 'fast')['rows']->items())->first())->toMatchArray(['product_name' => 'STI Bucket Hat', 'pieces' => 12, 'price_total_centavos' => 120000, 'profit_centavos' => 48000]);
+        ->and(collect(SalesBreakdown::movement($from, $to, 'fast')['rows']->items())->first())->toMatchArray(['product_name' => 'STI Bucket Hat', 'pieces' => 6, 'price_total_centavos' => 60000, 'profit_centavos' => 24000]);
+
+    // The Slow-Moving Threshold set in Maintenance.
+    Setting::put(Setting::SLOW_MOVING_PIECES, 6);
+    expect(SalesBreakdown::movement($from, $to, 'all')['fast'])->toBe(0);
+    Setting::put(Setting::SLOW_MOVING_PIECES, 5);
 
     $this->actingAs($this->specialist)
         ->get(route('sales-reports.inventory', ['tab' => 'slow']))
