@@ -50,6 +50,21 @@ export default function StoreDeck({
         return () => window.clearInterval(timer);
     }, [paused, prefersReducedMotion, count]);
 
+    // Only the cards in the fan and the next one load their photos; a photo
+    // already loaded stays.
+    const [shown, setShown] = useState<Set<number>>(new Set());
+    const near = products
+        .filter((_, index) => {
+            const ahead = (index - front + count) % count;
+
+            return ahead <= 3 || ahead >= count - 2;
+        })
+        .map((product) => product.id);
+
+    if (near.some((id) => !shown.has(id))) {
+        setShown(new Set([...shown, ...near]));
+    }
+
     if (count === 0) {
         return null;
     }
@@ -107,7 +122,11 @@ export default function StoreDeck({
                         }}
                     >
                         <img
-                            src={product.photo_url ?? ''}
+                            src={
+                                shown.has(product.id)
+                                    ? (product.photo_url ?? undefined)
+                                    : undefined
+                            }
                             alt=""
                             onError={(event) => retryPhoto(event.currentTarget)}
                             className={cn(
