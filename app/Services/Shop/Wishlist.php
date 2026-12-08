@@ -61,6 +61,20 @@ final class Wishlist
         return "{$name} has been added to your wishlist.";
     }
 
+    /**
+     * The heart on a product's tile (website, 8 Dec 2026): one click saves the
+     * item without a size, chosen later at Add to Cart; another takes it out,
+     * whichever sizes of it were saved.
+     *
+     * @throws ValidationException when the wishlist is full
+     */
+    public function toggle(User $buyer, Product $product): string
+    {
+        return $buyer->wishlistItems()->where('product_id', $product->id)->delete() > 0
+            ? "{$product->name} has been removed from your wishlist."
+            : $this->add($buyer, $product, null);
+    }
+
     public function remove(WishlistItem $item): string
     {
         $item->loadMissing(['product', 'variant']);

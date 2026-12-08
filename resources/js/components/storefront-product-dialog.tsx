@@ -51,7 +51,12 @@ export default function StorefrontProductDialog({
     const [details, setDetails] = useState<StorefrontProductDetails | null>(
         null,
     );
-    const [failed, setFailed] = useState(false);
+    // Why the details could not be shown; `retry` when trying again can help.
+    const [problem, setProblem] = useState<{
+        text: string;
+        retry: boolean;
+    } | null>(null);
+    const [attempt, setAttempt] = useState(0);
     const [photoIndex, setPhotoIndex] = useState(0);
 
     useEffect(() => {
@@ -60,27 +65,48 @@ export default function StorefrontProductDialog({
         }
 
         setDetails(null);
-        setFailed(false);
+        setProblem(null);
         setPhotoIndex(0);
 
         void http
             .get(StorefrontController.show(product.id).url, {
                 onSuccess: (response) => setDetails(response),
-                onHttpException: () => {
-                    setFailed(true);
+                onHttpException: (response) => {
+                    setProblem(
+                        response.status === 404
+                            ? {
+                                  text: 'This item is no longer in the store.',
+                                  retry: false,
+                              }
+                            : {
+                                  text: 'The item could not be loaded. Try again.',
+                                  retry: true,
+                              },
+                    );
 
                     return false;
                 },
                 onNetworkError: () => {
-                    setFailed(true);
+                    setProblem({
+                        text: 'The item could not be loaded. Check your internet connection and try again.',
+                        retry: true,
+                    });
 
                     return false;
                 },
             })
-            .catch(() => setFailed(true));
+            .catch(() =>
+                setProblem(
+                    (current) =>
+                        current ?? {
+                            text: 'The item could not be loaded. Try again.',
+                            retry: true,
+                        },
+                ),
+            );
         // Load once per opened product; `http` changes on every render.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [product?.id]);
+    }, [product?.id, attempt]);
 
     const shown = details ?? product;
     const photo = details?.photos[photoIndex]?.url ?? product?.photo_url;
@@ -203,11 +229,24 @@ export default function StorefrontProductDialog({
                                         </p>
                                     )}
 
-                                {failed ? (
-                                    <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-500">
-                                        The sizes and colors could not be
-                                        loaded. Close this and try again.
-                                    </p>
+                                {problem ? (
+                                    <div
+                                        role="alert"
+                                        className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700"
+                                    >
+                                        {problem.text}
+                                        {problem.retry && (
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setAttempt(attempt + 1)
+                                                }
+                                                className="mt-3 flex h-10 items-center rounded-xl border border-red-200 bg-white px-4 font-black transition hover:bg-red-100"
+                                            >
+                                                Try again
+                                            </button>
+                                        )}
+                                    </div>
                                 ) : !details ? (
                                     <p className="flex items-center gap-2 text-sm text-slate-500">
                                         <LoaderCircle

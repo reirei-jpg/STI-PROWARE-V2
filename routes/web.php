@@ -66,6 +66,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('cart/{cartItem}', [CartController::class, 'destroy'])->name('cart.destroy');
         Route::get('wishlist', [WishlistController::class, 'index'])->name('wishlist.index');
         Route::post('merchandise/{product}/wishlist', [WishlistController::class, 'store'])->name('wishlist.store');
+        Route::post('merchandise/{product}/heart', [WishlistController::class, 'toggle'])->name('wishlist.toggle');
         Route::delete('wishlist/{wishlistItem}', [WishlistController::class, 'destroy'])->name('wishlist.destroy');
         Route::post('cart/{cartItem}/wishlist', [WishlistController::class, 'moveFromCart'])->name('wishlist.move-from-cart');
 

@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import {
     CheckCircle2,
     CloudOff,
+    Heart,
     Info,
     LockKeyhole,
     RefreshCw,
@@ -78,6 +79,7 @@ const kinds: Record<
     'session-expired': { title: 'Session expired', icon: LockKeyhole },
     'page-reloaded': { title: 'Page reloaded', icon: RefreshCw },
     cart: { title: 'Added to cart', icon: ShoppingCart },
+    wishlist: { title: 'Wishlist updated', icon: Heart },
 };
 
 /** The colored stripe on top of the popup, by type. */

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ProductStatus;
 use App\Http\Requests\AddToWishlistRequest;
 use App\Models\CartItem;
 use App\Models\Product;
@@ -31,6 +32,16 @@ class WishlistController extends Controller
     public function store(AddToWishlistRequest $request, Product $product, Wishlist $wishlist): RedirectResponse
     {
         return $this->respond(fn (): string => $wishlist->add($request->user(), $request->product(), $request->variant()));
+    }
+
+    /**
+     * The heart on a product's tile: saves it or takes it out, no size needed.
+     */
+    public function toggle(Request $request, Product $product, Wishlist $wishlist): RedirectResponse
+    {
+        abort_if($product->status === ProductStatus::Draft, 404);
+
+        return $this->respond(fn (): string => $wishlist->toggle($request->user(), $product));
     }
 
     public function destroy(Request $request, WishlistItem $wishlistItem, Wishlist $wishlist): RedirectResponse

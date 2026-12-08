@@ -35,6 +35,7 @@ import {
 import { dashboard, home, logout } from '@/routes';
 import type { StorefrontFilters } from '@/types';
 import { isBuyer } from '@/lib/roles';
+import { cn } from '@/lib/utils';
 
 /**
  * The public storefront layout: anyone can browse without signing in.
@@ -45,14 +46,22 @@ export default function StorefrontLayout({
 }: {
     children: ReactNode;
 }) {
+    const onStorefront = usePage().component === 'storefront/home';
+
     return (
         <SignInPromptProvider>
             <PreorderProvider>
                 <AddToCartProvider>
-                    <div className="min-h-screen bg-[#F3F7FA]">
+                    <div
+                        data-store-page
+                        className={cn(
+                            'min-h-screen',
+                            onStorefront ? 'bg-white' : 'bg-[#F3F7FA]',
+                        )}
+                    >
                         <StorefrontTopBar />
 
-                        <main className="mx-auto max-w-7xl px-4 pt-6 pb-16 md:px-8">
+                        <main className="mx-auto max-w-7xl px-4 pt-4 pb-16 md:px-8">
                             {children}
                         </main>
 
@@ -90,7 +99,7 @@ function StorefrontTopBar() {
 
     return (
         <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
-            <div className="mx-auto flex h-18 max-w-7xl items-center gap-2 px-4 sm:gap-3 md:gap-5 md:px-8">
+            <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:gap-3 md:gap-5 md:px-8">
                 <Link
                     href={home()}
                     className="flex shrink-0 items-center gap-3"
@@ -187,7 +196,51 @@ function StorefrontTopBar() {
                     </button>
                 )}
             </div>
+            <StoreMenu />
         </header>
+    );
+}
+
+const menu: { label: string; view: StorefrontFilters['view'] }[] = [
+    { label: 'Home', view: null },
+    { label: 'On Sale', view: 'on_sale' },
+    { label: 'Preorder', view: 'preorder' },
+    { label: 'All Merchandise', view: 'merchandise' },
+    { label: 'Uniform Sets', view: 'uniform_sets' },
+];
+
+/** The store's sections, under the top bar of every buyer page. */
+function StoreMenu() {
+    const page = usePage<{ filters?: StorefrontFilters }>();
+    const current =
+        page.component === 'storefront/home' && !page.props.filters?.search
+            ? (page.props.filters?.view ?? null)
+            : undefined;
+
+    return (
+        <nav aria-label="Store" className="border-t border-slate-100">
+            <div className="mx-auto flex h-11 max-w-7xl [scrollbar-width:none] gap-6 overflow-x-auto px-4 md:px-8">
+                {menu.map((item) => (
+                    <Link
+                        key={item.label}
+                        href={home({
+                            query: item.view ? { view: item.view } : {},
+                        })}
+                        aria-current={
+                            item.view === current ? 'page' : undefined
+                        }
+                        className={cn(
+                            'flex shrink-0 items-center border-b-3 text-[0.94rem] font-bold whitespace-nowrap transition',
+                            item.view === current
+                                ? 'border-[#0D6EFD] text-[#0D6EFD]'
+                                : 'border-transparent text-slate-700 hover:text-[#0D6EFD]',
+                        )}
+                    >
+                        {item.label}
+                    </Link>
+                ))}
+            </div>
+        </nav>
     );
 }
 
@@ -304,10 +357,12 @@ function StorefrontSearch() {
         const trimmed = value.trim();
         const show = page.props.filters?.show ?? null;
         const find = page.props.filters?.find ?? null;
+        const type = page.props.filters?.type ?? null;
         const query: Record<string, string> = {
             ...(trimmed !== '' ? { search: trimmed } : {}),
             ...(onStorefront && find ? { find } : {}),
             ...(onStorefront && show ? { show } : {}),
+            ...(onStorefront && type ? { type } : {}),
         };
 
         if (!onStorefront) {
@@ -323,6 +378,7 @@ function StorefrontSearch() {
                 'uniformSets',
                 'merchandise',
                 'filters',
+                'deck',
             ],
             reset: ['merchandise'],
             preserveState: true,

@@ -1,13 +1,30 @@
-import { Head, InfiniteScroll, router, usePage } from '@inertiajs/react';
-import { Clock, Flame, Search, ShoppingBag, Store, X } from 'lucide-react';
+import { Head, InfiniteScroll, Link, router, usePage } from '@inertiajs/react';
+import {
+    ArrowRight,
+    CalendarClock,
+    Clock,
+    Flame,
+    PackageCheck,
+    Search,
+    Store,
+    Wallet,
+    X,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import StorefrontController from '@/actions/App/Http/Controllers/StorefrontController';
+import StudentOrderController from '@/actions/App/Http/Controllers/StudentOrderController';
+import StudentPreorderController from '@/actions/App/Http/Controllers/StudentPreorderController';
+import { showToast } from '@/components/flash-popup';
+import StoreCountdown from '@/components/store-countdown';
+import StoreDeck from '@/components/store-deck';
 import StoreSpotlight from '@/components/store-spotlight';
 import StorefrontProductDialog from '@/components/storefront-product-dialog';
-import StorefrontTile, { PlaceholderTile } from '@/components/storefront-tile';
+import StorefrontTile, { LoadingTile } from '@/components/storefront-tile';
 import TileCarousel from '@/components/tile-carousel';
 import UniformSetSection from '@/components/uniform-set-section';
+import { isBuyer } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 import type {
     StorefrontFilters,
@@ -15,39 +32,28 @@ import type {
     StorefrontTileProduct,
     StorefrontUniformSet,
 } from '@/types';
-import { isBuyer } from '@/lib/roles';
 
-const feedChoices: { value: StorefrontFilters['show']; label: string }[] = [
-    { value: null, label: 'All' },
-    { value: 'in_stock', label: 'Available' },
-    { value: 'sold_out', label: 'Out of Stock' },
-];
-
-/** Empty tiles shown where a section has no products yet (approved layout). */
-const PLACEHOLDER_COMING_SOON = 5;
-/** On Sale shows 4 tiles at a time on a computer. */
-const ON_SALE_PER_SET = 4;
-const PLACEHOLDER_FEED = 10;
 /** Loading tiles shown while the next merchandise loads. */
-const LOADING_TILES = 5;
+const LOADING_TILES = 6;
 
 const gridClasses =
-    'grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4 lg:grid-cols-4 xl:grid-cols-5';
+    'grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4 lg:grid-cols-5 xl:grid-cols-6';
+
+type MyOrders = { ready: number; to_pay: number; preorders: number };
+
+type View = NonNullable<StorefrontFilters['view']>;
 
 /**
- * The public storefront dashboard: anyone can scroll and browse; signing in
- * is only asked for at Add to Cart or Preorder. A banner with shortcuts to
- * each section, then Coming Soon (Preorder products), On Sale (products
- * being cleared) and All Merchandise (every product that arrived, newest
- * first and out-of-stock ones last). Tapping a tile opens the product's
- * view. The search is the one in the top bar.
+ * The public storefront (8 Dec 2026, the user's approved design): anyone can
+ * browse; signing in is only asked for at Add to Cart, Preorder or the
+ * wishlist heart. The banner has a hand of product cards that changes by
+ * itself; then On Sale and Preorder as carousels, and All Merchandise (every
+ * product that arrived) with its types. Tapping a tile opens the product's
+ * view.
  *
- * All three sections always show, as in the approved layout: a section
- * with no products yet keeps its empty tiles and says so. Coming Soon and
- * On Sale are carousels, so many items never make the page long.
- *
- * A search covers every section: the banner makes way for a results line,
- * and only the sections with a match show.
+ * The menu and View all open one section on its own (?view=). A search
+ * covers every section: the banner makes way for a results line, and only
+ * the sections with a match show.
  *
  * On the first page of a visit, the store pop-up shows what came back in
  * stock or is on sale (StoreSpotlight).
@@ -57,52 +63,127 @@ export default function StorefrontHome({
     onSale,
     uniformSets,
     spotlight,
+    deck,
+    myOrders,
     merchandise,
+    types,
     filters,
 }: {
     comingSoon: StorefrontTileProduct[];
     onSale: StorefrontTileProduct[];
     uniformSets: StorefrontUniformSet[];
     spotlight: StorefrontSpotlightItem[];
+    /** The banner's changing cards. */
+    deck: StorefrontTileProduct[];
+    /** The signed-in buyer's open orders; null for guests and staff. */
+    myOrders: MyOrders | null;
     merchandise: { data: StorefrontTileProduct[] };
+    /** The types All Merchandise can be narrowed to. */
+    types: { value: string; label: string }[];
     filters: StorefrontFilters;
 }) {
     const [viewing, setViewing] = useState<StorefrontTileProduct | null>(null);
     const isSearching = filters.search !== null;
+    const shows = (view: View, matches: boolean) =>
+        isSearching
+            ? matches
+            : filters.view === view ||
+              (filters.view === null && view !== 'uniform_sets');
+    const showsMerchandise = isSearching || shows('merchandise', true);
 
     return (
         <>
             <Head title="Official STI Merchandise" />
 
-            <div className="space-y-8 md:space-y-10">
+            <div className="space-y-6">
                 {isSearching ? (
                     <SearchResultsLine filters={filters} />
                 ) : (
-                    <WelcomeBanner />
+                    filters.view === null && (
+                        <WelcomeBanner
+                            deck={deck}
+                            myOrders={myOrders}
+                            onView={setViewing}
+                        />
+                    )
                 )}
 
-                {(!isSearching || comingSoon.length > 0) && (
-                    <ComingSoonCarousel
-                        products={comingSoon}
+                {shows('on_sale', onSale.length > 0) && (
+                    <ProductRow
+                        id="on-sale"
+                        view="on_sale"
+                        title="On Sale"
+                        icon={Flame}
+                        iconClassName="bg-red-600 text-white"
+                        ends={soonest(
+                            onSale.map((product) => product.sale_ends_at),
+                        )}
+                        endsLabel={['Ends in', 'First one ends in']}
+                        endedText="A sale has ended. The prices are up to date now."
+                        dotClassName="bg-red-600"
+                        products={onSale}
+                        all={filters.view === 'on_sale'}
+                        emptyText="Nothing on sale right now. Check back for lower prices."
                         onView={setViewing}
                     />
                 )}
 
-                {(!isSearching || onSale.length > 0) && (
-                    <OnSaleSection products={onSale} onView={setViewing} />
+                {shows('preorder', comingSoon.length > 0) && (
+                    <ProductRow
+                        id="preorder"
+                        view="preorder"
+                        title="Preorder"
+                        icon={Clock}
+                        iconClassName="bg-[#FFD400] text-slate-900"
+                        ends={soonest(
+                            comingSoon
+                                .filter((product) => product.accepts_preorders)
+                                // Open until the end of the closing day.
+                                .map((product) =>
+                                    product.preorders_close_on
+                                        ? `${product.preorders_close_on}T23:59:59`
+                                        : null,
+                                ),
+                        )}
+                        endsLabel={['Closes in', 'First one closes in']}
+                        endedText="Preorders for some items have closed. The list is up to date now."
+                        dotClassName="bg-amber-400"
+                        products={comingSoon}
+                        all={filters.view === 'preorder'}
+                        emptyText="No preorders right now. New items appear here before they arrive."
+                        onView={setViewing}
+                    />
                 )}
 
-                <UniformSetSection sets={uniformSets} />
+                {(shows('uniform_sets', uniformSets.length > 0) ||
+                    (showsMerchandise &&
+                        !isSearching &&
+                        filters.type === 'uniforms')) &&
+                    (uniformSets.length > 0 ? (
+                        <UniformSetSection sets={uniformSets} />
+                    ) : (
+                        filters.view === 'uniform_sets' && (
+                            <EmptyBox>
+                                No uniform sets right now. Uniforms sold by the
+                                piece are in All Merchandise.
+                            </EmptyBox>
+                        )
+                    ))}
 
-                <MerchandiseFeed
-                    merchandise={merchandise}
-                    filters={filters}
-                    otherSectionsMatch={
-                        comingSoon.length + onSale.length + uniformSets.length >
-                        0
-                    }
-                    onView={setViewing}
-                />
+                {showsMerchandise && (
+                    <MerchandiseFeed
+                        merchandise={merchandise}
+                        types={types}
+                        filters={filters}
+                        otherSectionsMatch={
+                            comingSoon.length +
+                                onSale.length +
+                                uniformSets.length >
+                            0
+                        }
+                        onView={setViewing}
+                    />
+                )}
             </div>
 
             <StorefrontProductDialog
@@ -115,82 +196,145 @@ export default function StorefrontHome({
     );
 }
 
+const plural = (count: number, one: string) =>
+    `${count} ${one}${count === 1 ? '' : 's'}`;
+
 /**
- * The banner at the top: who the store is for and how ordering works. A
- * signed-in buyer is greeted by name.
+ * The banner: who the store is for, and the changing cards. A signed-in
+ * buyer is greeted by name and sees their two most urgent things: orders to
+ * pick up, orders to pay, then preorders waiting.
  */
-function WelcomeBanner() {
+function WelcomeBanner({
+    deck,
+    myOrders,
+    onView,
+}: {
+    deck: StorefrontTileProduct[];
+    myOrders: MyOrders | null;
+    onView: (product: StorefrontTileProduct) => void;
+}) {
     const { auth } = usePage().props;
-    const firstName =
+    const buyerName =
         auth.user !== null && isBuyer(auth.user)
             ? auth.user.name.split(' ')[0]
             : null;
-    const isStaff = auth.user !== null && !isBuyer(auth.user);
+    const isStaff = auth.user !== null && buyerName === null;
+    const waiting = [
+        {
+            count: myOrders?.ready ?? 0,
+            label: (count: number) =>
+                `${plural(count, 'order')} ready for pickup`,
+            text: 'Your paid order is ready. Claim it at the PROWARE office.',
+            icon: PackageCheck,
+            href: StudentOrderController.index(),
+        },
+        {
+            count: myOrders?.to_pay ?? 0,
+            label: (count: number) => `${plural(count, 'order')} to pay`,
+            text: 'Pay at the cashier with your issuance slip, then claim your items at the PROWARE office.',
+            icon: Wallet,
+            href: StudentOrderController.index(),
+        },
+        {
+            count: myOrders?.preorders ?? 0,
+            label: (count: number) => `${plural(count, 'preorder')} waiting`,
+            text: 'You will be notified when your preorders arrive.',
+            icon: CalendarClock,
+            href: StudentPreorderController.index(),
+        },
+    ]
+        .filter((item) => item.count > 0)
+        .slice(0, 2);
 
     return (
-        <section className="relative overflow-hidden rounded-3xl bg-linear-to-br from-[#0D6EFD] via-blue-600 to-blue-800 px-6 py-8 text-white shadow-xl shadow-blue-500/20 md:px-10 md:py-10">
-            {/* Soft shapes in STI blue and yellow, for decoration only. */}
-            <span
-                aria-hidden="true"
-                className="absolute -top-16 -right-10 h-56 w-56 rounded-full bg-yellow-300/25 blur-2xl"
-            />
-            <span
-                aria-hidden="true"
-                className="absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-white/10 blur-2xl"
-            />
-            <ShoppingBag
-                aria-hidden="true"
-                size={180}
-                className="absolute -right-6 -bottom-8 hidden text-white/10 md:block"
-            />
-
-            <div className="relative max-w-2xl">
-                <p className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-black tracking-wide text-yellow-200 uppercase">
-                    STI PROWARE · Official store
-                </p>
-                <h1 className="mt-3 text-3xl font-black tracking-tight md:text-4xl">
-                    {firstName
-                        ? `Hi ${firstName}, welcome back!`
-                        : 'Official STI merchandise'}
+        <section className="grid items-center gap-8 overflow-hidden rounded-3xl bg-[#0D4FB8] px-6 py-8 text-white md:px-12 lg:h-60 lg:grid-cols-[26rem_minmax(0,1fr)] lg:gap-4 lg:overflow-visible lg:py-0">
+            <div>
+                <h1 className="text-3xl leading-tight font-black tracking-tight md:text-[2rem]">
+                    {buyerName ? (
+                        <>
+                            Hi {buyerName},
+                            <br />
+                            welcome back!
+                        </>
+                    ) : (
+                        'Official STI merchandise'
+                    )}
                 </h1>
-                <p className="mt-2 max-w-xl text-sm leading-6 text-blue-50 md:text-base">
-                    {firstName
-                        ? 'Order here, pay at the cashier with your issuance slip, then claim your items at the PROWARE office.'
-                        : isStaff
-                          ? 'You are signed in with a PROWARE Specialist or School Admin account, so you can browse the store as buyers see it. Buying is for students and STI staff.'
-                          : 'Browse freely. You only need to sign in with your STI Microsoft 365 account when you add something to your cart.'}
+                <p className="mt-2 text-[0.94rem] leading-6 text-blue-100">
+                    {isStaff
+                        ? 'You are signed in with a staff account, so you can browse the store as buyers see it. Buying is for students and STI staff.'
+                        : (waiting[0]?.text ??
+                          'Order online, pay at the cashier, then claim it at the PROWARE office.')}
                 </p>
+                <div className="mt-4 flex flex-wrap gap-2">
+                    {waiting.length > 0 ? (
+                        waiting.map((item, index) => (
+                            <Link
+                                key={item.text}
+                                href={item.href}
+                                className={cn(
+                                    'inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-sm font-black transition',
+                                    index === 0
+                                        ? 'bg-[#FFD400] text-slate-900 hover:bg-yellow-300'
+                                        : 'border border-white/50 text-white hover:bg-white/10',
+                                )}
+                            >
+                                <item.icon size={18} />
+                                {item.label(item.count)}
+                            </Link>
+                        ))
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={() =>
+                                document
+                                    .getElementById('all-merchandise')
+                                    ?.scrollIntoView({ behavior: 'smooth' })
+                            }
+                            className="inline-flex h-10 items-center rounded-xl bg-[#FFD400] px-5 text-sm font-black text-slate-900 transition hover:bg-yellow-300"
+                        >
+                            Shop now
+                        </button>
+                    )}
+                </div>
+            </div>
+
+            {/* Drawn for a computer; smaller on a tablet or phone. */}
+            <div className="-my-8 scale-60 sm:my-0 sm:-translate-y-2 sm:scale-78">
+                <StoreDeck products={deck} onView={onView} />
             </div>
         </section>
     );
 }
 
 /**
- * Reloads the storefront with a search, the All Merchandise search and an
- * All / Available / Out of Stock choice. Every section follows the search;
- * only All Merchandise follows the other two.
+ * Reloads the storefront with a search, the All Merchandise search, an All /
+ * Available / Out of Stock choice and a type. Every section follows the
+ * search; only All Merchandise follows the others.
  */
-function showStorefront(next: StorefrontFilters) {
-    const query: Record<string, string> = {};
-
-    if (next.search) {
-        query.search = next.search;
-    }
-
-    if (next.find) {
-        query.find = next.find;
-    }
-
-    if (next.show) {
-        query.show = next.show;
-    }
+function showStorefront(
+    next: StorefrontFilters,
+    onBusy: (busy: boolean) => void = () => {},
+) {
+    const query = Object.fromEntries(
+        Object.entries(next).filter(([, value]) => value !== null),
+    ) as Record<string, string>;
 
     router.get(StorefrontController.home().url, query, {
-        only: ['comingSoon', 'onSale', 'uniformSets', 'merchandise', 'filters'],
+        only: [
+            'comingSoon',
+            'onSale',
+            'uniformSets',
+            'merchandise',
+            'filters',
+            'deck',
+        ],
         reset: ['merchandise'],
         preserveState: true,
         preserveScroll: true,
         replace: true,
+        onStart: () => onBusy(true),
+        onFinish: () => onBusy(false),
     });
 }
 
@@ -219,171 +363,173 @@ function SearchResultsLine({ filters }: { filters: StorefrontFilters }) {
     );
 }
 
-/**
- * A short line under a section that has no products yet.
- */
-function EmptyNote({ children }: { children: ReactNode }) {
+/** What a section says when it has no products. */
+function EmptyBox({ children }: { children: ReactNode }) {
     return (
-        <p className="mt-3 text-center text-sm font-semibold text-slate-500">
+        <p className="rounded-2xl border border-dashed border-slate-300 px-6 py-5 text-center text-sm font-semibold text-slate-500">
             {children}
         </p>
     );
 }
 
-function SectionHeading({
-    icon,
+/** A section's title: small, with its icon in a colored circle and, for a sale or preorders, the time left. */
+function SectionTitle({
+    icon: Icon,
     title,
-    description,
-    count,
+    iconClassName,
+    countdown,
     actions,
 }: {
-    icon: ReactNode;
+    icon: LucideIcon;
     title: string;
-    description: string;
-    count?: number;
+    iconClassName: string;
+    countdown?: ReactNode;
     actions?: ReactNode;
 }) {
     return (
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-            <div className="flex items-start gap-3">
-                {icon}
-                <div>
-                    <h2 className="flex items-center gap-2 text-xl font-black text-slate-900 md:text-2xl">
-                        {title}
-                        {count !== undefined && count > 0 && (
-                            <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-black text-slate-600 shadow-sm">
-                                {count} {count === 1 ? 'item' : 'items'}
-                            </span>
+        <div className="mb-2.5 flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                <h2 className="flex items-center gap-2.5 text-xl font-black tracking-tight text-slate-900">
+                    <span
+                        className={cn(
+                            'flex size-9 shrink-0 items-center justify-center rounded-full',
+                            iconClassName,
                         )}
-                    </h2>
-                    <p className="text-sm text-slate-500">{description}</p>
-                </div>
+                    >
+                        <Icon className="size-5" />
+                    </span>
+                    {title}
+                </h2>
+                {countdown}
             </div>
             {actions}
         </div>
     );
 }
 
-/**
- * Preorder products in a carousel: 3 at a time on a phone, 5 on a
- * computer, moving to the next set every 7 seconds.
- */
-function ComingSoonCarousel({
-    products,
-    onView,
-}: {
-    products: StorefrontTileProduct[];
-    onView: (product: StorefrontTileProduct) => void;
-}) {
-    return (
-        <section
-            id="coming-soon"
-            aria-label="Coming Soon"
-            className="scroll-mt-24 rounded-3xl border border-amber-100 bg-linear-to-br from-amber-50 via-yellow-50 to-white p-5 md:p-6"
-        >
-            <SectionHeading
-                icon={
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400 text-amber-950">
-                        <Clock size={20} />
-                    </span>
-                }
-                title="Coming Soon"
-                description="Ordered from STI Head Office and on the way. Preorder to reserve yours."
-                count={products.length}
-            />
+/** The first of these times still to come, and whether the others differ. */
+function soonest(times: (string | null)[]): { at: Date; same: boolean } | null {
+    const coming = times
+        .filter((time) => time !== null)
+        .map((time) => new Date(time).getTime())
+        // One that just ended stays until the list is fresh.
+        .filter((time) => time > Date.now() - 60_000)
+        .sort((first, second) => first - second);
 
-            <TileCarousel
-                label="Coming Soon"
-                tiles={
-                    products.length === 0
-                        ? Array.from(
-                              { length: PLACEHOLDER_COMING_SOON },
-                              (_, index) => (
-                                  <PlaceholderTile
-                                      key={`placeholder-${index}`}
-                                      comingSoon
-                                      className="w-full"
-                                  />
-                              ),
-                          )
-                        : products.map((product) => (
-                              <StorefrontTile
-                                  key={product.id}
-                                  product={product}
-                                  onView={onView}
-                                  className="w-full"
-                              />
-                          ))
-                }
-            />
-            {products.length === 0 && (
-                <EmptyNote>
-                    No preorders yet. New items appear here as soon as they are
-                    set for preorder.
-                </EmptyNote>
-            )}
-        </section>
-    );
+    return coming.length === 0
+        ? null
+        : {
+              at: new Date(coming[0]),
+              same: coming[coming.length - 1] === coming[0],
+          };
 }
 
 /**
- * Slow-moving items the Specialist has put on sale so they sell quickly.
+ * On Sale or Preorder: a carousel with View all, or every product of it when
+ * opened on its own.
  */
-function OnSaleSection({
+function ProductRow({
+    id,
+    view,
+    title,
+    icon,
+    iconClassName,
+    ends,
+    endsLabel,
+    endedText,
+    dotClassName,
     products,
+    all,
+    emptyText,
     onView,
 }: {
+    id: string;
+    view: View;
+    title: string;
+    icon: LucideIcon;
+    iconClassName: string;
+    /** When the sale ends or the preorders close; null for no countdown. */
+    ends: { at: Date; same: boolean } | null;
+    /** What the countdown says: all end together, or only the first one. */
+    endsLabel: [string, string];
+    /** The message when the countdown reaches zero while the page is open. */
+    endedText: string;
+    dotClassName: string;
     products: StorefrontTileProduct[];
+    /** Opened on its own (View all or the menu). */
+    all: boolean;
+    emptyText: string;
     onView: (product: StorefrontTileProduct) => void;
 }) {
+    const tiles = products.map((product) => (
+        <StorefrontTile
+            key={product.id}
+            product={product}
+            onView={onView}
+            className="w-full"
+        />
+    ));
+
     return (
-        <section
-            id="on-sale"
-            aria-label="On Sale"
-            className="scroll-mt-24 rounded-3xl border border-red-100 bg-linear-to-br from-red-50 via-orange-50 to-white p-5 md:p-6"
-        >
-            <SectionHeading
-                icon={
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-500 text-white">
-                        <Flame size={20} />
-                    </span>
+        <section id={id} aria-label={title} className="scroll-mt-30">
+            <SectionTitle
+                icon={icon}
+                title={title}
+                iconClassName={iconClassName}
+                countdown={
+                    ends && (
+                        <StoreCountdown
+                            key={ends.at.getTime()}
+                            label={endsLabel[ends.same ? 0 : 1]}
+                            until={ends.at}
+                            boxClassName={iconClassName}
+                            onEnd={() =>
+                                router.reload({
+                                    only: [
+                                        'comingSoon',
+                                        'onSale',
+                                        'merchandise',
+                                        'deck',
+                                    ],
+                                    reset: ['merchandise'],
+                                    // Said once the list really is up to date.
+                                    onSuccess: () =>
+                                        showToast({
+                                            type: 'info',
+                                            message: endedText,
+                                        }),
+                                })
+                            }
+                        />
+                    )
                 }
-                title="On Sale"
-                description="Limited stock at a lower price. Get them while they last."
-                count={products.length}
+                actions={
+                    !all &&
+                    products.length > 0 && (
+                        <Link
+                            href={StorefrontController.home({
+                                query: { view },
+                            })}
+                            aria-label={`View all: ${title}`}
+                            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-black text-slate-900 transition hover:bg-slate-50"
+                        >
+                            View all
+                            <ArrowRight size={17} />
+                        </Link>
+                    )
+                }
             />
 
-            {/* A carousel, like Coming Soon, so many sale items never make
-                the page long. 4 at a time on a computer, 3 on a phone. */}
-            <TileCarousel
-                label="On Sale"
-                perSet={{ phone: 3, computer: ON_SALE_PER_SET }}
-                tiles={
-                    products.length === 0
-                        ? Array.from(
-                              { length: ON_SALE_PER_SET },
-                              (_, index) => (
-                                  <PlaceholderTile
-                                      key={`placeholder-${index}`}
-                                      sale
-                                      className="w-full"
-                                  />
-                              ),
-                          )
-                        : products.map((product) => (
-                              <StorefrontTile
-                                  key={product.id}
-                                  product={product}
-                                  onView={onView}
-                                  className="w-full"
-                              />
-                          ))
-                }
-            />
-            {products.length === 0 && (
-                <EmptyNote>
-                    Nothing on sale right now. Check back for lower prices.
-                </EmptyNote>
+            {products.length === 0 ? (
+                <EmptyBox>{emptyText}</EmptyBox>
+            ) : all ? (
+                <div className={gridClasses}>{tiles}</div>
+            ) : (
+                <TileCarousel
+                    label={title}
+                    tiles={tiles}
+                    dotClassName={dotClassName}
+                />
             )}
         </section>
     );
@@ -394,7 +540,13 @@ function OnSaleSection({
  * scrolling the feed: only All Merchandise follows it, as the visitor types
  * (after a short pause).
  */
-function MerchandiseSearch({ filters }: { filters: StorefrontFilters }) {
+function MerchandiseSearch({
+    filters,
+    onBusy,
+}: {
+    filters: StorefrontFilters;
+    onBusy: (busy: boolean) => void;
+}) {
     const current = filters.find ?? '';
     const [term, setTerm] = useState(current);
     const firstRender = useRef(true);
@@ -416,7 +568,11 @@ function MerchandiseSearch({ filters }: { filters: StorefrontFilters }) {
         }
 
         const timer = window.setTimeout(
-            () => showStorefront({ ...filters, find: term.trim() || null }),
+            () =>
+                showStorefront(
+                    { ...filters, find: term.trim() || null },
+                    onBusy,
+                ),
             400,
         );
 
@@ -432,7 +588,7 @@ function MerchandiseSearch({ filters }: { filters: StorefrontFilters }) {
                 event.preventDefault();
                 showStorefront({ ...filters, find: term.trim() || null });
             }}
-            className="flex h-10 w-full items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-slate-400 shadow-sm transition focus-within:border-blue-300 focus-within:ring-2 focus-within:ring-blue-100 sm:ml-auto sm:w-72"
+            className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-slate-400 transition focus-within:border-blue-300 focus-within:ring-2 focus-within:ring-blue-100 sm:w-48 sm:flex-none"
         >
             <Search size={16} className="shrink-0" />
             <input
@@ -440,7 +596,7 @@ function MerchandiseSearch({ filters }: { filters: StorefrontFilters }) {
                 maxLength={120}
                 value={term}
                 onChange={(event) => setTerm(event.target.value)}
-                placeholder="Search All Merchandise"
+                placeholder="Search here"
                 className="w-full min-w-0 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400"
                 aria-label="Search All Merchandise"
             />
@@ -462,17 +618,19 @@ function MerchandiseSearch({ filters }: { filters: StorefrontFilters }) {
 }
 
 /**
- * All merchandise as a dense TikTok Shop style feed that loads more as the
- * visitor scrolls. All / Available / Out of Stock and the All Merchandise
- * search stay at the top while scrolling.
+ * Every product that arrived, with the wishlist heart; more load as the
+ * visitor scrolls. The types, All / Available / Out of Stock and the All
+ * Merchandise search stay at the top while scrolling.
  */
 function MerchandiseFeed({
     merchandise,
+    types,
     filters,
     otherSectionsMatch,
     onView,
 }: {
     merchandise: { data: StorefrontTileProduct[] };
+    types: { value: string; label: string }[];
     filters: StorefrontFilters;
     /** While searching: Coming Soon, On Sale or Uniform Sets has a match. */
     otherSectionsMatch: boolean;
@@ -481,44 +639,72 @@ function MerchandiseFeed({
     const isFiltered =
         filters.search !== null ||
         filters.find !== null ||
-        filters.show !== null;
+        filters.show !== null ||
+        filters.type !== null;
     const grid = useRef<HTMLDivElement>(null);
+    // The list is dimmed while a type, choice or search loads.
+    const [busy, setBusy] = useState(false);
+    const typeLabel = types.find((type) => type.value === filters.type)?.label;
 
     return (
         <section
             id="all-merchandise"
             aria-label="All Merchandise"
-            className="scroll-mt-24"
+            className="scroll-mt-30"
         >
-            <SectionHeading
-                icon={
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0D6EFD] text-white">
-                        <Store size={20} />
-                    </span>
-                }
+            <SectionTitle
+                icon={Store}
                 title="All Merchandise"
-                description="Everything available at the PROWARE store."
+                iconClassName="bg-[#0D6EFD] text-white"
             />
 
-            <div className="sticky top-18 z-10 -mx-4 mb-4 flex flex-wrap items-center gap-2 bg-[#F3F7FA]/95 px-4 py-3 backdrop-blur md:-mx-8 md:px-8">
-                {feedChoices.map((choice) => (
-                    <button
-                        key={choice.label}
-                        type="button"
-                        onClick={() =>
-                            showStorefront({ ...filters, show: choice.value })
+            <div className="sticky top-27 z-10 -mx-4 mb-3 flex flex-wrap items-center gap-2 bg-white/95 px-4 py-3 backdrop-blur md:-mx-8 md:px-8">
+                <div className="-mx-4 flex w-[calc(100%+2rem)] [scrollbar-width:none] gap-2 overflow-x-auto px-4 md:mx-0 md:w-auto md:flex-wrap md:px-0">
+                    {[{ value: null, label: 'All' }, ...types].map((type) => (
+                        <button
+                            key={type.label}
+                            type="button"
+                            onClick={() =>
+                                showStorefront(
+                                    { ...filters, type: type.value },
+                                    setBusy,
+                                )
+                            }
+                            aria-pressed={filters.type === type.value}
+                            className={cn(
+                                'h-10 shrink-0 rounded-lg border px-3.5 text-sm font-bold whitespace-nowrap transition',
+                                filters.type === type.value
+                                    ? 'border-[#0D6EFD] bg-[#0D6EFD] text-white'
+                                    : 'border-slate-200 bg-white text-slate-600 hover:bg-blue-50 hover:text-blue-700',
+                            )}
+                        >
+                            {type.label}
+                        </button>
+                    ))}
+                </div>
+
+                <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
+                    <select
+                        value={filters.show ?? ''}
+                        onChange={(event) =>
+                            showStorefront(
+                                {
+                                    ...filters,
+                                    show: (event.target.value ||
+                                        null) as StorefrontFilters['show'],
+                                },
+                                setBusy,
+                            )
                         }
-                        aria-pressed={filters.show === choice.value}
-                        className={cn(
-                            'h-10 rounded-full px-5 text-sm font-black transition',
-                            filters.show === choice.value
-                                ? 'bg-[#0D6EFD] text-white shadow-md shadow-blue-500/25'
-                                : 'bg-white text-slate-600 shadow-sm hover:bg-blue-50 hover:text-blue-700',
-                        )}
+                        aria-label="Show all, available or out of stock"
+                        className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm font-bold text-slate-600 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
                     >
-                        {choice.label}
-                    </button>
-                ))}
+                        <option value="">All items</option>
+                        <option value="in_stock">Available</option>
+                        <option value="sold_out">Out of Stock</option>
+                    </select>
+                    <MerchandiseSearch filters={filters} onBusy={setBusy} />
+                </div>
 
                 {filters.search && (
                     <button
@@ -534,42 +720,35 @@ function MerchandiseFeed({
                         <span className="sr-only">Clear the search</span>
                     </button>
                 )}
-
-                <MerchandiseSearch filters={filters} />
             </div>
 
             {merchandise.data.length === 0 && !isFiltered ? (
-                <>
-                    <div className={gridClasses}>
-                        {Array.from(
-                            { length: PLACEHOLDER_FEED },
-                            (_, index) => (
-                                <PlaceholderTile key={index} />
-                            ),
-                        )}
-                    </div>
-                    <EmptyNote>
-                        No merchandise yet. New items appear here as soon as
-                        they arrive at the PROWARE store.
-                    </EmptyNote>
-                </>
+                <EmptyBox>
+                    No merchandise yet. New items appear here as soon as they
+                    arrive at the PROWARE store.
+                </EmptyBox>
             ) : merchandise.data.length === 0 &&
               filters.search !== null &&
               filters.find === null &&
               filters.show === null &&
+              filters.type === null &&
               otherSectionsMatch ? (
-                <EmptyNote>
+                <EmptyBox>
                     No other merchandise matches &ldquo;{filters.search}
                     &rdquo;. The matches are above.
-                </EmptyNote>
+                </EmptyBox>
             ) : merchandise.data.length === 0 ? (
                 <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
                     <Store size={40} className="mx-auto text-slate-300" />
                     <h3 className="mt-3 text-lg font-black text-slate-800">
-                        No merchandise matches your search
+                        {filters.search === null &&
+                        filters.find === null &&
+                        typeLabel
+                            ? `No ${typeLabel} to show right now`
+                            : 'No merchandise matches'}
                     </h3>
                     <p className="mx-auto mt-1 max-w-md text-sm text-slate-500">
-                        Try another name, or show all merchandise.
+                        Try another name or type, or show all merchandise.
                     </p>
                     <button
                         type="button"
@@ -578,6 +757,8 @@ function MerchandiseFeed({
                                 search: null,
                                 find: null,
                                 show: null,
+                                type: null,
+                                view: filters.view,
                             })
                         }
                         className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-5 py-2.5 text-sm font-black text-white hover:bg-blue-700"
@@ -597,18 +778,27 @@ function MerchandiseFeed({
                             {Array.from(
                                 { length: LOADING_TILES },
                                 (_, index) => (
-                                    <PlaceholderTile key={index} pulse />
+                                    <LoadingTile key={index} />
                                 ),
                             )}
                         </div>
                     )}
                 >
-                    <div ref={grid} className={gridClasses}>
+                    <div
+                        ref={grid}
+                        aria-busy={busy}
+                        className={cn(
+                            gridClasses,
+                            'transition-opacity',
+                            busy && 'pointer-events-none opacity-40',
+                        )}
+                    >
                         {merchandise.data.map((product) => (
                             <StorefrontTile
                                 key={product.id}
                                 product={product}
                                 onView={onView}
+                                heart
                             />
                         ))}
                     </div>

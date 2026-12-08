@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Enums\PreorderStatus;
 use App\Enums\ProductCategory;
 use App\Enums\ProductStatus;
+use App\Enums\StoreType;
 use App\Models\Preorder;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -79,6 +80,7 @@ class SaveProductRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:120'],
             'category' => ['required', Rule::enum(ProductCategory::class)],
+            'store_type' => ['required', Rule::enum(StoreType::class)],
             // Empty: PROWARE makes one from the name (ProductCode).
             'item_code' => ['nullable', 'string', 'max:30'],
             'sold_by_piece' => ['required', 'boolean'],
@@ -177,6 +179,8 @@ class SaveProductRequest extends FormRequest
             'name.max' => 'The product name may not be longer than 120 characters.',
             'category.required' => 'Choose the category, as on the eStore order.',
             'category.enum' => 'Choose PROWARE Merchandise, Tertiary Uniform, SHS Uniform or Marketing.',
+            'store_type.required' => 'Choose the product type.',
+            'store_type.enum' => 'Choose Uniforms, Clothing, Bags & Caps, Tumblers & Mugs, School Supplies or Accessories.',
             'price.required' => 'Enter the Selling Price per piece (set by Head Office).',
             'price.decimal' => 'Enter the Selling Price in pesos, e.g. 350 or 350.50.',
             'price.gt' => 'The Selling Price must be more than ₱0.',

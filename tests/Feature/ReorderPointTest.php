@@ -85,7 +85,7 @@ test('the Specialist sets each size\'s Reorder Point on Edit Product; empty keep
     $tee = classicTee(40, [5 => 30]);
     $photo = $tee->product->photos()->create(['path' => 'products/tee.jpg', 'position' => 0]);
     $form = fn (array $variant) => [
-        'name' => 'STI Classic Tee', 'category' => 'proware_merchandise', 'sold_by_piece' => '1', 'price' => '350',
+        'name' => 'STI Classic Tee', 'category' => 'proware_merchandise', 'store_type' => 'accessories', 'sold_by_piece' => '1', 'price' => '350',
         'status' => 'available', 'low_stock_alert_at' => '5', 'packs' => [], 'photos' => [['id' => $photo->id, 'label' => '']],
         'options' => [['name' => 'Color', 'choices' => ['Black']], ['name' => 'Size', 'choices' => ['M']]],
         'variants' => [['combination' => 'Color: Black | Size: M', 'status' => 'available', 'estore_item_code' => 'CT-01-BLACK-M', 'estore_pack_key' => '', 'price' => '', ...$variant]],

@@ -1,7 +1,14 @@
 <?php
 
 use App\Enums\DeliveryStatus;
+use App\Enums\OrderStatus;
+use App\Enums\PreorderKind;
+use App\Enums\PreorderStatus;
 use App\Enums\ProductStatus;
+use App\Enums\StoreType;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Preorder;
 use App\Models\Product;
 use App\Models\ProductOption;
 use App\Models\ProductPack;
@@ -189,7 +196,7 @@ test('the All Merchandise search narrows only All Merchandise, on the website an
         ->assertInertia(fn (Assert $page) => $page
             ->where('merchandise.data', fn ($products) => collect($products)->pluck('name')->all() === ['Chibi Keychain'])
             ->where('comingSoon', fn ($products) => collect($products)->pluck('name')->all() === ['Chibi Hoodie'])
-            ->where('filters', ['search' => null, 'find' => 'chibi', 'show' => null])
+            ->where('filters', ['search' => null, 'find' => 'chibi', 'show' => null, 'type' => null, 'view' => null])
         );
 
     $this->getJson(route('api.v1.storefront.merchandise', ['find' => 'lanyard']))
@@ -205,7 +212,7 @@ test('the feed can be searched and narrowed to in stock or sold out', function (
     $this->get('/?search=chibi')
         ->assertInertia(fn (Assert $page) => $page
             ->has('merchandise.data', 2)
-            ->where('filters', ['search' => 'chibi', 'find' => null, 'show' => null])
+            ->where('filters', ['search' => 'chibi', 'find' => null, 'show' => null, 'type' => null, 'view' => null])
         );
 
     $this->get('/?show=in_stock')
@@ -337,4 +344,55 @@ test('a draft product cannot be viewed by students', function () {
     $product = shopProduct('Secret Hoodie', 10, ['status' => ProductStatus::Draft]);
 
     $this->getJson(route('storefront.product', $product))->assertNotFound();
+});
+
+test('All Merchandise can be narrowed to one type, and a wrong type or section says so', function () {
+    shopProduct('STI Tote Bag', 5, ['store_type' => StoreType::BagsCaps]);
+    shopProduct('STI Mug', 5, ['store_type' => StoreType::TumblersMugs]);
+
+    $this->get('/?type=bags_caps')->assertInertia(fn (Assert $page) => $page
+        ->where('merchandise.data', fn ($products) => collect($products)->pluck('name')->all() === ['STI Tote Bag'])
+        ->where('filters.type', 'bags_caps')
+        ->has('types', 6));
+
+    $this->get('/?type=food')->assertRedirect('/')->assertInertiaFlash('toast.message', 'Choose Uniforms, Clothing, Bags & Caps, Tumblers & Mugs, School Supplies or Accessories. The list is shown without its filters.');
+    $this->get('/?view=food')->assertRedirect('/')->assertInertiaFlash('toast.message', 'Choose On Sale, Preorder, All Merchandise or Uniform Sets. The list is shown without its filters.');
+});
+
+test('a section opened on its own shows more than the 20 of its carousel, and a search covers the whole store again', function () {
+    foreach (range(1, 22) as $number) {
+        shopProduct("Hoodie {$number}", 0, ['status' => ProductStatus::Preorder], received: false);
+    }
+
+    $this->get('/')->assertInertia(fn (Assert $page) => $page->has('comingSoon', 20)->where('filters.view', null));
+    $this->get('/?view=preorder')->assertInertia(fn (Assert $page) => $page->has('comingSoon', 22)->where('filters.view', 'preorder')->has('deck', 0));
+    $this->get('/?view=preorder&search=hoodie')->assertInertia(fn (Assert $page) => $page->where('filters.view', null));
+});
+
+test('the banner cards are the best sellers first, then the rest, only with a photo and stock', function () {
+    $withPhoto = fn (string $name, int $stock, array $more = []): Product => tap(shopProduct($name, $stock, $more), fn (Product $product) => ProductPhoto::factory()->for($product)->create());
+    $withPhoto('Newer Cap', 5, ['created_at' => now()]);
+    $bestSeller = $withPhoto('Old Tee', 5, ['created_at' => now()->subYear()]);
+    $withPhoto('Sold Out Pin', 0);
+    $withPhoto('Hidden Draft', 5, ['status' => ProductStatus::Draft]);
+    shopProduct('No Photo Mug', 5);
+    OrderItem::factory()->for(Order::factory()->create(['status' => OrderStatus::PickedUp, 'picked_up_at' => now()->subDay()]))
+        ->create(['product_variant_id' => $bestSeller->variants()->sole()->id, 'product_name' => 'Old Tee', 'quantity' => 4]);
+
+    $this->get('/')->assertInertia(fn (Assert $page) => $page
+        ->where('deck', fn ($cards) => collect($cards)->pluck('name')->all() === ['Old Tee', 'Newer Cap']));
+});
+
+test('a signed-in buyer sees their own orders to pick up, to pay, and preorders waiting; guests and staff do not', function () {
+    $buyer = User::factory()->student()->create();
+    Order::factory()->count(2)->create(['user_id' => $buyer->id, 'status' => OrderStatus::Paid]);
+    Order::factory()->create(['user_id' => $buyer->id, 'status' => OrderStatus::Placed]);
+    Order::factory()->create(['user_id' => $buyer->id, 'status' => OrderStatus::PickedUp]);
+    Order::factory()->create(['status' => OrderStatus::Paid]);
+    Preorder::factory()->create(['user_id' => $buyer->id, 'kind' => PreorderKind::Preorder, 'status' => PreorderStatus::Active]);
+    Preorder::factory()->create(['user_id' => $buyer->id, 'kind' => PreorderKind::Preorder, 'status' => PreorderStatus::Cancelled]);
+
+    $this->get('/')->assertInertia(fn (Assert $page) => $page->where('myOrders', null)->where('wishlistedIds', []));
+    $this->actingAs($buyer)->get('/')->assertInertia(fn (Assert $page) => $page->where('myOrders', ['ready' => 2, 'to_pay' => 1, 'preorders' => 1]));
+    $this->actingAs(User::factory()->specialist()->create())->get('/')->assertInertia(fn (Assert $page) => $page->where('myOrders', null));
 });
