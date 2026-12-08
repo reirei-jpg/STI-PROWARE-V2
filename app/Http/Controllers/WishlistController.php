@@ -36,20 +36,12 @@ class WishlistController extends Controller
 
     /**
      * The heart on a product's tile: saves it or takes it out, no size needed.
-     * The heart's color and the wishlist count say it worked, so only a
-     * refusal (a full wishlist) has a message.
      */
     public function toggle(Request $request, Product $product, Wishlist $wishlist): RedirectResponse
     {
         abort_if($product->status === ProductStatus::Draft, 404);
 
-        try {
-            $wishlist->toggle($request->user(), $product);
-        } catch (ValidationException $refused) {
-            Inertia::flash('toast', ['type' => 'error', 'message' => $refused->validator->errors()->first()]);
-        }
-
-        return back();
+        return $this->respond(fn (): string => $wishlist->toggle($request->user(), $product));
     }
 
     public function destroy(Request $request, WishlistItem $wishlistItem, Wishlist $wishlist): RedirectResponse

@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import { Heart } from 'lucide-react';
+import { Heart, LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
 import WishlistController from '@/actions/App/Http/Controllers/WishlistController';
 import { useSignInPrompt } from '@/components/sign-in-prompt';
@@ -62,12 +62,20 @@ export default function WishlistHeart({
             }
             title={saved ? 'Remove from wishlist' : 'Add to wishlist'}
             className={cn(
-                'flex size-10 items-center justify-center rounded-full bg-white shadow-md transition hover:scale-110 disabled:opacity-60 motion-reduce:transition-none',
+                'flex size-10 items-center justify-center rounded-full bg-white shadow-md transition hover:scale-115 hover:shadow-lg active:scale-90 disabled:cursor-wait motion-reduce:transition-none',
                 saved ? 'text-pink-500' : 'text-slate-600 hover:text-pink-500',
                 className,
             )}
         >
-            <Heart size={19} fill={saved ? 'currentColor' : 'none'} />
+            {saving ? (
+                <LoaderCircle size={19} className="animate-spin" />
+            ) : (
+                <Heart
+                    size={19}
+                    fill={saved ? 'currentColor' : 'none'}
+                    className={cn(saved && 'animate-in zoom-in-50')}
+                />
+            )}
         </button>
     );
 }

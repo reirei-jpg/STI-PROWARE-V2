@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import StorefrontController from '@/actions/App/Http/Controllers/StorefrontController';
 import StudentOrderController from '@/actions/App/Http/Controllers/StudentOrderController';
 import StudentPreorderController from '@/actions/App/Http/Controllers/StudentPreorderController';
+import { showToast } from '@/components/flash-popup';
 import StoreCountdown from '@/components/store-countdown';
 import StoreDeck from '@/components/store-deck';
 import StoreSpotlight from '@/components/store-spotlight';
@@ -118,6 +119,7 @@ export default function StorefrontHome({
                             onSale.map((product) => product.sale_ends_at),
                         )}
                         endsLabel={['Ends in', 'First one ends in']}
+                        endedText="A sale has ended. The prices are up to date now."
                         dotClassName="bg-red-600"
                         products={onSale}
                         all={filters.view === 'on_sale'}
@@ -144,6 +146,7 @@ export default function StorefrontHome({
                                 ),
                         )}
                         endsLabel={['Closes in', 'First one closes in']}
+                        endedText="Preorders for some items have closed. The list is up to date now."
                         dotClassName="bg-amber-400"
                         products={comingSoon}
                         all={filters.view === 'preorder'}
@@ -309,7 +312,10 @@ function WelcomeBanner({
  * Available / Out of Stock choice and a type. Every section follows the
  * search; only All Merchandise follows the others.
  */
-function showStorefront(next: StorefrontFilters) {
+function showStorefront(
+    next: StorefrontFilters,
+    onBusy: (busy: boolean) => void = () => {},
+) {
     const query = Object.fromEntries(
         Object.entries(next).filter(([, value]) => value !== null),
     ) as Record<string, string>;
@@ -327,6 +333,8 @@ function showStorefront(next: StorefrontFilters) {
         preserveState: true,
         preserveScroll: true,
         replace: true,
+        onStart: () => onBusy(true),
+        onFinish: () => onBusy(false),
     });
 }
 
@@ -404,7 +412,8 @@ function soonest(times: (string | null)[]): { at: Date; same: boolean } | null {
     const coming = times
         .filter((time) => time !== null)
         .map((time) => new Date(time).getTime())
-        .filter((time) => time > Date.now())
+        // One that just ended stays until the list is fresh.
+        .filter((time) => time > Date.now() - 60_000)
         .sort((first, second) => first - second);
 
     return coming.length === 0
@@ -427,6 +436,7 @@ function ProductRow({
     iconClassName,
     ends,
     endsLabel,
+    endedText,
     dotClassName,
     products,
     all,
@@ -442,6 +452,8 @@ function ProductRow({
     ends: { at: Date; same: boolean } | null;
     /** What the countdown says: all end together, or only the first one. */
     endsLabel: [string, string];
+    /** The message when the countdown reaches zero while the page is open. */
+    endedText: string;
     dotClassName: string;
     products: StorefrontTileProduct[];
     /** Opened on its own (View all or the menu). */
@@ -467,9 +479,27 @@ function ProductRow({
                 countdown={
                     ends && (
                         <StoreCountdown
+                            key={ends.at.getTime()}
                             label={endsLabel[ends.same ? 0 : 1]}
                             until={ends.at}
                             boxClassName={iconClassName}
+                            onEnd={() =>
+                                router.reload({
+                                    only: [
+                                        'comingSoon',
+                                        'onSale',
+                                        'merchandise',
+                                        'deck',
+                                    ],
+                                    reset: ['merchandise'],
+                                    // Said once the list really is up to date.
+                                    onSuccess: () =>
+                                        showToast({
+                                            type: 'info',
+                                            message: endedText,
+                                        }),
+                                })
+                            }
                         />
                     )
                 }
@@ -510,7 +540,13 @@ function ProductRow({
  * scrolling the feed: only All Merchandise follows it, as the visitor types
  * (after a short pause).
  */
-function MerchandiseSearch({ filters }: { filters: StorefrontFilters }) {
+function MerchandiseSearch({
+    filters,
+    onBusy,
+}: {
+    filters: StorefrontFilters;
+    onBusy: (busy: boolean) => void;
+}) {
     const current = filters.find ?? '';
     const [term, setTerm] = useState(current);
     const firstRender = useRef(true);
@@ -532,7 +568,11 @@ function MerchandiseSearch({ filters }: { filters: StorefrontFilters }) {
         }
 
         const timer = window.setTimeout(
-            () => showStorefront({ ...filters, find: term.trim() || null }),
+            () =>
+                showStorefront(
+                    { ...filters, find: term.trim() || null },
+                    onBusy,
+                ),
             400,
         );
 
@@ -602,6 +642,9 @@ function MerchandiseFeed({
         filters.show !== null ||
         filters.type !== null;
     const grid = useRef<HTMLDivElement>(null);
+    // The list is dimmed while a type, choice or search loads.
+    const [busy, setBusy] = useState(false);
+    const typeLabel = types.find((type) => type.value === filters.type)?.label;
 
     return (
         <section
@@ -622,7 +665,10 @@ function MerchandiseFeed({
                             key={type.label}
                             type="button"
                             onClick={() =>
-                                showStorefront({ ...filters, type: type.value })
+                                showStorefront(
+                                    { ...filters, type: type.value },
+                                    setBusy,
+                                )
                             }
                             aria-pressed={filters.type === type.value}
                             className={cn(
@@ -641,11 +687,14 @@ function MerchandiseFeed({
                     <select
                         value={filters.show ?? ''}
                         onChange={(event) =>
-                            showStorefront({
-                                ...filters,
-                                show: (event.target.value ||
-                                    null) as StorefrontFilters['show'],
-                            })
+                            showStorefront(
+                                {
+                                    ...filters,
+                                    show: (event.target.value ||
+                                        null) as StorefrontFilters['show'],
+                                },
+                                setBusy,
+                            )
                         }
                         aria-label="Show all, available or out of stock"
                         className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm font-bold text-slate-600 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
@@ -654,7 +703,7 @@ function MerchandiseFeed({
                         <option value="in_stock">Available</option>
                         <option value="sold_out">Out of Stock</option>
                     </select>
-                    <MerchandiseSearch filters={filters} />
+                    <MerchandiseSearch filters={filters} onBusy={setBusy} />
                 </div>
 
                 {filters.search && (
@@ -692,7 +741,11 @@ function MerchandiseFeed({
                 <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
                     <Store size={40} className="mx-auto text-slate-300" />
                     <h3 className="mt-3 text-lg font-black text-slate-800">
-                        No merchandise matches
+                        {filters.search === null &&
+                        filters.find === null &&
+                        typeLabel
+                            ? `No ${typeLabel} to show right now`
+                            : 'No merchandise matches'}
                     </h3>
                     <p className="mx-auto mt-1 max-w-md text-sm text-slate-500">
                         Try another name or type, or show all merchandise.
@@ -731,7 +784,15 @@ function MerchandiseFeed({
                         </div>
                     )}
                 >
-                    <div ref={grid} className={gridClasses}>
+                    <div
+                        ref={grid}
+                        aria-busy={busy}
+                        className={cn(
+                            gridClasses,
+                            'transition-opacity',
+                            busy && 'pointer-events-none opacity-40',
+                        )}
+                    >
                         {merchandise.data.map((product) => (
                             <StorefrontTile
                                 key={product.id}

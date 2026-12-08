@@ -1,19 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
  * A running countdown beside a store section's title, like an online shop's
  * flash sale: "Ends in 04 : 23 : 59 : 12" (days, hours, minutes, seconds).
- * Nothing once the time has passed.
+ * When the time is up it calls onEnd once, and shows nothing.
  */
 export default function StoreCountdown({
     label,
     until,
     boxClassName,
+    onEnd,
 }: {
     label: string;
     until: Date;
     boxClassName: string;
+    onEnd: () => void;
 }) {
     const [now, setNow] = useState(() => Date.now());
 
@@ -23,9 +25,19 @@ export default function StoreCountdown({
         return () => window.clearInterval(timer);
     }, []);
 
-    const seconds = Math.floor((until.getTime() - now) / 1000);
+    const left = until.getTime() - now;
+    const seconds = Math.max(0, Math.floor(left / 1000));
+    // A moment after zero, so the server has ended it too.
+    const ended = left < -1500;
+    const tellEnded = useEffectEvent(onEnd);
 
-    if (seconds <= 0) {
+    useEffect(() => {
+        if (ended) {
+            tellEnded();
+        }
+    }, [ended]);
+
+    if (ended) {
         return null;
     }
 

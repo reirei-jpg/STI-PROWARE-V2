@@ -73,7 +73,7 @@ export default function TileCarousel({
             : `-${firstVisible} * (${tileWidth} + ${gapRem}rem)`;
 
     const arrowClasses =
-        'absolute top-1/2 z-10 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md transition hover:bg-slate-50 md:flex';
+        'absolute top-1/2 z-10 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md transition hover:scale-110 hover:bg-[#0D6EFD] hover:text-white active:scale-95 md:flex';
 
     return (
         <div
@@ -128,7 +128,7 @@ export default function TileCarousel({
                 </>
             )}
 
-            <div className="overflow-hidden py-1">
+            <div className="overflow-x-clip py-1">
                 <div
                     className="flex transition-transform duration-700 ease-out motion-reduce:transition-none"
                     style={{

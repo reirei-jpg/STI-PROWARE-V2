@@ -68,11 +68,11 @@ final class Wishlist
      *
      * @throws ValidationException when the wishlist is full
      */
-    public function toggle(User $buyer, Product $product): void
+    public function toggle(User $buyer, Product $product): string
     {
-        if ($buyer->wishlistItems()->where('product_id', $product->id)->delete() === 0) {
-            $this->add($buyer, $product, null);
-        }
+        return $buyer->wishlistItems()->where('product_id', $product->id)->delete() > 0
+            ? "{$product->name} has been removed from your wishlist."
+            : $this->add($buyer, $product, null);
     }
 
     public function remove(WishlistItem $item): string

@@ -140,7 +140,7 @@ test('the heart saves an item in one click without a size, and another click tak
     $this->actingAs($this->student)->from(route('home'))
         ->post(route('wishlist.toggle', $this->shirt))
         ->assertRedirect(route('home'))
-        ->assertInertiaFlashMissing('toast');
+        ->assertInertiaFlash('toast.message', 'STI Shirt has been added to your wishlist.');
     expect(WishlistItem::sole()->product_variant_id)->toBeNull();
     $this->get(route('home'))->assertInertia(fn (Assert $page) => $page->where('wishlistedIds', [$this->shirt->id])->where('wishlist_count', 1));
     $this->get(route('wishlist.index'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('items.0.variant_label', null));
@@ -150,7 +150,7 @@ test('the heart saves an item in one click without a size, and another click tak
     $others = WishlistItem::factory()->for($this->student, 'buyer')->create();
     $someoneElses = WishlistItem::factory()->create(['product_id' => $this->shirt->id]);
 
-    $this->post(route('wishlist.toggle', $this->shirt))->assertRedirect();
+    $this->post(route('wishlist.toggle', $this->shirt))->assertInertiaFlash('toast.message', 'STI Shirt has been removed from your wishlist.');
     expect(WishlistItem::pluck('id')->sort()->values()->all())->toBe([$others->id, $someoneElses->id]);
 });
 

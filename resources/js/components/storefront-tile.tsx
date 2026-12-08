@@ -1,5 +1,12 @@
-import { CalendarClock, Clock, ImageIcon, ShoppingCart } from 'lucide-react';
+import {
+    CalendarClock,
+    Clock,
+    Eye,
+    ImageIcon,
+    ShoppingCart,
+} from 'lucide-react';
 import { useAddToCart } from '@/components/add-to-cart-dialog';
+import { showToast } from '@/components/flash-popup';
 import { usePreorder } from '@/components/preorder-dialog';
 import WishlistHeart from '@/components/wishlist-heart';
 import { formatDateOrdered, formatPeso } from '@/lib/format';
@@ -10,7 +17,7 @@ import type { StorefrontPrice, StorefrontTileProduct } from '@/types';
  * A merchandise tile (TikTok Shop style): square photo, name, price and
  * Add to Cart. Tapping the photo or name opens the product's view, unless
  * it is unavailable (out of stock, or preorders closed): then it is shown
- * greyed and nothing opens.
+ * greyed and a message says why.
  *
  * Badges on the photo: NEW for 3 days after its stock arrived (beside SALE
  * when both), SALE with how much is off (original price crossed
@@ -42,11 +49,19 @@ export default function StorefrontTile({
     // Coming Soon, or out of stock with sizes students can preorder.
     const takesPreorders =
         (comingSoon || product.sold_out) && product.accepts_preorders;
-    // Out of stock with nothing to preorder, or preorders closed: shown,
-    // but nothing opens.
+    // Out of stock with nothing to preorder, or preorders closed: shown
+    // greyed, and a click says why nothing opens.
     const unavailable =
         (product.sold_out || comingSoon) && !product.accepts_preorders;
-    const Top = unavailable ? 'div' : 'button';
+    const sayWhy = () =>
+        showToast({
+            type: 'info',
+            message: comingSoon
+                ? `Preorders for ${product.name} are closed. It will be in All Merchandise once it arrives.`
+                : product.available_soon
+                  ? `${product.name} is out of stock. More is on the way from Head Office.`
+                  : `${product.name} is out of stock for now. Save it to your wishlist to check it again later.`,
+        });
     const percentOff = saleDiscount(product.price);
 
     return (
@@ -55,21 +70,17 @@ export default function StorefrontTile({
                 'group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm',
                 unavailable
                     ? 'opacity-70'
-                    : 'transition duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg hover:shadow-blue-500/10',
+                    : 'transition duration-200 hover:-translate-y-1.5 hover:border-[#0D6EFD] hover:shadow-xl hover:shadow-blue-500/20 active:translate-y-0 active:shadow-md motion-reduce:hover:translate-y-0',
                 className,
             )}
             aria-label={
                 unavailable ? `${product.name}, unavailable` : undefined
             }
         >
-            <Top
-                {...(unavailable
-                    ? {}
-                    : {
-                          type: 'button' as const,
-                          onClick: () => onView(product),
-                          'aria-label': `View ${product.name}`,
-                      })}
+            <button
+                type="button"
+                onClick={() => (unavailable ? sayWhy() : onView(product))}
+                aria-label={`View ${product.name}`}
                 className="text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
             >
                 <div className="relative flex aspect-square items-center justify-center overflow-hidden bg-slate-100 text-slate-300 md:aspect-4/3">
@@ -89,6 +100,15 @@ export default function StorefrontTile({
                         />
                     ) : (
                         <ImageIcon size={36} />
+                    )}
+
+                    {!unavailable && (
+                        <span className="absolute inset-0 flex items-center justify-center bg-slate-900/25 opacity-0 transition duration-200 group-hover:opacity-100">
+                            <span className="inline-flex translate-y-2 items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-black text-slate-900 shadow-lg transition duration-200 group-hover:translate-y-0">
+                                <Eye size={15} />
+                                View item
+                            </span>
+                        </span>
                     )}
 
                     {(product.is_new || (onSale && !product.sold_out)) && (
@@ -139,7 +159,7 @@ export default function StorefrontTile({
                 <h3 className="line-clamp-2 min-h-13 px-3 pt-3 text-sm leading-5 font-bold text-slate-900 group-hover:text-blue-700 md:line-clamp-1 md:min-h-0 md:pt-2.5">
                     {product.name}
                 </h3>
-            </Top>
+            </button>
 
             {heart && (
                 <WishlistHeart
@@ -217,7 +237,7 @@ export default function StorefrontTile({
                                 : addToCart(product)
                         }
                         className={cn(
-                            'mt-auto inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl px-3 text-sm font-black shadow-sm transition active:scale-[0.98] md:h-9',
+                            'mt-auto inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl px-3 text-sm font-black shadow-sm transition hover:shadow-md active:scale-95 md:h-9',
                             takesPreorders
                                 ? 'bg-amber-400 text-amber-950 hover:bg-amber-300'
                                 : 'bg-[#0D6EFD] text-white hover:bg-blue-700',

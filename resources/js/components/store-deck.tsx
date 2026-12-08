@@ -115,7 +115,7 @@ export default function StoreDeck({
                         inert={away > 2}
                         aria-label={`View ${product.name}`}
                         className={cn(
-                            'absolute top-0 left-1/2 -ml-23 h-64 w-46 origin-bottom rounded-2xl bg-white p-2 text-left text-slate-900 shadow-[0_12px_28px_rgba(4,16,48,0.36)] transition-[transform,opacity] duration-700 ease-out focus-visible:outline-4 focus-visible:outline-yellow-300 motion-reduce:transition-none',
+                            'absolute top-0 left-1/2 -ml-23 h-64 w-46 origin-bottom rounded-2xl bg-white p-2 text-left text-slate-900 shadow-[0_12px_28px_rgba(4,16,48,0.36)] transition-[transform,opacity,box-shadow] duration-700 ease-out hover:ring-4 hover:ring-[#FFD400] focus-visible:outline-4 focus-visible:outline-yellow-300 active:brightness-95 motion-reduce:transition-none',
                             away > 2 && 'opacity-0',
                         )}
                         style={{

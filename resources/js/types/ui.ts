@@ -9,7 +9,8 @@ export type FlashToast = {
         | 'unreachable'
         | 'session-expired'
         | 'page-reloaded'
-        | 'cart';
+        | 'cart'
+        | 'wishlist';
     /**
      * A button for the next step, e.g. "Link the new items" (opens a page), or
      * Undo (sent as a form with `method` and `data`, e.g. putting a removed
