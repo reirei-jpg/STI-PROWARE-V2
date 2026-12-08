@@ -72,7 +72,7 @@ export default function StorefrontTile({
                       })}
                 className="text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
             >
-                <div className="relative flex aspect-square items-center justify-center overflow-hidden bg-slate-100 text-slate-300">
+                <div className="relative flex aspect-square items-center justify-center overflow-hidden bg-slate-100 text-slate-300 md:aspect-4/3">
                     {product.photo_url ? (
                         <img
                             src={product.photo_url}
@@ -136,7 +136,7 @@ export default function StorefrontTile({
                     )}
                 </div>
 
-                <h3 className="line-clamp-2 min-h-13 px-3 pt-3 text-sm leading-5 font-bold text-slate-900 group-hover:text-blue-700 md:line-clamp-1 md:min-h-0">
+                <h3 className="line-clamp-2 min-h-13 px-3 pt-3 text-sm leading-5 font-bold text-slate-900 group-hover:text-blue-700 md:line-clamp-1 md:min-h-0 md:pt-2.5">
                     {product.name}
                 </h3>
             </Top>
@@ -148,7 +148,7 @@ export default function StorefrontTile({
                 />
             )}
 
-            <div className="flex flex-1 flex-col gap-2 p-3 pt-1.5">
+            <div className="flex flex-1 flex-col gap-2 p-3 pt-1.5 md:gap-1 md:pt-0.5">
                 <PriceLines price={product.price} />
 
                 {onSale &&
@@ -165,25 +165,28 @@ export default function StorefrontTile({
                     </p>
                 )}
 
-                {comingSoon && product.preorders_close_on && (
-                    <p className="text-[11px] font-bold text-amber-700">
-                        {product.accepts_preorders
-                            ? `Preorder until ${formatDateOrdered(product.preorders_close_on)}`
-                            : 'Preorders closed'}
-                    </p>
-                )}
+                {comingSoon &&
+                    product.accepts_preorders &&
+                    product.preorders_close_on && (
+                        <p className="text-[11px] font-bold text-amber-700">
+                            Preorder until{' '}
+                            {formatDateOrdered(product.preorders_close_on)}
+                        </p>
+                    )}
                 {comingSoon && product.expected_arrival && (
                     <p className="text-[11px] font-semibold text-slate-600">
                         Expected {product.expected_arrival}
                     </p>
                 )}
-                {comingSoon && product.early_bird && (
-                    <p className="text-[11px] font-black text-red-600">
-                        {product.early_bird.pieces_left > 0
-                            ? `Early bird ${formatPeso(product.early_bird.price_centavos)} · ${product.early_bird.pieces_left} of ${product.early_bird.pieces} left`
-                            : 'Early-bird pieces all taken'}
-                    </p>
-                )}
+                {comingSoon &&
+                    product.accepts_preorders &&
+                    product.early_bird && (
+                        <p className="text-[11px] font-black text-red-600">
+                            {product.early_bird.pieces_left > 0
+                                ? `Early bird ${formatPeso(product.early_bird.price_centavos)} · ${product.early_bird.pieces_left} of ${product.early_bird.pieces} left`
+                                : 'Early-bird pieces all taken'}
+                        </p>
+                    )}
 
                 {product.sold_out && product.accepts_preorders && (
                     <p className="text-[11px] font-bold text-amber-700">
@@ -194,13 +197,13 @@ export default function StorefrontTile({
                 )}
 
                 {product.sold_out && !product.accepts_preorders ? (
-                    <span className="mt-auto inline-flex h-10 w-full items-center justify-center rounded-xl bg-slate-100 px-3 text-xs font-black text-slate-500">
+                    <span className="mt-auto inline-flex h-10 w-full items-center justify-center rounded-xl bg-slate-100 px-3 text-xs font-black text-slate-500 md:h-9">
                         {product.available_soon
                             ? 'Available soon'
                             : 'Unavailable for now'}
                     </span>
                 ) : comingSoon && !product.accepts_preorders ? (
-                    <span className="mt-auto inline-flex h-10 w-full items-center justify-center rounded-xl bg-slate-100 px-3 text-xs font-black text-slate-500">
+                    <span className="mt-auto inline-flex h-10 w-full items-center justify-center rounded-xl bg-slate-100 px-3 text-xs font-black text-slate-500 md:h-9">
                         Preorders closed
                     </span>
                 ) : (
@@ -212,7 +215,7 @@ export default function StorefrontTile({
                                 : addToCart(product)
                         }
                         className={cn(
-                            'mt-auto inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl px-3 text-sm font-black shadow-sm transition active:scale-[0.98]',
+                            'mt-auto inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl px-3 text-sm font-black shadow-sm transition active:scale-[0.98] md:h-9',
                             takesPreorders
                                 ? 'bg-amber-400 text-amber-950 hover:bg-amber-300'
                                 : 'bg-[#0D6EFD] text-white hover:bg-blue-700',
@@ -238,7 +241,7 @@ export function LoadingTile() {
             aria-hidden="true"
             className="flex animate-pulse flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
         >
-            <div className="flex aspect-square items-center justify-center bg-slate-100 text-slate-300">
+            <div className="flex aspect-square items-center justify-center bg-slate-100 text-slate-300 md:aspect-4/3">
                 <ImageIcon size={36} />
             </div>
             <div className="space-y-3 p-3">

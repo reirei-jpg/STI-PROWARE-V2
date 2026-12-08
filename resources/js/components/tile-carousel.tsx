@@ -9,7 +9,7 @@ const ROTATE_EVERY_MS = 7000;
 const PEEK = 0.25;
 
 /**
- * A carousel of tiles: 2 at a time on a phone, 5 on a computer (or as many
+ * A carousel of tiles: 2 at a time on a phone, 6 on a computer (or as many
  * as `perSet` says), with a little of the next one showing. It moves to the next set every 7 seconds and loops
  * back to the start. It pauses while the pointer or keyboard focus is on
  * it, and does not move by itself for people who turned off animations.
@@ -18,7 +18,7 @@ const PEEK = 0.25;
 export default function TileCarousel({
     label,
     tiles,
-    perSet = { phone: 2, computer: 5 },
+    perSet = { phone: 2, computer: 6 },
     dotClassName = 'bg-[#0D6EFD]',
 }: {
     label: string;
@@ -83,7 +83,12 @@ export default function TileCarousel({
             className="relative"
             onMouseEnter={() => setPaused(true)}
             onMouseLeave={() => setPaused(false)}
-            onFocusCapture={() => setPaused(true)}
+            // A clicked arrow keeps the focus: only the keyboard's pauses it.
+            onFocusCapture={(event) => {
+                if (event.target.matches(':focus-visible')) {
+                    setPaused(true);
+                }
+            }}
             onBlurCapture={() => setPaused(false)}
             onTouchStart={(event) => {
                 touchStartX.current = event.touches[0].clientX;
@@ -151,7 +156,7 @@ export default function TileCarousel({
             </div>
 
             {setCount > 1 && (
-                <div className="mt-4 flex justify-center gap-2">
+                <div className="mt-2.5 flex justify-center gap-2">
                     {Array.from({ length: setCount }, (_, index) => (
                         <button
                             key={index}

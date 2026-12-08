@@ -41,10 +41,10 @@ export default function UniformSetSection({
         <section
             id="uniform-sets"
             aria-label="Uniform Sets"
-            className="scroll-mt-36"
+            className="scroll-mt-30"
         >
-            <h2 className="mb-4 flex items-center gap-2.5 text-2xl font-black tracking-tight text-[#0D6EFD] md:text-[2.1rem]">
-                <Shirt size={31} className="shrink-0" />
+            <h2 className="mb-4 flex items-center gap-2.5 text-2xl font-black tracking-tight text-[#0D6EFD] md:text-[1.75rem]">
+                <Shirt size={27} className="shrink-0" />
                 Uniform Sets
             </h2>
 

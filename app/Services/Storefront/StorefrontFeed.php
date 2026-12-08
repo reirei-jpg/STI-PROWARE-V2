@@ -59,6 +59,8 @@ final class StorefrontFeed
     {
         return array_values(Product::query()
             ->where('status', ProductStatus::Preorder)
+            // Those still taking preorders first.
+            ->orderByRaw('case when preorders_close_on is null or preorders_close_on >= ? then 0 else 1 end', [now()->toDateString()])
             ->when($search, fn (Builder $query, string $name) => self::whereNameHas($query, $name))
             ->with(self::RELATIONS)
             ->latest('created_at')

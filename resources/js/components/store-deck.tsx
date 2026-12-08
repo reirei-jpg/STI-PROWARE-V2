@@ -18,8 +18,8 @@ const places = [
  * The store banner's products, fanned out like a hand of cards (8 Dec 2026,
  * the user's design): the biggest in front with its name and price, two
  * tilted beside it, two small ones outside. Every few seconds the next
- * product comes to the front. It waits while the pointer or the keyboard is
- * on it, and does not move by itself for people who turned off animations;
+ * product comes to the front. It waits while the keyboard is on it, and does
+ * not move by itself for people who turned off animations;
  * a swipe moves it too. Clicking a card opens that product.
  */
 export default function StoreDeck({
@@ -75,9 +75,11 @@ export default function StoreDeck({
             aria-roledescription="carousel"
             aria-label="Popular items"
             className="relative h-64 w-full"
-            onMouseEnter={() => setPaused(true)}
-            onMouseLeave={() => setPaused(false)}
-            onFocusCapture={() => setPaused(true)}
+            // Only the keyboard stops it: the pointer often rests here, and a
+            // clicked card keeps the focus.
+            onFocusCapture={(event) =>
+                setPaused(event.target.matches(':focus-visible'))
+            }
             onBlurCapture={() => setPaused(false)}
             onTouchStart={(event) => {
                 touchStartX.current = event.touches[0].clientX;

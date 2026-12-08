@@ -32,10 +32,10 @@ import type {
 } from '@/types';
 
 /** Loading tiles shown while the next merchandise loads. */
-const LOADING_TILES = 5;
+const LOADING_TILES = 6;
 
 const gridClasses =
-    'grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4 lg:grid-cols-4 xl:grid-cols-5';
+    'grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4 lg:grid-cols-5 xl:grid-cols-6';
 
 type MyOrders = { ready: number; to_pay: number; preorders: number };
 
@@ -93,7 +93,7 @@ export default function StorefrontHome({
         <>
             <Head title="Official STI Merchandise" />
 
-            <div className="space-y-9 md:space-y-11">
+            <div className="space-y-6">
                 {isSearching ? (
                     <SearchResultsLine filters={filters} />
                 ) : (
@@ -228,9 +228,9 @@ function WelcomeBanner({
         .slice(0, 2);
 
     return (
-        <section className="grid items-center gap-8 overflow-hidden rounded-3xl bg-[#0D4FB8] px-6 py-8 text-white md:px-12 lg:h-84 lg:grid-cols-[22rem_minmax(0,1fr)] lg:gap-4 lg:py-0">
+        <section className="grid items-center gap-8 overflow-hidden rounded-3xl bg-[#0D4FB8] px-6 py-8 text-white md:px-12 lg:h-60 lg:grid-cols-[26rem_minmax(0,1fr)] lg:gap-4 lg:py-0">
             <div>
-                <h1 className="text-3xl leading-tight font-black tracking-tight md:text-[2.5rem]">
+                <h1 className="text-3xl leading-tight font-black tracking-tight md:text-[2rem]">
                     {buyerName ? (
                         <>
                             Hi {buyerName},
@@ -241,20 +241,20 @@ function WelcomeBanner({
                         'Official STI merchandise'
                     )}
                 </h1>
-                <p className="mt-3 text-base leading-6 text-blue-100">
+                <p className="mt-2 text-[15px] leading-6 text-blue-100">
                     {isStaff
                         ? 'You are signed in with a staff account, so you can browse the store as buyers see it. Buying is for students and STI staff.'
                         : (waiting[0]?.text ??
                           'Order online, pay at the cashier, then claim it at the PROWARE office.')}
                 </p>
-                <div className="mt-5 flex flex-wrap gap-2.5">
+                <div className="mt-4 flex flex-wrap gap-2">
                     {waiting.length > 0 ? (
                         waiting.map((item, index) => (
                             <Link
                                 key={item.text}
                                 href={item.href}
                                 className={cn(
-                                    'inline-flex h-11 items-center gap-2 rounded-xl px-4 text-sm font-black transition',
+                                    'inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-sm font-black transition',
                                     index === 0
                                         ? 'bg-[#FFD400] text-slate-900 hover:bg-yellow-300'
                                         : 'border border-white/50 text-white hover:bg-white/10',
@@ -272,7 +272,7 @@ function WelcomeBanner({
                                     .getElementById('all-merchandise')
                                     ?.scrollIntoView({ behavior: 'smooth' })
                             }
-                            className="inline-flex h-11 items-center rounded-xl bg-[#FFD400] px-5 text-sm font-black text-slate-900 transition hover:bg-yellow-300"
+                            className="inline-flex h-10 items-center rounded-xl bg-[#FFD400] px-5 text-sm font-black text-slate-900 transition hover:bg-yellow-300"
                         >
                             Shop now
                         </button>
@@ -281,7 +281,7 @@ function WelcomeBanner({
             </div>
 
             {/* Drawn for a computer; smaller on a tablet or phone. */}
-            <div className="-my-8 scale-60 sm:my-0 sm:scale-90 lg:scale-100">
+            <div className="-my-8 scale-60 sm:my-0 sm:-translate-y-2 sm:scale-78">
                 <StoreDeck products={deck} onView={onView} />
             </div>
         </section>
@@ -342,7 +342,7 @@ function SearchResultsLine({ filters }: { filters: StorefrontFilters }) {
 /** What a section says when it has no products. */
 function EmptyBox({ children }: { children: ReactNode }) {
     return (
-        <p className="rounded-2xl border border-dashed border-slate-300 px-6 py-8 text-center text-sm font-semibold text-slate-500">
+        <p className="rounded-2xl border border-dashed border-slate-300 px-6 py-5 text-center text-sm font-semibold text-slate-500">
             {children}
         </p>
     );
@@ -361,14 +361,14 @@ function SectionTitle({
     actions?: ReactNode;
 }) {
     return (
-        <div className="mb-4 flex items-center justify-between gap-3">
+        <div className="mb-2.5 flex items-center justify-between gap-3">
             <h2
                 className={cn(
-                    'flex items-center gap-2.5 text-2xl font-black tracking-tight md:text-[2.1rem]',
+                    'flex items-center gap-2.5 text-2xl font-black tracking-tight md:text-[1.75rem]',
                     className,
                 )}
             >
-                <Icon size={31} className="shrink-0" />
+                <Icon size={27} className="shrink-0" />
                 {title}
             </h2>
             {actions}
@@ -414,7 +414,7 @@ function ProductRow({
     ));
 
     return (
-        <section id={id} aria-label={title} className="scroll-mt-36">
+        <section id={id} aria-label={title} className="scroll-mt-30">
             <SectionTitle
                 icon={icon}
                 title={title}
@@ -427,7 +427,7 @@ function ProductRow({
                                 query: { view },
                             })}
                             aria-label={`View all: ${title}`}
-                            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-black text-slate-900 transition hover:bg-slate-50"
+                            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-black text-slate-900 transition hover:bg-slate-50"
                         >
                             View all
                             <ArrowRight size={17} />
@@ -553,7 +553,7 @@ function MerchandiseFeed({
         <section
             id="all-merchandise"
             aria-label="All Merchandise"
-            className="scroll-mt-36"
+            className="scroll-mt-30"
         >
             <SectionTitle
                 icon={Store}
@@ -561,7 +561,7 @@ function MerchandiseFeed({
                 className="text-[#0D6EFD]"
             />
 
-            <div className="sticky top-30 z-10 -mx-4 mb-3 flex flex-wrap items-center gap-2 bg-white/95 px-4 py-3 backdrop-blur md:-mx-8 md:px-8">
+            <div className="sticky top-27 z-10 -mx-4 mb-3 flex flex-wrap items-center gap-2 bg-white/95 px-4 py-3 backdrop-blur md:-mx-8 md:px-8">
                 <div className="-mx-4 flex w-[calc(100%+2rem)] [scrollbar-width:none] gap-2 overflow-x-auto px-4 md:mx-0 md:w-auto md:flex-wrap md:px-0">
                     {[{ value: null, label: 'All' }, ...types].map((type) => (
                         <button

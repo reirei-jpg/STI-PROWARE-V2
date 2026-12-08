@@ -60,7 +60,7 @@ export default function StorefrontLayout({
                     >
                         <StorefrontTopBar />
 
-                        <main className="mx-auto max-w-7xl px-4 pt-6 pb-16 md:px-8">
+                        <main className="mx-auto max-w-7xl px-4 pt-4 pb-16 md:px-8">
                             {children}
                         </main>
 
@@ -98,7 +98,7 @@ function StorefrontTopBar() {
 
     return (
         <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
-            <div className="mx-auto flex h-18 max-w-7xl items-center gap-2 px-4 sm:gap-3 md:gap-5 md:px-8">
+            <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:gap-3 md:gap-5 md:px-8">
                 <Link
                     href={home()}
                     className="flex shrink-0 items-center gap-3"
@@ -218,7 +218,7 @@ function StoreMenu() {
 
     return (
         <nav aria-label="Store" className="border-t border-slate-100">
-            <div className="mx-auto flex h-12 max-w-7xl [scrollbar-width:none] gap-6 overflow-x-auto px-4 md:px-8">
+            <div className="mx-auto flex h-11 max-w-7xl [scrollbar-width:none] gap-6 overflow-x-auto px-4 md:px-8">
                 {menu.map((item) => (
                     <Link
                         key={item.label}
