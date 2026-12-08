@@ -93,6 +93,8 @@ type ProductFormData = {
     name: string;
     /** The eStore's category; required. */
     category: string;
+    /** The type buyers browse by in the store; required. */
+    store_type: string;
     /** The product's own Item Code (BP-01); made from the name until typed by hand. */
     item_code: string;
     item_code_typed: boolean;
@@ -139,7 +141,7 @@ const statuses: { value: VariantStatus; label: string; description: string }[] =
             value: 'preorder',
             label: 'Preorder',
             description:
-                'Shown under Coming Soon. Students can preorder it before it is ordered from the eStore.',
+                'Shown under Preorder. Students can preorder it before it is ordered from the eStore.',
         },
         {
             value: 'available',
@@ -214,6 +216,7 @@ export default function ProductForm({
     today,
     usedProductCodes,
     categories,
+    storeTypes,
 }: {
     product: EditableProduct | null;
     fromItem: ProductFromItem | null;
@@ -225,6 +228,8 @@ export default function ProductForm({
     usedProductCodes: string[];
     /** The eStore's categories, to choose from. */
     categories: { value: string; label: string }[];
+    /** The store's types, to choose from. */
+    storeTypes: { value: string; label: string }[];
 }) {
     // Head Office sends every variant the same way (by the piece or a pack).
     const savedVariants = product?.variants ?? [];
@@ -235,6 +240,9 @@ export default function ProductForm({
     const form = useForm<ProductFormData>({
         name: product?.name ?? fromItem?.description.slice(0, 120) ?? '',
         category: product?.category || fromItem?.category || '',
+        store_type:
+            product?.store_type ||
+            (fromItem?.category?.endsWith('_uniform') ? 'uniforms' : ''),
         // A saved code (or the eStore item's) is kept as it is.
         item_code: product?.item_code || fromItem?.item_code || '',
         item_code_typed: Boolean(product?.item_code || fromItem),
@@ -755,6 +763,8 @@ export default function ProductForm({
                 return { place: 'Product name', section: 'product-details' };
             case 'category':
                 return { place: 'Category', section: 'product-details' };
+            case 'store_type':
+                return { place: 'Type', section: 'product-details' };
             case 'item_code':
                 return { place: 'Item Code', section: 'product-details' };
             case 'price':
@@ -947,6 +957,12 @@ export default function ProductForm({
             key: 'category',
             label: 'Category',
             message: 'Choose the category, as on the eStore order.',
+            section: 'product-details',
+        },
+        !data.store_type && {
+            key: 'store_type',
+            label: 'Type',
+            message: 'Choose the product type.',
             section: 'product-details',
         },
         status !== 'draft' &&
@@ -1373,7 +1389,18 @@ export default function ProductForm({
                             <select
                                 value={data.category}
                                 onChange={(event) =>
-                                    setData('category', event.target.value)
+                                    setData((current) => ({
+                                        ...current,
+                                        category: event.target.value,
+                                        // A uniform's type is known already.
+                                        store_type:
+                                            current.store_type ||
+                                            (event.target.value.endsWith(
+                                                '_uniform',
+                                            )
+                                                ? 'uniforms'
+                                                : ''),
+                                    }))
                                 }
                                 onBlur={() => touch('category')}
                                 aria-invalid={Boolean(
@@ -1391,6 +1418,37 @@ export default function ProductForm({
                                         value={category.value}
                                     >
                                         {category.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                        <Field
+                            label="Type"
+                            hint="Where buyers find it in All Merchandise."
+                            required={stillNeeded('store_type')}
+                            error={
+                                errors.store_type ??
+                                requiredMessage('store_type')
+                            }
+                        >
+                            <select
+                                value={data.store_type ?? ''}
+                                onChange={(event) =>
+                                    setData('store_type', event.target.value)
+                                }
+                                onBlur={() => touch('store_type')}
+                                aria-invalid={Boolean(
+                                    errors.store_type ??
+                                    requiredMessage('store_type'),
+                                )}
+                                className={inputClasses}
+                            >
+                                <option value="" disabled>
+                                    Choose the type
+                                </option>
+                                {storeTypes.map((type) => (
+                                    <option key={type.value} value={type.value}>
+                                        {type.label}
                                     </option>
                                 ))}
                             </select>

@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Enums\ProductCategory;
 use App\Enums\ProductStatus;
+use App\Enums\StoreType;
 use App\Models\Product;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -27,6 +28,7 @@ class ProductFactory extends Factory
             'status' => ProductStatus::Available,
             'low_stock_alert_at' => 5,
             'category' => ProductCategory::ProwareMerchandise,
+            'store_type' => StoreType::Accessories,
         ];
     }
 

@@ -7,6 +7,7 @@ use App\Enums\OrderStatus;
 use App\Enums\ProductCategory;
 use App\Enums\ProductStatus;
 use App\Enums\StockMovementType;
+use App\Enums\StoreType;
 use App\Http\Requests\FilterProductsRequest;
 use App\Http\Requests\SaveProductRequest;
 use App\Models\Product;
@@ -283,6 +284,7 @@ class ProductController extends Controller
             'costs' => $orderedItem === null ? [] : HeadOfficeCost::latestUnitPrices([$orderedItem->item_code]),
             'today' => now()->toDateString(),
             'categories' => ProductCategory::options(),
+            'storeTypes' => StoreType::options(),
             'usedProductCodes' => $this->usedProductCodes(null),
         ]);
     }
@@ -304,6 +306,7 @@ class ProductController extends Controller
                 'id' => $product->id,
                 'name' => $product->name,
                 'category' => $product->category->value ?? '',
+                'store_type' => $product->store_type->value ?? '',
                 'item_code' => $product->item_code ?? '',
                 'sold_by_piece' => $product->sold_by_piece,
                 'price' => $product->price_centavos === null ? '' : $this->pesos($product->price_centavos),
@@ -351,6 +354,7 @@ class ProductController extends Controller
             'costs' => HeadOfficeCost::latestUnitPrices(array_values(array_unique(array_filter([...$product->variants->pluck('estore_item_code')->all(), $product->item_code], 'is_string')))),
             'today' => now()->toDateString(),
             'categories' => ProductCategory::options(),
+            'storeTypes' => StoreType::options(),
             'usedProductCodes' => $this->usedProductCodes($product->id),
         ]);
     }

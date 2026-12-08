@@ -282,6 +282,10 @@ export type StorefrontFilters = {
     /** Typed at All Merchandise: only that section follows it. */
     find: string | null;
     show: 'in_stock' | 'sold_out' | null;
+    /** Only All Merchandise follows it, e.g. "bags_caps". */
+    type: string | null;
+    /** The one section opened from the menu or View all. */
+    view: 'on_sale' | 'preorder' | 'merchandise' | 'uniform_sets' | null;
 };
 
 /** A preorder slip (PR-0001): paid at the cashier, then the buyer's proof of payment. */

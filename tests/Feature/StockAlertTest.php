@@ -272,7 +272,7 @@ test('the product form saves the low-stock number', function () {
         'status' => 'draft',
         'sale_price' => '',
         'low_stock_alert_at' => '12',
-        'category' => 'proware_merchandise',
+        'category' => 'proware_merchandise', 'store_type' => 'accessories',
         'photos' => [],
         'packs' => [],
         'options' => [],

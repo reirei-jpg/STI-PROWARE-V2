@@ -41,22 +41,12 @@ export default function UniformSetSection({
         <section
             id="uniform-sets"
             aria-label="Uniform Sets"
-            className="scroll-mt-24 rounded-3xl border border-blue-100 bg-linear-to-br from-blue-50 via-sky-50 to-white p-5 md:p-6"
+            className="scroll-mt-36"
         >
-            <div className="mb-4 flex items-start gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0D6EFD] text-white">
-                    <Shirt size={20} />
-                </span>
-                <div>
-                    <h2 className="text-xl font-black text-slate-900 md:text-2xl">
-                        Uniform Sets
-                    </h2>
-                    <p className="text-sm text-slate-500">
-                        The whole uniform in one go: top and bottom, in your
-                        sizes.
-                    </p>
-                </div>
-            </div>
+            <h2 className="mb-4 flex items-center gap-2.5 text-2xl font-black tracking-tight text-[#0D6EFD] md:text-[2.1rem]">
+                <Shirt size={31} className="shrink-0" />
+                Uniform Sets
+            </h2>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4 lg:grid-cols-4">
                 {sets.map((set) => (

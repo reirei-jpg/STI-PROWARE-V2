@@ -226,15 +226,15 @@ export default function MyPreorders({
                                 No preorders yet
                             </h2>
                             <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-                                Tap Preorder on an item under Coming Soon to
-                                reserve it. It appears here so you can see when
-                                it arrives.
+                                Tap Preorder on an item in the store to reserve
+                                it. It appears here so you can see when it
+                                arrives.
                             </p>
                             <Link
-                                href={home()}
+                                href={home({ query: { view: 'preorder' } })}
                                 className="mt-6 inline-flex items-center justify-center rounded-xl bg-[#0D6EFD] px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-700"
                             >
-                                See Coming Soon
+                                See Preorders
                             </Link>
                         </div>
                     ) : (

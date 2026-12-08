@@ -4,11 +4,15 @@ namespace App\Services\Storefront;
 
 use App\Enums\ProductStatus;
 use App\Enums\StockMovementType;
+use App\Enums\StoreType;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\StockMovement;
+use App\Services\Reports\SalesReport;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * The storefront's three sections, for the website and the phone app:
@@ -34,6 +38,14 @@ final class StorefrontFeed
     /** The most products the store pop-up shows. */
     public const SPOTLIGHT_LIMIT = 10;
 
+    /** The most products in a section opened on its own (View all). */
+    public const VIEW_ALL_LIMIT = 200;
+
+    /** The banner's cards, and how far back their best sellers are counted. */
+    public const DECK_LIMIT = 10;
+
+    public const DECK_DAYS = 90;
+
     /** How long a product is NEW after its stock first arrived. */
     public const NEW_DAYS = 3;
 
@@ -43,7 +55,7 @@ final class StorefrontFeed
     /**
      * @return list<array<string, mixed>>
      */
-    public static function comingSoon(?string $search = null): array
+    public static function comingSoon(?string $search = null, int $limit = 20): array
     {
         return array_values(Product::query()
             ->where('status', ProductStatus::Preorder)
@@ -51,7 +63,7 @@ final class StorefrontFeed
             ->with(self::RELATIONS)
             ->latest('created_at')
             ->latest('id')
-            ->limit(20)
+            ->limit($limit)
             ->get()
             ->map(StorefrontProduct::tile(...))
             ->all());
@@ -60,7 +72,7 @@ final class StorefrontFeed
     /**
      * @return list<array<string, mixed>>
      */
-    public static function onSale(?string $search = null): array
+    public static function onSale(?string $search = null, int $limit = 20): array
     {
         return array_values(Product::query()
             ->where('status', ProductStatus::OnSale)
@@ -70,7 +82,7 @@ final class StorefrontFeed
             ->with(self::RELATIONS)
             ->orderBy('sale_ends_at')
             ->latest('id')
-            ->limit(20)
+            ->limit($limit)
             ->get()
             ->map(StorefrontProduct::tile(...))
             ->all());
@@ -137,13 +149,35 @@ final class StorefrontFeed
     }
 
     /**
+     * The fanned cards on the website's banner, changing by themselves: what
+     * sold the most in the last DECK_DAYS days, then the rest of All
+     * Merchandise; each with a photo and pieces to buy. The best sellers are
+     * worked out again every 10 minutes.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function deck(): array
+    {
+        $bestSellers = Cache::remember('storefront.best-sellers', now()->addMinutes(10), fn (): array => SalesReport::bestSellers(CarbonImmutable::now()->subDays(self::DECK_DAYS), CarbonImmutable::now(), self::DECK_LIMIT * 2, 'deck_page')
+            ->getCollection()->pluck('product_id')->filter()->values()->all());
+        $sellable = fn (): Builder => self::merchandise(null, 'in_stock')->whereHas('mainPhoto');
+
+        $top = $sellable()->whereIn('products.id', $bestSellers)->get()
+            ->sortBy(fn (Product $product): int => (int) array_search($product->id, $bestSellers, true))
+            ->take(self::DECK_LIMIT);
+        $rest = $sellable()->whereNotIn('products.id', $top->modelKeys())->limit(self::DECK_LIMIT - $top->count())->get();
+
+        return array_values($top->concat($rest)->map(StorefrontProduct::tile(...))->all());
+    }
+
+    /**
      * All Merchandise, to paginate, optionally by name (the search of every
-     * section, and $find, typed at All Merchandise) and in stock / sold out.
+     * section, and $find, typed at All Merchandise), in stock / sold out, and type.
      *
      * @param  'in_stock'|'sold_out'|null  $show
      * @return Builder<Product>
      */
-    public static function merchandise(?string $search, ?string $show, ?string $find = null): Builder
+    public static function merchandise(?string $search, ?string $show, ?string $find = null, ?StoreType $type = null): Builder
     {
         $now = now();
 
@@ -153,6 +187,7 @@ final class StorefrontFeed
             ->with(self::RELATIONS)
             ->when($search, fn (Builder $query, string $name) => self::whereNameHas($query, $name))
             ->when($find, fn (Builder $query, string $name) => self::whereNameHas($query, $name))
+            ->when($type, fn (Builder $query, StoreType $chosen) => $query->where('store_type', $chosen))
             ->when($show === 'in_stock', fn (Builder $query) => $query->whereHas('variants', fn (Builder $variants) => $variants->whereRaw(ProductVariant::FREE_TO_SELL_SQL.' > 0')->where('product_variants.status', '!=', ProductStatus::Draft)))
             ->when($show === 'sold_out', fn (Builder $query) => $query->whereDoesntHave('variants', fn (Builder $variants) => $variants->whereRaw(ProductVariant::FREE_TO_SELL_SQL.' > 0')->where('product_variants.status', '!=', ProductStatus::Draft)))
             // NEW, then on sale, then the rest; sold out last.

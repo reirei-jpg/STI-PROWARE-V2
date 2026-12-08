@@ -208,6 +208,8 @@ export type EditableProduct = {
     /** The product's own Item Code, e.g. BP-01; empty for one saved before codes. */
     /** The eStore's category, e.g. proware_merchandise; empty when not chosen yet. */
     category: string;
+    /** The type buyers browse by, e.g. bags_caps; empty when not chosen yet. */
+    store_type: string;
     item_code: string;
     sold_by_piece: boolean;
     price: string;

@@ -327,7 +327,7 @@ export default function PreordersIndex({
                                 {filters.search
                                     ? `Nothing matches "${filters.search}"${filters.stage === 'all' ? '' : ' in this list'}. Try another product name${filters.stage === 'all' ? '' : ', or search all preorders'}.`
                                     : filters.stage === 'all'
-                                      ? 'Set a product to Preorder (with a close date) on its Edit Product page. It shows under Coming Soon, and students and STI staff can preorder it.'
+                                      ? 'Set a product to Preorder (with a close date) on its Edit Product page. It shows under Preorder in the store, and students and STI staff can preorder it.'
                                       : 'No preorder products are in this list now.'}
                             </p>
                             {filters.search ? (

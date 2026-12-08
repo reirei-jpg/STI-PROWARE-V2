@@ -90,8 +90,8 @@ function SignInPromptDialog({
                     </DialogTitle>
                     <DialogDescription className="mt-2 text-sm leading-6 text-slate-500">
                         Sign in with your STI Microsoft 365 account to add items
-                        to your cart or preorder. You can keep browsing without
-                        signing in.
+                        to your cart or wishlist, or to preorder. You can keep
+                        browsing without signing in.
                     </DialogDescription>
 
                     <button

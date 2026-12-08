@@ -135,3 +135,33 @@ test('the Specialist and guests have no wishlist', function () {
         ->post(route('wishlist.store', $this->shirt), ['product_variant_id' => $this->small->id])
         ->assertForbidden();
 });
+
+test('the heart saves an item in one click without a size, and another click takes out every saved size of it', function () {
+    $this->actingAs($this->student)->from(route('home'))
+        ->post(route('wishlist.toggle', $this->shirt))
+        ->assertRedirect(route('home'))
+        ->assertInertiaFlashMissing('toast');
+    expect(WishlistItem::sole()->product_variant_id)->toBeNull();
+    $this->get(route('home'))->assertInertia(fn (Assert $page) => $page->where('wishlistedIds', [$this->shirt->id])->where('wishlist_count', 1));
+    $this->get(route('wishlist.index'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('items.0.variant_label', null));
+
+    $this->post(route('wishlist.store', $this->shirt), ['product_variant_id' => $this->small->id]);
+    $this->post(route('wishlist.store', $this->shirt), ['product_variant_id' => $this->medium->id]);
+    $others = WishlistItem::factory()->for($this->student, 'buyer')->create();
+    $someoneElses = WishlistItem::factory()->create(['product_id' => $this->shirt->id]);
+
+    $this->post(route('wishlist.toggle', $this->shirt))->assertRedirect();
+    expect(WishlistItem::pluck('id')->sort()->values()->all())->toBe([$others->id, $someoneElses->id]);
+});
+
+test('the heart is refused for a full wishlist, a Draft item, a guest and staff', function () {
+    $this->post(route('wishlist.toggle', $this->shirt))->assertRedirect(route('login'));
+    $this->actingAs(User::factory()->specialist()->create())->post(route('wishlist.toggle', $this->shirt))->assertForbidden();
+
+    WishlistItem::factory()->count(Wishlist::MAX_ITEMS)->for($this->student, 'buyer')->create();
+    $this->actingAs($this->student)->post(route('wishlist.toggle', $this->shirt))
+        ->assertInertiaFlash('toast.message', 'Your wishlist can have up to 100 items. Remove some first.');
+    $this->post(route('wishlist.toggle', Product::factory()->create(['status' => ProductStatus::Draft])))->assertNotFound();
+
+    expect(WishlistItem::count())->toBe(Wishlist::MAX_ITEMS);
+});

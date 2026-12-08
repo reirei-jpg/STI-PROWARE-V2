@@ -1,6 +1,7 @@
 import { CalendarClock, Clock, ImageIcon, ShoppingCart } from 'lucide-react';
 import { useAddToCart } from '@/components/add-to-cart-dialog';
 import { usePreorder } from '@/components/preorder-dialog';
+import WishlistHeart from '@/components/wishlist-heart';
 import { formatDateOrdered, formatPeso } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { StorefrontPrice, StorefrontTileProduct } from '@/types';
@@ -13,7 +14,7 @@ import type { StorefrontPrice, StorefrontTileProduct } from '@/types';
  *
  * Badges on the photo: NEW for 3 days after its stock arrived (beside SALE
  * when both), SALE with how much is off (original price crossed
- * out before the sale price), when the sale ends, COMING SOON with a
+ * out before the sale price), PREORDER on a coming-soon product with a
  * Preorder button, "Only 3 left" when almost sold out, and OUT OF STOCK
  * (greyed; a Preorder button while it can be preordered, otherwise none),
  * or AVAILABLE SOON over a greyed, blurred photo while more is on an
@@ -25,10 +26,13 @@ import type { StorefrontPrice, StorefrontTileProduct } from '@/types';
 export default function StorefrontTile({
     product,
     onView,
+    heart = false,
     className,
 }: {
     product: StorefrontTileProduct;
     onView: (product: StorefrontTileProduct) => void;
+    /** The wishlist heart on the photo (All Merchandise). */
+    heart?: boolean;
     className?: string;
 }) {
     const addToCart = useAddToCart();
@@ -48,7 +52,7 @@ export default function StorefrontTile({
     return (
         <article
             className={cn(
-                'group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm',
+                'group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm',
                 unavailable
                     ? 'opacity-70'
                     : 'transition duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg hover:shadow-blue-500/10',
@@ -103,17 +107,9 @@ export default function StorefrontTile({
                         </span>
                     )}
 
-                    {onSale &&
-                        !product.sold_out &&
-                        product.sale_ends_at !== null && (
-                            <span className="absolute top-2 right-2 rounded-lg bg-white/95 px-2 py-1 text-[11px] font-black text-red-600 shadow-sm">
-                                {saleEndsText(product.sale_ends_at)}
-                            </span>
-                        )}
-
                     {comingSoon && (
                         <span className="absolute top-2 left-2 rounded-lg bg-amber-400 px-2 py-1 text-[11px] font-black text-amber-950 shadow-sm">
-                            COMING SOON
+                            PREORDER
                         </span>
                     )}
 
@@ -140,13 +136,28 @@ export default function StorefrontTile({
                     )}
                 </div>
 
-                <h3 className="line-clamp-2 min-h-[2.75rem] px-3 pt-3 text-sm leading-5 font-bold text-slate-900 group-hover:text-blue-700">
+                <h3 className="line-clamp-2 min-h-13 px-3 pt-3 text-sm leading-5 font-bold text-slate-900 group-hover:text-blue-700 md:line-clamp-1 md:min-h-0">
                     {product.name}
                 </h3>
             </Top>
 
+            {heart && (
+                <WishlistHeart
+                    product={product}
+                    className="absolute top-2 right-2 z-1"
+                />
+            )}
+
             <div className="flex flex-1 flex-col gap-2 p-3 pt-1.5">
                 <PriceLines price={product.price} />
+
+                {onSale &&
+                    !product.sold_out &&
+                    product.sale_ends_at !== null && (
+                        <p className="text-xs font-semibold text-slate-500">
+                            {saleEndsText(product.sale_ends_at)}
+                        </p>
+                    )}
 
                 {product.is_new && (
                     <p className="text-[11px] font-black text-emerald-700">
@@ -220,84 +231,20 @@ export default function StorefrontTile({
     );
 }
 
-/**
- * An empty tile from the approved storefront layout, shown where a section
- * has no products yet so the layout keeps its shape: grey picture, name and
- * price bars, and the button (not clickable). `sale` and `comingSoon` add
- * the SALE or COMING SOON badge and matching look; `pulse` makes it a
- * loading tile while more merchandise loads.
- */
-export function PlaceholderTile({
-    sale = false,
-    comingSoon = false,
-    pulse = false,
-    className,
-}: {
-    sale?: boolean;
-    comingSoon?: boolean;
-    pulse?: boolean;
-    className?: string;
-}) {
+/** A loading tile while more merchandise loads. */
+export function LoadingTile() {
     return (
         <article
             aria-hidden="true"
-            className={cn(
-                'flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm',
-                pulse && 'animate-pulse',
-                className,
-            )}
+            className="flex animate-pulse flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
         >
-            <div className="relative flex aspect-square items-center justify-center bg-slate-100 text-slate-300">
+            <div className="flex aspect-square items-center justify-center bg-slate-100 text-slate-300">
                 <ImageIcon size={36} />
-
-                {sale && (
-                    <span className="absolute top-2 left-2 rounded-lg bg-red-500 px-2 py-1 text-[11px] font-black text-white">
-                        SALE
-                    </span>
-                )}
-
-                {comingSoon && (
-                    <span className="absolute top-2 left-2 rounded-lg bg-amber-400 px-2 py-1 text-[11px] font-black text-amber-950">
-                        COMING SOON
-                    </span>
-                )}
             </div>
-
-            <div className="flex flex-1 flex-col gap-2 p-3">
-                <div className="space-y-1.5">
-                    <div className="h-3 w-11/12 rounded-full bg-slate-100" />
-                    <div className="h-3 w-2/3 rounded-full bg-slate-100" />
-                </div>
-
-                <div className="mt-auto flex items-center gap-2 pt-1">
-                    {sale && (
-                        <div className="relative h-3 w-10 rounded-full bg-slate-200">
-                            <span className="absolute top-1/2 -right-0.5 -left-0.5 h-px bg-slate-500" />
-                        </div>
-                    )}
-                    <div
-                        className={cn(
-                            'h-5 w-16 rounded-full',
-                            sale ? 'bg-red-200' : 'bg-blue-100',
-                        )}
-                    />
-                </div>
-
-                <span
-                    className={cn(
-                        'mt-1 inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-black opacity-60',
-                        comingSoon
-                            ? 'bg-amber-400 text-amber-950'
-                            : 'bg-[#0D6EFD] text-white',
-                    )}
-                >
-                    {comingSoon ? (
-                        <CalendarClock size={14} />
-                    ) : (
-                        <ShoppingCart size={14} />
-                    )}
-                    {comingSoon ? 'Preorder' : 'Add to Cart'}
-                </span>
+            <div className="space-y-3 p-3">
+                <div className="h-3 w-11/12 rounded-full bg-slate-100" />
+                <div className="h-5 w-16 rounded-full bg-blue-100" />
+                <div className="h-10 rounded-xl bg-slate-100" />
             </div>
         </article>
     );

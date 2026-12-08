@@ -34,7 +34,7 @@ function productForm(array $overrides = []): array
         'status' => 'available',
         'sale_price' => '',
         'low_stock_alert_at' => '5',
-        'category' => 'proware_merchandise',
+        'category' => 'proware_merchandise', 'store_type' => 'accessories',
         'photos' => [
             ['file' => UploadedFile::fake()->image('front.jpg'), 'label' => 'Front'],
         ],
@@ -223,6 +223,8 @@ test('the form explains what is wrong', function (array $overrides, string $fiel
     'no name' => [['name' => ''], 'name', 'Enter the product name.'],
     'no price per piece' => [['price' => ''], 'price', 'Enter the Selling Price per piece (set by Head Office).'],
     'no category' => [['category' => ''], 'category', 'Choose the category, as on the eStore order.'],
+    'no type' => [['store_type' => ''], 'store_type', 'Choose the product type.'],
+    'an unknown type' => [['store_type' => 'food'], 'store_type', 'Choose Uniforms, Clothing, Bags & Caps, Tumblers & Mugs, School Supplies or Accessories.'],
     'unknown category' => [['category' => 'shoes'], 'category', 'Choose PROWARE Merchandise, Tertiary Uniform, SHS Uniform or Marketing.'],
     'no low-stock number' => [['low_stock_alert_at' => ''], 'low_stock_alert_at', 'Enter the safety stock, the pieces always kept, e.g. 5.'],
     'price in words' => [['price' => 'three fifty'], 'price', 'Enter the Selling Price in pesos, e.g. 350 or 350.50.'],

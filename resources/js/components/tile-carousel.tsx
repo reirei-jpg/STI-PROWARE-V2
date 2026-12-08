@@ -1,26 +1,16 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { cn } from '@/lib/utils';
 
 const ROTATE_EVERY_MS = 7000;
-
-function useMediaQuery(query: string): boolean {
-    return useSyncExternalStore(
-        (onChange) => {
-            const media = window.matchMedia(query);
-            media.addEventListener('change', onChange);
-
-            return () => media.removeEventListener('change', onChange);
-        },
-        () => window.matchMedia(query).matches,
-        () => false,
-    );
-}
+/** How much of the next tile shows, so buyers see there is more. */
+const PEEK = 0.25;
 
 /**
- * A carousel of tiles: 3 at a time on a phone, 5 on a computer (or as many
- * as `perSet` says). It moves to the next set every 7 seconds and loops
+ * A carousel of tiles: 2 at a time on a phone, 5 on a computer (or as many
+ * as `perSet` says), with a little of the next one showing. It moves to the next set every 7 seconds and loops
  * back to the start. It pauses while the pointer or keyboard focus is on
  * it, and does not move by itself for people who turned off animations.
  * Arrows (computer), swipe (phone) and the dots move it by hand.
@@ -28,11 +18,14 @@ function useMediaQuery(query: string): boolean {
 export default function TileCarousel({
     label,
     tiles,
-    perSet = { phone: 3, computer: 5 },
+    perSet = { phone: 2, computer: 5 },
+    dotClassName = 'bg-[#0D6EFD]',
 }: {
     label: string;
     tiles: ReactNode[];
     perSet?: { phone: number; computer: number };
+    /** The color of the current set's dot. */
+    dotClassName?: string;
 }) {
     const isWide = useMediaQuery('(min-width: 768px)');
     const prefersReducedMotion = useMediaQuery(
@@ -69,7 +62,15 @@ export default function TileCarousel({
         return () => window.clearTimeout(timer);
     }, [currentSet, paused, prefersReducedMotion, setCount]);
 
-    const tileWidth = `((100% - ${(tilesPerSet - 1) * gapRem}rem) / ${tilesPerSet})`;
+    const hasMore = tiles.length > tilesPerSet;
+    const tileWidth = hasMore
+        ? `((100% - ${tilesPerSet * gapRem}rem) / ${tilesPerSet + PEEK})`
+        : `((100% - ${(tilesPerSet - 1) * gapRem}rem) / ${tilesPerSet})`;
+    // The last set ends exactly at the right edge.
+    const offset =
+        hasMore && currentSet === setCount - 1
+            ? `100% - ${tiles.length} * (${tileWidth} + ${gapRem}rem) + ${gapRem}rem`
+            : `-${firstVisible} * (${tileWidth} + ${gapRem}rem)`;
 
     const arrowClasses =
         'absolute top-1/2 z-10 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md transition hover:bg-slate-50 md:flex';
@@ -127,7 +128,7 @@ export default function TileCarousel({
                     className="flex transition-transform duration-700 ease-out motion-reduce:transition-none"
                     style={{
                         gap: `${gapRem}rem`,
-                        transform: `translateX(calc(${-firstVisible} * (${tileWidth} + ${gapRem}rem)))`,
+                        transform: `translateX(calc(${offset}))`,
                     }}
                 >
                     {tiles.map((tile, index) => {
@@ -161,7 +162,7 @@ export default function TileCarousel({
                             className={cn(
                                 'h-2.5 rounded-full transition-all',
                                 index === currentSet
-                                    ? 'w-7 bg-[#0D6EFD]'
+                                    ? cn('w-7', dotClassName)
                                     : 'w-2.5 bg-slate-300 hover:bg-slate-400',
                             )}
                         />
