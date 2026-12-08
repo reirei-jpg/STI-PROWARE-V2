@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import StorefrontController from '@/actions/App/Http/Controllers/StorefrontController';
 import StudentOrderController from '@/actions/App/Http/Controllers/StudentOrderController';
 import StudentPreorderController from '@/actions/App/Http/Controllers/StudentPreorderController';
+import StoreCountdown from '@/components/store-countdown';
 import StoreDeck from '@/components/store-deck';
 import StoreSpotlight from '@/components/store-spotlight';
 import StorefrontProductDialog from '@/components/storefront-product-dialog';
@@ -112,7 +113,11 @@ export default function StorefrontHome({
                         view="on_sale"
                         title="On Sale"
                         icon={Flame}
-                        titleClassName="text-red-600"
+                        iconClassName="bg-red-600 text-white"
+                        ends={soonest(
+                            onSale.map((product) => product.sale_ends_at),
+                        )}
+                        endsLabel={['Ends in', 'First one ends in']}
                         dotClassName="bg-red-600"
                         products={onSale}
                         all={filters.view === 'on_sale'}
@@ -127,7 +132,18 @@ export default function StorefrontHome({
                         view="preorder"
                         title="Preorder"
                         icon={Clock}
-                        titleClassName="text-amber-700"
+                        iconClassName="bg-[#FFD400] text-slate-900"
+                        ends={soonest(
+                            comingSoon
+                                .filter((product) => product.accepts_preorders)
+                                // Open until the end of the closing day.
+                                .map((product) =>
+                                    product.preorders_close_on
+                                        ? `${product.preorders_close_on}T23:59:59`
+                                        : null,
+                                ),
+                        )}
+                        endsLabel={['Closes in', 'First one closes in']}
                         dotClassName="bg-amber-400"
                         products={comingSoon}
                         all={filters.view === 'preorder'}
@@ -348,32 +364,55 @@ function EmptyBox({ children }: { children: ReactNode }) {
     );
 }
 
-/** A section's title: big, in its own color, with its icon. */
+/** A section's title: small, with its icon in a colored circle and, for a sale or preorders, the time left. */
 function SectionTitle({
     icon: Icon,
     title,
-    className,
+    iconClassName,
+    countdown,
     actions,
 }: {
     icon: LucideIcon;
     title: string;
-    className: string;
+    iconClassName: string;
+    countdown?: ReactNode;
     actions?: ReactNode;
 }) {
     return (
         <div className="mb-2.5 flex items-center justify-between gap-3">
-            <h2
-                className={cn(
-                    'flex items-center gap-2.5 text-2xl font-black tracking-tight md:text-[1.75rem]',
-                    className,
-                )}
-            >
-                <Icon className="size-7 shrink-0" />
-                {title}
-            </h2>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                <h2 className="flex items-center gap-2.5 text-xl font-black tracking-tight text-slate-900">
+                    <span
+                        className={cn(
+                            'flex size-9 shrink-0 items-center justify-center rounded-full',
+                            iconClassName,
+                        )}
+                    >
+                        <Icon className="size-5" />
+                    </span>
+                    {title}
+                </h2>
+                {countdown}
+            </div>
             {actions}
         </div>
     );
+}
+
+/** The first of these times still to come, and whether the others differ. */
+function soonest(times: (string | null)[]): { at: Date; same: boolean } | null {
+    const coming = times
+        .filter((time) => time !== null)
+        .map((time) => new Date(time).getTime())
+        .filter((time) => time > Date.now())
+        .sort((first, second) => first - second);
+
+    return coming.length === 0
+        ? null
+        : {
+              at: new Date(coming[0]),
+              same: coming[coming.length - 1] === coming[0],
+          };
 }
 
 /**
@@ -385,7 +424,9 @@ function ProductRow({
     view,
     title,
     icon,
-    titleClassName,
+    iconClassName,
+    ends,
+    endsLabel,
     dotClassName,
     products,
     all,
@@ -396,7 +437,11 @@ function ProductRow({
     view: View;
     title: string;
     icon: LucideIcon;
-    titleClassName: string;
+    iconClassName: string;
+    /** When the sale ends or the preorders close; null for no countdown. */
+    ends: { at: Date; same: boolean } | null;
+    /** What the countdown says: all end together, or only the first one. */
+    endsLabel: [string, string];
     dotClassName: string;
     products: StorefrontTileProduct[];
     /** Opened on its own (View all or the menu). */
@@ -418,7 +463,16 @@ function ProductRow({
             <SectionTitle
                 icon={icon}
                 title={title}
-                className={titleClassName}
+                iconClassName={iconClassName}
+                countdown={
+                    ends && (
+                        <StoreCountdown
+                            label={endsLabel[ends.same ? 0 : 1]}
+                            until={ends.at}
+                            boxClassName={iconClassName}
+                        />
+                    )
+                }
                 actions={
                     !all &&
                     products.length > 0 && (
@@ -558,7 +612,7 @@ function MerchandiseFeed({
             <SectionTitle
                 icon={Store}
                 title="All Merchandise"
-                className="text-[#0D6EFD]"
+                iconClassName="bg-[#0D6EFD] text-white"
             />
 
             <div className="sticky top-27 z-10 -mx-4 mb-3 flex flex-wrap items-center gap-2 bg-white/95 px-4 py-3 backdrop-blur md:-mx-8 md:px-8">

@@ -170,12 +170,14 @@ export default function StorefrontTile({
                     product.preorders_close_on && (
                         <p className="text-[11px] font-bold text-amber-700">
                             Preorder until{' '}
-                            {formatDateOrdered(product.preorders_close_on)}
+                            {withoutYear(
+                                formatDateOrdered(product.preorders_close_on),
+                            )}
                         </p>
                     )}
                 {comingSoon && product.expected_arrival && (
                     <p className="text-[11px] font-semibold text-slate-600">
-                        Expected {product.expected_arrival}
+                        Expected {withoutYear(product.expected_arrival)}
                     </p>
                 )}
                 {comingSoon &&
@@ -232,6 +234,11 @@ export default function StorefrontTile({
             </div>
         </article>
     );
+}
+
+/** "Dec 20, 2026" as "Dec 20", so it fits on one line of a tile. */
+function withoutYear(date: string): string {
+    return date.replace(/, \d{4}$/, '');
 }
 
 /** A loading tile while more merchandise loads. */
