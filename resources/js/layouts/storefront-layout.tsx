@@ -53,6 +53,7 @@ export default function StorefrontLayout({
             <PreorderProvider>
                 <AddToCartProvider>
                     <div
+                        data-store-page
                         className={cn(
                             'min-h-screen',
                             onStorefront ? 'bg-white' : 'bg-[#F3F7FA]',
@@ -229,7 +230,7 @@ function StoreMenu() {
                             item.view === current ? 'page' : undefined
                         }
                         className={cn(
-                            'flex shrink-0 items-center border-b-3 text-[15px] font-bold whitespace-nowrap transition',
+                            'flex shrink-0 items-center border-b-3 text-[0.94rem] font-bold whitespace-nowrap transition',
                             item.view === current
                                 ? 'border-[#0D6EFD] text-[#0D6EFD]'
                                 : 'border-transparent text-slate-700 hover:text-[#0D6EFD]',

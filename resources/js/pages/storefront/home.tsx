@@ -241,7 +241,7 @@ function WelcomeBanner({
                         'Official STI merchandise'
                     )}
                 </h1>
-                <p className="mt-2 text-[15px] leading-6 text-blue-100">
+                <p className="mt-2 text-[0.94rem] leading-6 text-blue-100">
                     {isStaff
                         ? 'You are signed in with a staff account, so you can browse the store as buyers see it. Buying is for students and STI staff.'
                         : (waiting[0]?.text ??
@@ -368,7 +368,7 @@ function SectionTitle({
                     className,
                 )}
             >
-                <Icon size={27} className="shrink-0" />
+                <Icon className="size-7 shrink-0" />
                 {title}
             </h2>
             {actions}

@@ -120,7 +120,7 @@ export default function StoreDeck({
                         )}
                         style={{
                             zIndex: 4 - away,
-                            transform: `translate(${side * place.x}px, ${inFront ? 0 : 4}px) rotate(${side * place.turn}deg) scale(${place.size})`,
+                            transform: `translate(${(side * place.x) / 16}rem, ${inFront ? 0 : 4}px) rotate(${side * place.turn}deg) scale(${place.size})`,
                         }}
                     >
                         <img
@@ -145,7 +145,7 @@ export default function StoreDeck({
                             <span className="block truncate text-sm font-bold">
                                 {product.name}
                             </span>
-                            <span className="block text-[15px] font-black text-blue-700">
+                            <span className="block text-[0.94rem] font-black text-blue-700">
                                 {deckPrice(product)}
                             </span>
                         </span>
