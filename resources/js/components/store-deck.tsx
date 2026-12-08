@@ -5,6 +5,8 @@ import { cn } from '@/lib/utils';
 import type { StorefrontTileProduct } from '@/types';
 
 const CHANGE_EVERY_MS = 3500;
+/** The cards wait this long after the pointer last moved on them, to be clicked. */
+const WAIT_FOR_CLICK_MS = 3000;
 
 /** Each card's place in the fan, by how far it is from the front card. */
 const places = [
@@ -18,7 +20,8 @@ const places = [
  * The store banner's products, fanned out like a hand of cards (8 Dec 2026,
  * the user's design): the biggest in front with its name and price, two
  * tilted beside it, two small ones outside. Every few seconds the next
- * product comes to the front. It waits while the keyboard is on it, and does
+ * product comes to the front. The card under the pointer grows and the deck
+ * waits a moment for a click; it waits while the keyboard is on it, and does
  * not move by itself for people who turned off animations;
  * a swipe moves it too. Clicking a card opens that product.
  */
@@ -35,6 +38,14 @@ export default function StoreDeck({
     const [front, setFront] = useState(0);
     const [paused, setPaused] = useState(false);
     const touchStartX = useRef<number | null>(null);
+    const pointing = useRef<number | undefined>(undefined);
+    const stopPointing = () => {
+        window.clearTimeout(pointing.current);
+        setPaused(false);
+    };
+
+    useEffect(() => () => window.clearTimeout(pointing.current), []);
+
     const count = products.length;
 
     useEffect(() => {
@@ -75,8 +86,17 @@ export default function StoreDeck({
             aria-roledescription="carousel"
             aria-label="Popular items"
             className="relative h-64 w-full"
-            // Only the keyboard stops it: the pointer often rests here, and a
-            // clicked card keeps the focus.
+            // A moving pointer stops the cards so one can be clicked; a resting
+            // one does not, and neither does the focus a clicked card keeps.
+            onMouseMove={() => {
+                window.clearTimeout(pointing.current);
+                setPaused(true);
+                pointing.current = window.setTimeout(
+                    () => setPaused(false),
+                    WAIT_FOR_CLICK_MS,
+                );
+            }}
+            onMouseLeave={stopPointing}
             onFocusCapture={(event) =>
                 setPaused(event.target.matches(':focus-visible'))
             }
@@ -115,7 +135,7 @@ export default function StoreDeck({
                         inert={away > 2}
                         aria-label={`View ${product.name}`}
                         className={cn(
-                            'absolute top-0 left-1/2 -ml-23 h-64 w-46 origin-bottom rounded-2xl bg-white p-2 text-left text-slate-900 shadow-[0_12px_28px_rgba(4,16,48,0.36)] transition-[transform,opacity,box-shadow] duration-700 ease-out hover:ring-4 hover:ring-[#FFD400] focus-visible:outline-4 focus-visible:outline-yellow-300 active:brightness-95 motion-reduce:transition-none',
+                            'absolute top-0 left-1/2 -ml-23 h-64 w-46 origin-bottom rounded-2xl bg-white p-2 text-left text-slate-900 shadow-[0_12px_28px_rgba(4,16,48,0.36)] [transition:transform_700ms_ease-out,opacity_700ms,scale_200ms_ease-out,box-shadow_200ms] hover:z-10! hover:scale-112 hover:ring-4 hover:ring-[#FFD400] focus-visible:outline-4 focus-visible:outline-yellow-300 active:scale-104 motion-reduce:transition-none',
                             away > 2 && 'opacity-0',
                         )}
                         style={{

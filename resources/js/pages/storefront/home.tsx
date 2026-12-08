@@ -247,7 +247,7 @@ function WelcomeBanner({
         .slice(0, 2);
 
     return (
-        <section className="grid items-center gap-8 overflow-hidden rounded-3xl bg-[#0D4FB8] px-6 py-8 text-white md:px-12 lg:h-60 lg:grid-cols-[26rem_minmax(0,1fr)] lg:gap-4 lg:py-0">
+        <section className="grid items-center gap-8 overflow-hidden rounded-3xl bg-[#0D4FB8] px-6 py-8 text-white md:px-12 lg:h-60 lg:grid-cols-[26rem_minmax(0,1fr)] lg:gap-4 lg:overflow-visible lg:py-0">
             <div>
                 <h1 className="text-3xl leading-tight font-black tracking-tight md:text-[2rem]">
                     {buyerName ? (
