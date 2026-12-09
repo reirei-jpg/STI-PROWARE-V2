@@ -267,8 +267,8 @@ test('the app gets exactly the cart, orders and preorders the website shows', fu
     Preorder::factory()->for($this->student, 'student')->for($shirt)->for(ProductVariant::factory()->for($shirt), 'variant')->create();
 
     $websiteCart = $this->actingAs($this->student)->get(route('cart.index'))->inertiaProps();
-    $websiteOrders = $this->get(route('my-orders.index'))->inertiaProps('orders.data');
-    $websitePastOrders = $this->get(route('my-orders.index', ['show' => 'past']))->inertiaProps('orders.data');
+    $websiteOrders = $this->get(route('my-orders.index', ['tab' => 'to_pay']))->inertiaProps('orders.data');
+    $websitePastOrders = $this->get(route('my-orders.index', ['tab' => 'released']))->inertiaProps('orders.data');
     $websitePreorders = $this->get(route('my-preorders.index'))->inertiaProps('preorders.data');
     Sanctum::actingAs($this->student);
     $appCart = $this->getJson(route('api.v1.cart.index'))->json();

@@ -188,7 +188,7 @@ test('placing an order keeps today\'s prices, notes the section, holds no stock 
     );
 });
 
-test('my orders shows orders waiting for payment oldest first, past orders on their own tab, and cancel on the order\'s slip', function () {
+test('my orders lists orders to pay or claim first, newest first, in tabs with a search, and cancel on the order\'s slip', function () {
     $older = Order::factory()->for($this->student, 'student')->create(['status' => OrderStatus::Placed]);
     $newer = Order::factory()->for($this->student, 'student')->create(['status' => OrderStatus::Placed]);
     $released = Order::factory()->for($this->student, 'student')->create(['status' => OrderStatus::PickedUp]);
@@ -196,17 +196,23 @@ test('my orders shows orders waiting for payment oldest first, past orders on th
     $this->actingAs($this->student);
 
     $this->get(route('my-orders.index'))->assertInertia(fn (Assert $page) => $page
-        ->where('show', 'waiting')
-        ->where('counts', ['waiting' => 2, 'past' => 1])
-        ->where('statusCounts', ['placed' => 2, 'paid' => 0, 'picked_up' => 1, 'cancelled' => 0])
-        ->where('orders.data.0.id', $older->id)
-        ->where('orders.data.1.id', $newer->id)
-        ->has('orders.data', 2)
+        ->where('filters.tab', 'all')
+        ->where('counts', ['all' => 3, 'to_pay' => 2, 'ready' => 0, 'released' => 1, 'cancelled' => 0])
+        ->where('orders.data.0.id', $newer->id)
+        ->where('orders.data.1.id', $older->id)
+        ->where('orders.data.2.id', $released->id)
+        ->has('orders.data', 3)
     );
-    $this->get(route('my-orders.index', ['show' => 'past']))->assertInertia(fn (Assert $page) => $page
+    $this->get(route('my-orders.index', ['tab' => 'released']))->assertInertia(fn (Assert $page) => $page
         ->where('orders.data.0.id', $released->id)
         ->has('orders.data', 1)
     );
+    $this->get(route('my-orders.index', ['search' => $older->number]))->assertInertia(fn (Assert $page) => $page
+        ->where('orders.data.0.id', $older->id)
+        ->has('orders.data', 1)
+    );
+    $this->get(route('my-orders.index', ['tab' => 'lost']))
+        ->assertInertiaFlash('toast.message', 'Choose All, To Pay, Ready to Claim, Released or Cancelled. The list is shown without its filters.');
 
     $this->get(route('my-orders.slip', $older))->assertInertia(fn (Assert $page) => $page->where('canCancel', true));
     $this->get(route('my-orders.slip', $released))->assertInertia(fn (Assert $page) => $page->where('canCancel', false));

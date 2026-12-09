@@ -4,13 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Actions\Orders\CancelOrderByStudent;
 use App\Actions\Orders\PlaceOrder;
+use App\Http\Requests\FilterMyOrdersRequest;
 use App\Http\Requests\PlaceOrderRequest;
 use App\Http\Requests\StudentCancelOrderRequest;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Services\Shop\CashierRecords;
 use App\Services\Shop\IssuanceSlip;
-use App\Services\Shop\OrderRow;
+use App\Services\Shop\MyOrdersPage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -24,19 +25,12 @@ use Inertia\Response;
 class StudentOrderController extends Controller
 {
     /**
-     * My Orders, one short row per order: Waiting (not released yet) by
-     * default, or Past.
+     * My Orders: one row per order, in tabs with a search (the phone app
+     * keeps its own list).
      */
-    public function index(Request $request): Response
+    public function index(FilterMyOrdersRequest $request): Response
     {
-        $show = OrderRow::studentShow($request);
-
-        return Inertia::render('storefront/my-orders', [
-            'show' => $show,
-            'counts' => OrderRow::studentCounts($request->user()),
-            'statusCounts' => OrderRow::studentStatusCounts($request->user()),
-            'orders' => OrderRow::studentPage($request->user(), $show),
-        ]);
+        return Inertia::render('storefront/my-orders', MyOrdersPage::for($request->user(), $request->tab(), $request->search()));
     }
 
     /**
