@@ -47,13 +47,13 @@ function endText(endsAt: string): string {
           });
 }
 
-/** "12 items are 20% off until Sunday, December 13." */
+/** "Get 20% off 12 items until Sunday, December 13." */
 function saleText(sale: StorefrontSalePopup): string {
     const off =
         sale.percent === null
-            ? 'on sale'
+            ? 'great deals on'
             : `${sale.same_percent ? '' : 'up to '}${sale.percent}% off`;
-    const what = `${itemsText(sale.items)} ${sale.items === 1 ? 'is' : 'are'} ${off}`;
+    const what = `Get ${off} ${itemsText(sale.items)}`;
 
     if (sale.ends_at === null) {
         return `${what}.`;
@@ -153,12 +153,14 @@ export default function StoreSpotlight({
 
                     <div className="px-6 pt-6 pb-7 sm:px-11">
                         <DialogPrimitive.Title className="text-3xl font-black tracking-tight">
-                            {sale ? 'Wear STI for less' : 'Back in stock'}
+                            {sale ? 'STI Merch Sale' : 'Back in Stock'}
                         </DialogPrimitive.Title>
                         <DialogPrimitive.Description className="mt-1.5 text-base text-blue-100">
                             {sale
                                 ? saleText(sale)
-                                : `${itemsText(items.length)} you can buy again. Get yours before ${items.length === 1 ? 'it sells' : 'they sell'} out.`}
+                                : items.length === 1
+                                  ? 'This item is available again.'
+                                  : 'These items are available again.'}
                         </DialogPrimitive.Description>
 
                         {open && sale !== null && sale.ends_at !== null && (
@@ -200,25 +202,28 @@ function TimeLeft({ until, onEnd }: { until: Date; onEnd: () => void }) {
     }
 
     return (
-        <div
-            role="timer"
-            aria-label={`The sale ends in ${left[0]} days and ${left[1]} hours`}
-            className="mt-4 flex justify-center gap-2"
-        >
-            {['Days', 'Hours', 'Minutes', 'Seconds'].map((unit, index) => (
-                <span
-                    key={unit}
-                    aria-hidden="true"
-                    className="w-19 rounded-xl bg-white/12 py-2"
-                >
-                    <span className="block text-2xl leading-7 font-black tabular-nums">
-                        {String(left[index]).padStart(2, '0')}
+        <>
+            <p className="mt-4 text-sm font-bold text-blue-100">Sale ends in</p>
+            <div
+                role="timer"
+                aria-label={`The sale ends in ${left[0]} days and ${left[1]} hours`}
+                className="mt-1.5 flex justify-center gap-2"
+            >
+                {['Days', 'Hours', 'Minutes', 'Seconds'].map((unit, index) => (
+                    <span
+                        key={unit}
+                        aria-hidden="true"
+                        className="w-19 rounded-xl bg-white/12 py-2"
+                    >
+                        <span className="block text-2xl leading-7 font-black tabular-nums">
+                            {String(left[index]).padStart(2, '0')}
+                        </span>
+                        <span className="text-xs font-bold text-blue-100">
+                            {unit}
+                        </span>
                     </span>
-                    <span className="text-xs font-bold text-blue-100">
-                        {unit}
-                    </span>
-                </span>
-            ))}
-        </div>
+                ))}
+            </div>
+        </>
     );
 }

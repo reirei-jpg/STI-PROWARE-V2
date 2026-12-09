@@ -163,6 +163,10 @@ export type CartLine = {
     /** The product's Most per buyer stops it first. */
     stopped_by_product: boolean;
     unit_price_centavos: number | null;
+    /** The price before the sale, shown crossed out (null for a set). */
+    normal_unit_price_centavos: number | null;
+    /** Another size, color or pack can be chosen in the cart (not for a set). */
+    can_change_choice: boolean;
     on_sale: boolean;
     line_total_centavos: number;
     /** What to fix before the order can be placed. */

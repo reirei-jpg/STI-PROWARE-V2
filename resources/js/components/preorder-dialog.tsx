@@ -379,7 +379,7 @@ function PreorderForm({
                         {!restock && details.early_bird && (
                             <p className="text-xs font-black text-red-600">
                                 {details.early_bird.pieces_left > 0
-                                    ? `Early bird: ${formatPeso(details.early_bird.price_centavos)} each, kept for the next ${details.early_bird.pieces_left} pcs preordered`
+                                    ? `Early-bird price: ${formatPeso(details.early_bird.price_centavos)} each for the next ${details.early_bird.pieces_left} pcs preordered`
                                     : 'The early-bird pieces are all taken.'}
                             </p>
                         )}
@@ -523,7 +523,7 @@ function PreorderForm({
 
                 <p className="rounded-xl bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
                     {restock
-                        ? 'This item is out of stock. Preorder it: you are notified when it is back in stock. If you preorder the same size again, the added pieces wait behind those already in line.'
+                        ? 'This item is out of stock. Preorder it, and you will be notified when it is back in stock. If you preorder the same size again, the added pieces wait behind those already in line.'
                         : 'A preorder reserves the item so the PROWARE office knows how many to order. If you preorder the same size again, the added pieces wait behind those already in line.'}
                 </p>
             </div>

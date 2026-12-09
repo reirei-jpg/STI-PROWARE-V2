@@ -206,15 +206,15 @@ export default function StorefrontTile({
                         <p className="text-[11px] font-black text-red-600">
                             {product.early_bird.pieces_left > 0
                                 ? `Early bird ${formatPeso(product.early_bird.price_centavos)} · ${product.early_bird.pieces_left} of ${product.early_bird.pieces} left`
-                                : 'Early-bird pieces all taken'}
+                                : 'All early-bird pieces are taken'}
                         </p>
                     )}
 
                 {product.sold_out && product.accepts_preorders && (
                     <p className="text-[11px] font-bold text-amber-700">
                         {product.available_soon
-                            ? 'Available soon · preorder to be first'
-                            : 'Out of stock · preorder to be notified'}
+                            ? 'Available soon · Preorder to be first in line'
+                            : 'Out of stock · Preorder to get notified'}
                     </p>
                 )}
 

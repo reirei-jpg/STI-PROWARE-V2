@@ -165,6 +165,74 @@ final class Cart
     }
 
     /**
+     * Change a line's size or color, or piece or pack, in the cart (9 Dec
+     * 2026, the cart page's choice box): the same quantity and tick, checked
+     * like Add to Cart. When the cart already has the new choice, the two
+     * become one line. A uniform set is not changed here.
+     *
+     * @throws ValidationException when it cannot be had in that choice
+     */
+    public function changeChoice(CartItem $line, ProductVariant $variant, ?ProductPack $pack): CartItem
+    {
+        if ($line->product_variant_id === $variant->id && $line->product_pack_id === $pack?->id) {
+            return $line;
+        }
+
+        return DB::transaction(function () use ($line, $variant, $pack): CartItem {
+            $student = $line->student;
+            $selected = $line->selected;
+            $line->delete();
+
+            $changed = $this->add($student, $variant, $pack, $line->quantity);
+            $changed->update(['selected' => $selected || $changed->wasRecentlyCreated === false]);
+
+            return $changed;
+        });
+    }
+
+    /**
+     * "STI Classic Tee (Black / M) has been changed to White / L.", or with a
+     * pack, "STI Ballpen has been changed from Box of 12 to By the piece."
+     */
+    public static function changedChoiceMessage(ProductVariant $from, ?ProductPack $fromPack, ProductVariant $to, ?ProductPack $toPack): string
+    {
+        // The piece or pack is named only when one of them is a pack.
+        $withUnit = $fromPack !== null || $toPack !== null;
+        $choice = fn (ProductVariant $variant, ?ProductPack $pack): string => implode(' · ', array_filter([
+            $variant->choices === [] ? null : $variant->label(),
+            ! $withUnit ? null : ($pack === null ? 'By the piece' : "{$pack->name} of {$pack->pieces}"),
+        ]));
+
+        // A pack named: "STI Ballpen has been changed from Box of 12 to By the piece."
+        return $withUnit
+            ? "{$from->product->name} has been changed from {$choice($from, $fromPack)} to {$choice($to, $toPack)}."
+            : "{$from->displayName()} has been changed to {$choice($to, $toPack)}.";
+    }
+
+    /**
+     * Take the ticked lines out of the cart together (a set's two lines go
+     * together). Other students' lines are never touched.
+     *
+     * @param  list<int>  $cartItemIds
+     * @return int how many items (a set counts once) were removed
+     */
+    public function removeMany(User $student, array $cartItemIds): int
+    {
+        $lines = $student->cartItems()->whereKey($cartItemIds)->get();
+
+        if ($lines->isEmpty()) {
+            throw ValidationException::withMessages(['cart' => 'These items are no longer in your cart.']);
+        }
+
+        $setKeys = $lines->pluck('set_key')->filter()->unique();
+        $student->cartItems()
+            ->where(fn (Builder $query) => $query->whereKey($lines->modelKeys())->orWhereIn('set_key', $setKeys))
+            ->delete();
+
+        return $lines->whereNull('set_key')->count() + $setKeys->count();
+    }
+
+    /**
      * Take a line out of the cart; for a set, both its lines.
      */
     public function remove(CartItem $line): void

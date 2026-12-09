@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\AddSetToCartRequest;
 use App\Http\Requests\AddToCartRequest;
+use App\Http\Requests\ChangeCartChoiceRequest;
 use App\Http\Requests\ChangeCartQuantityRequest;
+use App\Http\Requests\RemoveCartItemsRequest;
 use App\Http\Requests\SelectCartItemsRequest;
 use App\Models\CartItem;
 use App\Models\Product;
@@ -13,6 +15,7 @@ use App\Services\Shop\Cart;
 use App\Services\Shop\CartView;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -86,6 +89,43 @@ class CartController extends Controller
         abort_unless($cartItem->user_id === $request->user()->id, 404);
 
         $cart->changeQuantity($cartItem, $request->integer('quantity'));
+
+        return back();
+    }
+
+    /**
+     * Another size or color, or piece or pack, for a line (the cart page's
+     * choice box).
+     */
+    public function changeChoice(ChangeCartChoiceRequest $request, CartItem $cartItem, Cart $cart): RedirectResponse
+    {
+        $from = $cartItem->variant;
+        $fromPack = $cartItem->pack;
+
+        $cart->changeChoice($cartItem, $request->variant(), $request->pack());
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => Cart::changedChoiceMessage($from, $fromPack, $request->variant(), $request->pack()),
+        ]);
+
+        return back();
+    }
+
+    /**
+     * Remove the ticked lines together.
+     */
+    public function destroyMany(RemoveCartItemsRequest $request, Cart $cart): RedirectResponse
+    {
+        try {
+            $removed = $cart->removeMany($request->user(), $request->cartItemIds());
+            Inertia::flash('toast', [
+                'type' => 'success',
+                'message' => ($removed === 1 ? '1 item has' : "{$removed} items have").' been removed from your cart.',
+            ]);
+        } catch (ValidationException $refused) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => $refused->validator->errors()->first()]);
+        }
 
         return back();
     }

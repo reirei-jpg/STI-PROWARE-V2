@@ -122,11 +122,11 @@ export default function StorefrontHome({
                             onSale.map((product) => product.sale_ends_at),
                         )}
                         endsLabel={['Ends in', 'First one ends in']}
-                        endedText="A sale has ended. The prices are up to date now."
+                        endedText="A sale has just ended. The prices have been updated."
                         dotClassName="bg-red-600"
                         products={onSale}
                         all={filters.view === 'on_sale'}
-                        emptyText="Nothing on sale right now. Check back for lower prices."
+                        emptyText="Nothing is on sale right now. Check back soon for new deals."
                         onView={setViewing}
                     />
                 )}
@@ -149,7 +149,7 @@ export default function StorefrontHome({
                                 ),
                         )}
                         endsLabel={['Closes in', 'First one closes in']}
-                        endedText="Preorders for some items have closed. The list is up to date now."
+                        endedText="Preorders for some items have closed. The list has been updated."
                         dotClassName="bg-amber-400"
                         products={comingSoon}
                         all={filters.view === 'preorder'}
@@ -167,8 +167,9 @@ export default function StorefrontHome({
                     ) : (
                         filters.view === 'uniform_sets' && (
                             <EmptyBox>
-                                No uniform sets right now. Uniforms sold by the
-                                piece are in All Merchandise.
+                                No uniform sets are available right now. You can
+                                buy uniform pieces separately in All
+                                Merchandise.
                             </EmptyBox>
                         )
                     ))}
@@ -269,9 +270,9 @@ function WelcomeBanner({
                 </h1>
                 <p className="mt-2 text-[0.94rem] leading-6 text-blue-100">
                     {isStaff
-                        ? 'You are signed in with a staff account, so you can browse the store as buyers see it. Buying is for students and STI staff.'
+                        ? 'You are signed in as PROWARE personnel, so you can browse but not buy. Only students and STI staff can buy.'
                         : (waiting[0]?.text ??
-                          'Order online, pay at the cashier, then claim it at the PROWARE office.')}
+                          'Order online, pay at the cashier, then claim your items at the PROWARE office.')}
                 </p>
                 <div className="mt-4 flex flex-wrap gap-2">
                     {waiting.length > 0 ? (
@@ -741,8 +742,8 @@ function MerchandiseFeed({
               filters.type === null &&
               otherSectionsMatch ? (
                 <EmptyBox>
-                    No other merchandise matches &ldquo;{filters.search}
-                    &rdquo;. The matches are above.
+                    No other items match &ldquo;{filters.search}
+                    &rdquo;. See the results above.
                 </EmptyBox>
             ) : merchandise.data.length === 0 ? (
                 <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
@@ -752,7 +753,7 @@ function MerchandiseFeed({
                         filters.find === null &&
                         typeLabel
                             ? `No ${typeLabel} to show right now`
-                            : 'No merchandise matches'}
+                            : 'No items match'}
                     </h3>
                     <p className="mx-auto mt-1 max-w-md text-sm text-slate-500">
                         Try another name or type, or show all merchandise.

@@ -119,7 +119,7 @@ export default function MyOrders({
                     <SummaryCard
                         title="Released"
                         value={statusCounts.picked_up}
-                        description="Paid and handed over to you"
+                        description="Paid and released to you"
                         icon={CheckCircle2}
                         tone="slate"
                         href={tabHref('past')}
@@ -391,7 +391,7 @@ function currentStatus(order: MyOrder): { label: string; description: string } {
         case 'picked_up':
             return {
                 label: 'Released',
-                description: `You paid and got your items on ${formatDateOrdered(order.picked_up_at)}.`,
+                description: `You paid and received your items on ${formatDateOrdered(order.picked_up_at)}.`,
             };
         default:
             return order.expired

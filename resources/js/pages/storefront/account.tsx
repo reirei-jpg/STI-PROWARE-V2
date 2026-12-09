@@ -16,8 +16,9 @@ export default function Account({ passwordRules }: { passwordRules: string }) {
                     My Account
                 </h1>
                 <p className="mt-2 text-sm leading-6 text-slate-500">
-                    Your name on the issuance slip, and the password you sign in
-                    with on the website and the phone app.
+                    Your name as it appears on the issuance slip, and the
+                    password you use to sign in on the website and the phone
+                    app.
                 </p>
             </div>
 

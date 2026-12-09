@@ -148,14 +148,14 @@ export default function StorefrontProductDialog({
                                 </DialogTitle>
                                 <DialogDescription className="text-sm text-slate-500">
                                     {comingSoon
-                                        ? 'Coming soon · preorder it now'
+                                        ? 'Coming soon · Preorder it now'
                                         : shown.sold_out
                                           ? shown.available_soon
                                               ? shown.accepts_preorders
-                                                  ? 'Available soon · preorder it to be first'
+                                                  ? 'Available soon · Preorder now to be first in line'
                                                   : 'Available soon'
                                               : shown.accepts_preorders
-                                                ? 'Out of stock · preorder it to be notified when it is back'
+                                                ? 'Out of stock · Preorder now and get notified when it is back'
                                                 : 'Out of stock for now'
                                           : shown.sale_ends_at
                                             ? `On sale · ${saleEndsText(shown.sale_ends_at).toLowerCase()}`
@@ -319,14 +319,14 @@ export default function StorefrontProductDialog({
                                                     details.most_per_buyer,
                                                     'Piece',
                                                 )}{' '}
-                                                per buyer, so more buyers get
-                                                one
+                                                per buyer so more students can
+                                                get one
                                             </p>
                                         )}
                                         {hasOptions && (
                                             <p className="text-xs text-slate-500">
                                                 {takesPreorders
-                                                    ? 'Choose yours when you click Preorder.'
+                                                    ? 'Choose your size when you click Preorder.'
                                                     : 'Crossed out means none are left; you can preorder those when you click Add to Cart.'}
                                             </p>
                                         )}

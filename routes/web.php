@@ -64,6 +64,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::patch('cart-selection', [CartController::class, 'select'])->name('cart.select');
         Route::patch('cart/{cartItem}', [CartController::class, 'update'])->name('cart.update');
         Route::delete('cart/{cartItem}', [CartController::class, 'destroy'])->name('cart.destroy');
+        Route::patch('cart/{cartItem}/choice', [CartController::class, 'changeChoice'])->name('cart.change-choice');
+        Route::delete('cart-selection', [CartController::class, 'destroyMany'])->name('cart.destroy-many');
         Route::get('wishlist', [WishlistController::class, 'index'])->name('wishlist.index');
         Route::post('merchandise/{product}/wishlist', [WishlistController::class, 'store'])->name('wishlist.store');
         Route::post('merchandise/{product}/heart', [WishlistController::class, 'toggle'])->name('wishlist.toggle');
