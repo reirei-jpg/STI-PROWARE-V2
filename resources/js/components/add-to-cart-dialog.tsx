@@ -213,20 +213,32 @@ function AddToCartDialog({
     );
 }
 
-/** The top of the window: the photo, the name and what is under it. */
-function PickerTop({
+/**
+ * The top of the window: the photo, the name and what is under it. The
+ * Preorder window uses it too, in yellow with a PREORDER badge.
+ */
+export function PickerTop({
     photoUrl,
     name,
     percentOff = null,
+    preorder = false,
     children,
 }: {
     photoUrl: string | null;
     name: string;
     percentOff?: number | null;
+    preorder?: boolean;
     children?: ReactNode;
 }) {
     return (
-        <div className="relative flex gap-4 border-b border-[#e8eef7] bg-linear-to-b from-[#eef5ff] to-white p-[18px] pr-14">
+        <div
+            className={cn(
+                'relative flex gap-4 border-b bg-linear-to-b to-white p-[18px] pr-14',
+                preorder
+                    ? 'border-[#f3e8c8] from-[#fff7e0]'
+                    : 'border-[#e8eef7] from-[#eef5ff]',
+            )}
+        >
             <span className="relative size-[108px] shrink-0">
                 {photoUrl ? (
                     <img
@@ -239,7 +251,12 @@ function PickerTop({
                         <ShoppingCart size={30} />
                     </span>
                 )}
-                {percentOff !== null && (
+                {preorder && (
+                    <span className="absolute bottom-1.5 left-1.5 rounded-full bg-[#FFC107] px-2 py-1 text-[11px] font-black text-amber-950 shadow-[0_3px_8px_rgba(0,0,0,.2)]">
+                        PREORDER
+                    </span>
+                )}
+                {!preorder && percentOff !== null && (
                     <span className="absolute bottom-1.5 left-1.5 rounded-full bg-[#FFD400] px-2 py-1 text-xs font-black text-slate-900 shadow-[0_3px_8px_rgba(0,0,0,.2)]">
                         −{percentOff}%
                     </span>
@@ -250,8 +267,9 @@ function PickerTop({
                     {name}
                 </DialogTitle>
                 <DialogDescription className="sr-only">
-                    Choose the size or color and how many, then add it to your
-                    cart.
+                    {preorder
+                        ? 'Choose the size or color and how many to preorder.'
+                        : 'Choose the size or color and how many, then add it to your cart.'}
                 </DialogDescription>
                 {children}
             </div>
@@ -276,7 +294,7 @@ type CartLine = {
 type PickerVariant = StorefrontProductDetails['variants'][number];
 
 /** A small round tag: the stock left, or why it cannot be had. */
-function StockPill({ text, tone }: { text: string; tone: string }) {
+export function StockPill({ text, tone }: { text: string; tone: string }) {
     return (
         <span
             data-test="stock-left"
