@@ -187,6 +187,30 @@ final class StorefrontFeed
     }
 
     /**
+     * The live tags on the store menu (10 Dec 2026): how much is off in On
+     * Sale ("20% OFF", or the most when it differs), and when the first
+     * preorder closes ("11 days"). Worked out again every minute.
+     *
+     * @return array{sale_percent: int|null, sale_up_to: bool, on_sale: bool, preorders_open: bool, preorders_close_on: string|null}
+     */
+    public static function menuTags(): array
+    {
+        return Cache::remember('storefront.menu-tags', now()->addMinute(), function (): array {
+            $sale = self::salePopup();
+            $open = collect(self::comingSoon(null, self::VIEW_ALL_LIMIT))->where('accepts_preorders', true);
+
+            return [
+                'sale_percent' => $sale['percent'] ?? null,
+                'sale_up_to' => $sale !== null && ! $sale['same_percent'],
+                'on_sale' => $sale !== null,
+                'preorders_open' => $open->isNotEmpty(),
+                // The soonest close; a preorder without a close date has no countdown.
+                'preorders_close_on' => $open->pluck('preorders_close_on')->filter()->sort()->first(),
+            ];
+        });
+    }
+
+    /**
      * The fanned cards on the website's banner, changing by themselves: what
      * sold the most in the last DECK_DAYS days, then the rest of All
      * Merchandise; each with a photo and pieces to buy. The best sellers are
