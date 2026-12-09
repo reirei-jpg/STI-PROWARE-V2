@@ -1,30 +1,36 @@
 import { Head, Link, router } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
 import {
+    ArrowLeft,
+    Ban,
+    Banknote,
     CheckCircle2,
-    Clock3,
+    Clock,
+    LoaderCircle,
     PackageOpen,
     PackageX,
     Pencil,
     Receipt,
+    Search,
     ShoppingBag,
-    Store,
+    ShoppingCart,
+    X,
     XCircle,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import StudentPreorderController from '@/actions/App/Http/Controllers/StudentPreorderController';
+import { useAddToCart } from '@/components/add-to-cart-dialog';
 import ConfirmDialog from '@/components/confirm-dialog';
 import EditPreorderDialog from '@/components/edit-preorder-dialog';
 import Pagination from '@/components/pagination';
-import { formatDateOrdered, formatDateTime, formatPeso } from '@/lib/format';
-import { formatUnits } from '@/lib/units';
+import { formatDateOrdered, formatPeso } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { home } from '@/routes';
-import type { Paginated } from '@/types';
+import type { Paginated, StorefrontTileProduct } from '@/types';
 
 type MyPreorder = {
     id: number;
-    /** Preorders placed with one press of Preorder share it (one card). */
+    /** Preorders placed with one press of Preorder share it (and its slip). */
     batch: string;
     product_id: number;
     product_variant_id: number;
@@ -55,15 +61,11 @@ type MyPreorder = {
     can_cancel: boolean;
     /** Its size, color or quantity can still be changed. */
     can_edit: boolean;
-    /** When the buyer last changed it. */
     edited_at: string | null;
     created_at: string | null;
-    /** When the student was told it arrived. */
     arrived_at: string | null;
-    /** When the student was told it will not be restocked. */
     not_restocked_at: string | null;
     not_restocked_reason: string | null;
-    /** The order the held pieces went into. */
     order_id: number | null;
     order_number: string | null;
     order_status: 'placed' | 'paid' | 'picked_up' | 'cancelled' | null;
@@ -75,409 +77,395 @@ type MyPreorder = {
     slip_id: number | null;
     slip_number: string | null;
     slip_paid: boolean;
-    /** What to pay, or what was paid. */
     slip_amount_centavos: number | null;
     paid_on: string | null;
+    /** Arrived and not bought yet: the store tile, so Add to Cart opens it. */
+    product: StorefrontTileProduct | null;
 };
 
-/** Each status's words, icon and V1 colors. */
-const statusLooks: Record<
-    MyPreorder['status'],
-    { label: string; icon: LucideIcon; badge: string; iconBox: string }
-> = {
-    active: {
-        label: 'Waiting to Arrive',
-        icon: Clock3,
-        badge: 'border-amber-200 bg-amber-50 text-amber-700',
-        iconBox: 'bg-amber-100 text-amber-700',
-    },
-    arrived: {
-        label: 'Arrived',
-        icon: CheckCircle2,
-        badge: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-        iconBox: 'bg-emerald-100 text-emerald-700',
-    },
-    cancelled: {
-        label: 'Cancelled',
-        icon: XCircle,
-        badge: 'border-slate-200 bg-slate-50 text-slate-600',
-        iconBox: 'bg-slate-200 text-slate-600',
-    },
-    not_restocked: {
-        label: 'Not Restocked',
-        icon: PackageX,
-        badge: 'border-red-200 bg-red-50 text-red-700',
-        iconBox: 'bg-red-100 text-red-700',
-    },
-    held: {
-        label: 'Ready to Pick Up',
-        icon: CheckCircle2,
-        badge: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-        iconBox: 'bg-emerald-100 text-emerald-700',
-    },
-    ordered: {
-        label: 'Ordered',
-        icon: ShoppingBag,
-        badge: 'border-blue-200 bg-blue-50 text-blue-700',
-        iconBox: 'bg-blue-100 text-blue-700',
-    },
-    hold_ended: {
-        label: 'Hold Ended',
-        icon: Clock3,
-        badge: 'border-slate-200 bg-slate-50 text-slate-600',
-        iconBox: 'bg-slate-200 text-slate-600',
-    },
-    not_paid: {
-        label: 'Not Paid in Time',
-        icon: XCircle,
-        badge: 'border-red-200 bg-red-50 text-red-700',
-        iconBox: 'bg-red-100 text-red-700',
-    },
-};
+type Tab = 'all' | 'to_pay' | 'waiting' | 'arrived' | 'cancelled';
+
+const TABS: { value: Tab; label: string }[] = [
+    { value: 'all', label: 'All' },
+    { value: 'to_pay', label: 'To Pay' },
+    { value: 'waiting', label: 'Waiting to Arrive' },
+    { value: 'arrived', label: 'Arrived' },
+    { value: 'cancelled', label: 'Cancelled' },
+];
+
+const CLOSED: MyPreorder['status'][] = [
+    'cancelled',
+    'not_restocked',
+    'hold_ended',
+    'not_paid',
+];
+
+/** "Dec 20" (the year only when it is not this year). */
+function shortDate(date: string): string {
+    return formatDateOrdered(date).replace(`, ${new Date().getFullYear()}`, '');
+}
+
+/** The status tag (V1 colors) and the short line under it that says what is next. */
+function statusOf(row: MyPreorder): {
+    label: string;
+    icon: LucideIcon;
+    tone: string;
+    note: string | null;
+} {
+    switch (row.status) {
+        case 'active':
+            return row.slip_id !== null && !row.slip_paid
+                ? {
+                      label: 'To Pay',
+                      icon: Banknote,
+                      tone: 'bg-orange-100 text-orange-700',
+                      note: `${row.pay_until ? `Pay by ${shortDate(row.pay_until)}` : 'Pay at the cashier'}${row.waiting_for_restock ? ' · Back order' : ''}`,
+                  }
+                : {
+                      label: 'Waiting to Arrive',
+                      icon: Clock,
+                      tone: 'bg-blue-100 text-blue-700',
+                      note: [
+                          row.slip_paid ? 'Paid' : null,
+                          row.expected_arrival
+                              ? `Arrives ${row.expected_arrival}`
+                              : row.waiting_for_restock
+                                ? 'Waiting for restock'
+                                : null,
+                      ]
+                          .filter(Boolean)
+                          .join(' · '),
+                  };
+        case 'held':
+            return {
+                label: 'Ready to Pick Up',
+                icon: CheckCircle2,
+                tone: 'bg-emerald-100 text-emerald-700',
+                note: 'Show your slip at the PROWARE office',
+            };
+        case 'arrived':
+            return {
+                label: 'Arrived',
+                icon: CheckCircle2,
+                tone: 'bg-emerald-100 text-emerald-700',
+                note: 'Order it before it sells out',
+            };
+        case 'ordered':
+            return {
+                label: 'Ordered',
+                icon: ShoppingBag,
+                tone: 'bg-indigo-100 text-indigo-700',
+                note: row.order_number ? `In order ${row.order_number}` : null,
+            };
+        case 'not_restocked':
+            return {
+                label: 'Not Restocked',
+                icon: PackageX,
+                tone: 'bg-red-100 text-red-700',
+                note: row.not_restocked_reason,
+            };
+        case 'not_paid':
+            return {
+                label: 'Not Paid in Time',
+                icon: XCircle,
+                tone: 'bg-red-100 text-red-700',
+                note: 'The slip was not paid before the deadline',
+            };
+        case 'hold_ended':
+            return {
+                label: 'Hold Ended',
+                icon: Clock,
+                tone: 'bg-slate-100 text-slate-600',
+                note: 'Not picked up in time',
+            };
+        default:
+            return {
+                label: 'Cancelled',
+                icon: Ban,
+                tone: 'bg-slate-100 text-slate-600',
+                note: null,
+            };
+    }
+}
+
+/** What the row costs: its early-bird pieces at that price, the rest at the price on the day. */
+function totalOf(row: MyPreorder): number | null {
+    if (row.preordered_price_centavos === null) {
+        return null;
+    }
+
+    const early =
+        row.early_bird_price_centavos === null
+            ? 0
+            : Math.min(row.early_bird_pieces, row.quantity);
+
+    return (
+        early * (row.early_bird_price_centavos ?? 0) +
+        (row.quantity - early) * row.preordered_price_centavos
+    );
+}
+
+const COLUMNS =
+    'lg:grid-cols-[minmax(0,1fr)_120px_96px_52px_104px_200px_190px]';
 
 /**
- * The student's preorders, laid out like V1's My Preorders: three counts
- * (Waiting to Arrive, Arrived, Cancelled or not restocked), then a card per
- * preorder with the item on the left and, on the right, what its status
- * means and what to do: wait (Cancel while it can be cancelled) or buy it
- * once it arrived. A sold-out size waits for a restock; the PROWARE office
- * may close it as not restocked, with a reason.
+ * My Preorders (10 Dec 2026, the user's chosen table): the tabs and the
+ * search together in one box, then one row per size or color with its
+ * photo, the day it was preordered, its slip, how many, the total and what
+ * is next; View Slip, Change and Cancel while it waits, Add to Cart once it
+ * has arrived. Ten rows a page.
  */
 export default function MyPreorders({
     preorders,
+    counts,
+    filters,
 }: {
     preorders: Paginated<MyPreorder>;
+    counts: Record<Tab, number>;
+    filters: { tab: Tab; search: string | null };
 }) {
-    const count = (status: MyPreorder['status']) =>
-        preorders.data.filter((preorder) => preorder.status === status).length;
     const [editing, setEditing] = useState<MyPreorder | null>(null);
+    const [search, setSearch] = useState(filters.search ?? '');
+    const [searching, setSearching] = useState(false);
+    const first = useRef(true);
+
+    const visit = (query: { tab?: Tab; search?: string }) =>
+        router.get(
+            StudentPreorderController.index().url,
+            {
+                ...(query.tab && query.tab !== 'all' ? { tab: query.tab } : {}),
+                ...(query.search ? { search: query.search } : {}),
+            },
+            {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+                onStart: () => setSearching(true),
+                onFinish: () => setSearching(false),
+            },
+        );
+
+    // The list follows the search box after a short pause in typing.
+    useEffect(() => {
+        if (first.current) {
+            first.current = false;
+
+            return;
+        }
+
+        const timer = window.setTimeout(
+            () => visit({ tab: filters.tab, search: search.trim() }),
+            400,
+        );
+
+        return () => window.clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [search]);
 
     return (
         <>
             <Head title="My Preorders" />
 
-            <div className="space-y-7">
-                <div>
-                    <p className="flex items-center gap-2 text-sm font-bold tracking-wide text-[#0D6EFD] uppercase">
-                        <ShoppingBag size={17} />
-                        STI PROWARE
-                    </p>
-                    <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-900">
-                        My Preorders
-                    </h1>
-                    <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-                        Items you reserved before they arrived or while they
-                        were out of stock. Pay at the cashier with each preorder
-                        slip. You will be notified when your items arrive.
-                        Payments are non-refundable.
-                    </p>
-                </div>
+            <div className="mb-3.5 flex flex-wrap items-center gap-x-3 gap-y-3">
+                <h1 className="flex items-center gap-2.5 text-xl font-black tracking-tight text-slate-900">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#FFC107] text-amber-950">
+                        <Clock className="size-5" />
+                    </span>
+                    My Preorders
+                </h1>
+                <Link
+                    href={home()}
+                    className="ml-auto inline-flex h-10 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-black text-slate-800 transition hover:bg-slate-50 active:scale-95"
+                >
+                    <ArrowLeft size={17} />
+                    Back to the Store
+                </Link>
+            </div>
 
-                <div className="grid gap-4 sm:grid-cols-3">
-                    <SummaryCard
-                        label="Waiting to Arrive"
-                        value={count('active')}
-                        icon={Clock3}
-                        tone="amber"
-                    />
-                    <SummaryCard
-                        label="Arrived"
-                        value={
-                            count('arrived') + count('held') + count('ordered')
-                        }
-                        icon={CheckCircle2}
-                        tone="green"
-                    />
-                    <SummaryCard
-                        label="Cancelled / Not Restocked"
-                        value={
-                            count('cancelled') +
-                            count('not_restocked') +
-                            count('hold_ended') +
-                            count('not_paid')
-                        }
-                        icon={XCircle}
-                        tone="slate"
-                    />
+            {counts.all === 0 ? (
+                <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
+                    <PackageOpen size={40} className="mx-auto text-slate-300" />
+                    <h2 className="mt-3 text-lg font-black text-slate-800">
+                        No preorders yet
+                    </h2>
+                    <p className="mx-auto mt-1 max-w-md text-sm text-slate-500">
+                        Press Preorder on an item in the store to reserve it. It
+                        will appear here so you can see when it arrives.
+                    </p>
+                    <Link
+                        href={home({ query: { view: 'preorder' } })}
+                        className="mt-5 inline-flex h-11 items-center rounded-xl bg-[#0D6EFD] px-5 text-sm font-black text-white transition hover:bg-blue-700 active:scale-95"
+                    >
+                        See Preorders
+                    </Link>
                 </div>
+            ) : (
+                <>
+                    <div className="rounded-2xl border border-[#dbe3ee] bg-white shadow-[0_1px_4px_rgba(15,23,42,.05)]">
+                        <nav
+                            aria-label="Preorder status"
+                            className="flex [scrollbar-width:none] gap-0.5 overflow-x-auto px-2"
+                        >
+                            {TABS.map((tab) => {
+                                const open = tab.value === filters.tab;
 
-                <div>
-                    <div className="mb-4 flex items-center justify-between">
-                        <div>
-                            <h2 className="text-lg font-black text-slate-900">
-                                Your Preorders
-                            </h2>
-                            <p className="mt-1 text-sm text-slate-500">
-                                What you reserved and where it is now.
-                            </p>
+                                return (
+                                    <Link
+                                        key={tab.value}
+                                        href={StudentPreorderController.index({
+                                            query: {
+                                                ...(tab.value === 'all'
+                                                    ? {}
+                                                    : { tab: tab.value }),
+                                                ...(filters.search
+                                                    ? { search: filters.search }
+                                                    : {}),
+                                            },
+                                        })}
+                                        preserveScroll
+                                        aria-current={open ? 'page' : undefined}
+                                        className={cn(
+                                            'flex h-[54px] shrink-0 items-center gap-2 border-b-3 px-3.5 font-extrabold whitespace-nowrap transition',
+                                            open
+                                                ? 'border-[#0D6EFD] text-[#0D4FB8]'
+                                                : 'border-transparent text-slate-600 hover:text-slate-900',
+                                        )}
+                                    >
+                                        {tab.label}
+                                        <span
+                                            className={cn(
+                                                'inline-flex h-5 min-w-[22px] items-center justify-center rounded-full px-1.5 text-[11.5px] font-black',
+                                                open
+                                                    ? 'bg-[#0D6EFD] text-white'
+                                                    : 'bg-[#eef2f7] text-slate-600',
+                                            )}
+                                        >
+                                            {counts[tab.value]}
+                                        </span>
+                                    </Link>
+                                );
+                            })}
+                        </nav>
+                        <div className="px-4 pt-1 pb-3">
+                            <label className="flex h-10 w-full max-w-80 items-center gap-2 rounded-[11px] border-[1.5px] border-slate-200 px-3 text-slate-400 transition focus-within:border-blue-400">
+                                {searching ? (
+                                    <LoaderCircle
+                                        size={16}
+                                        className="animate-spin"
+                                    />
+                                ) : (
+                                    <Search size={16} />
+                                )}
+                                <input
+                                    value={search}
+                                    onChange={(event) =>
+                                        setSearch(event.target.value)
+                                    }
+                                    maxLength={100}
+                                    placeholder="Search your preorders"
+                                    aria-label="Search your preorders by item or slip number"
+                                    className="w-full bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400"
+                                />
+                                {search !== '' && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setSearch('')}
+                                        aria-label="Clear the search"
+                                        title="Clear the search"
+                                        className="flex size-6 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                                    >
+                                        <X size={14} />
+                                    </button>
+                                )}
+                            </label>
                         </div>
-                        <span className="rounded-full bg-slate-200 px-3 py-1 text-xs font-bold text-slate-600">
-                            {preorders.total}{' '}
-                            {preorders.total === 1 ? 'Preorder' : 'Preorders'}
-                        </span>
                     </div>
 
-                    {preorders.data.length === 0 ? (
-                        <div className="rounded-3xl border border-slate-200 bg-white px-6 py-16 text-center shadow-sm">
-                            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
-                                <PackageOpen size={28} />
+                    <div className="mt-3 rounded-[18px] border border-[#dbe3ee] bg-white shadow-[0_1px_4px_rgba(15,23,42,.06)]">
+                        <div
+                            className={cn(
+                                'hidden h-11 items-center gap-3.5 rounded-t-[17px] bg-blue-50 px-4 text-[13px] font-extrabold text-blue-800 lg:grid',
+                                COLUMNS,
+                            )}
+                        >
+                            <span>Item</span>
+                            <span>Preordered</span>
+                            <span>Slip</span>
+                            <span className="text-center">Qty</span>
+                            <span className="text-right">Total</span>
+                            <span className="pl-2">Status</span>
+                            <span />
+                        </div>
+
+                        {preorders.data.length === 0 ? (
+                            <div className="px-6 py-12 text-center">
+                                <p className="text-sm font-semibold text-slate-500">
+                                    {filters.search
+                                        ? `No preorders match “${filters.search}”.`
+                                        : 'No preorders here.'}
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        filters.search
+                                            ? setSearch('')
+                                            : visit({})
+                                    }
+                                    className="mt-3 inline-flex h-10 items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-black text-slate-800 transition hover:bg-slate-50 active:scale-95"
+                                >
+                                    {filters.search
+                                        ? 'Clear the Search'
+                                        : 'Show All'}
+                                </button>
                             </div>
-                            <h2 className="mt-5 text-lg font-black text-slate-900">
-                                No preorders yet
-                            </h2>
-                            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-                                Press Preorder on an item in the store to
-                                reserve it. It will appear here so you can see
-                                when it arrives.
-                            </p>
-                            <Link
-                                href={home({ query: { view: 'preorder' } })}
-                                className="mt-6 inline-flex items-center justify-center rounded-xl bg-[#0D6EFD] px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-700"
-                            >
-                                See Preorders
-                            </Link>
-                        </div>
-                    ) : (
-                        <div className="space-y-4">
-                            {batchesOf(preorders.data).map((batch) => (
-                                <PreorderBatch
-                                    key={batch.key}
-                                    rows={batch.rows}
-                                    onEdit={setEditing}
-                                />
-                            ))}
-                        </div>
-                    )}
+                        ) : (
+                            <ul className="divide-y divide-[#eef2f7]">
+                                {preorders.data.map((row) => (
+                                    <PreorderRow
+                                        key={row.id}
+                                        row={row}
+                                        onEdit={setEditing}
+                                    />
+                                ))}
+                            </ul>
+                        )}
 
-                    <EditPreorderDialog
-                        preorder={editing}
-                        onClose={() => setEditing(null)}
-                    />
+                        <Pagination
+                            pagination={preorders}
+                            itemName="preorders"
+                        />
+                    </div>
+                </>
+            )}
 
-                    {preorders.last_page > 1 && (
-                        <div className="mt-4 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-                            <Pagination
-                                pagination={preorders}
-                                itemName="preorders"
-                            />
-                        </div>
-                    )}
-                </div>
-            </div>
+            <EditPreorderDialog
+                preorder={editing}
+                onClose={() => setEditing(null)}
+            />
         </>
     );
 }
 
-const tones = {
-    amber: {
-        card: 'border-amber-200 bg-amber-50/60',
-        icon: 'bg-amber-100 text-amber-700',
-        value: 'text-amber-700',
-    },
-    green: {
-        card: 'border-emerald-200 bg-emerald-50/60',
-        icon: 'bg-emerald-100 text-emerald-700',
-        value: 'text-emerald-700',
-    },
-    slate: {
-        card: 'border-slate-200 bg-white',
-        icon: 'bg-slate-100 text-slate-600',
-        value: 'text-slate-700',
-    },
-} as const;
-
-function SummaryCard({
-    label,
-    value,
-    icon: Icon,
-    tone,
-}: {
-    label: string;
-    value: number;
-    icon: LucideIcon;
-    tone: keyof typeof tones;
-}) {
-    const style = tones[tone];
-
-    return (
-        <div
-            className={cn(
-                'flex items-center justify-between gap-4 rounded-2xl border p-5 shadow-sm',
-                style.card,
-            )}
-        >
-            <div>
-                <p className="text-sm font-bold text-slate-700">{label}</p>
-                <p className={cn('mt-2 text-3xl font-black', style.value)}>
-                    {value}
-                </p>
-            </div>
-            <div
-                className={cn(
-                    'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl',
-                    style.icon,
-                )}
-            >
-                <Icon size={20} />
-            </div>
-        </div>
-    );
-}
-
-/** Preorders placed with one press of Preorder, one after another in the list. */
-function batchesOf(
-    preorders: MyPreorder[],
-): { key: string; rows: MyPreorder[] }[] {
-    const batches: { key: string; rows: MyPreorder[] }[] = [];
-
-    for (const preorder of preorders) {
-        const last = batches[batches.length - 1];
-
-        if (last && last.key === preorder.batch) {
-            last.rows.push(preorder);
-        } else {
-            batches.push({ key: preorder.batch, rows: [preorder] });
-        }
-    }
-
-    return batches;
-}
-
-/**
- * One card per press of Preorder, kept minimal like an online shop's order:
- * the item's photo, name and date once on top, then one line per size or
- * color with its status and buttons, and the price note once at the bottom.
- */
-function PreorderBatch({
-    rows,
+function PreorderRow({
+    row,
     onEdit,
 }: {
-    rows: MyPreorder[];
-    onEdit: (preorder: MyPreorder) => void;
+    row: MyPreorder;
+    onEdit: (row: MyPreorder) => void;
 }) {
-    const first = rows[0];
-    const closed = rows.every(
-        (row) =>
-            row.status === 'cancelled' ||
-            row.status === 'not_restocked' ||
-            row.status === 'hold_ended' ||
-            row.status === 'not_paid',
-    );
-
-    return (
-        <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-3">
-                <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
-                    {first.photo_url ? (
-                        <img
-                            src={first.photo_url}
-                            alt={first.product_name}
-                            className={cn(
-                                'h-full w-full object-cover',
-                                closed && 'grayscale',
-                            )}
-                        />
-                    ) : (
-                        <div className="flex h-full w-full items-center justify-center text-slate-300">
-                            <PackageOpen size={18} />
-                        </div>
-                    )}
-                </div>
-                <div className="min-w-0">
-                    <p className="truncate text-sm font-black text-slate-900">
-                        {first.product_name}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                        Preordered {formatDateTime(first.created_at)}
-                    </p>
-                </div>
-            </div>
-
-            <div className="divide-y divide-slate-100">
-                {rows.map((row) => (
-                    <PreorderLine key={row.id} preorder={row} onEdit={onEdit} />
-                ))}
-            </div>
-
-            {first.slip_id !== null &&
-                rows.some(
-                    (row) => row.status === 'active' || row.status === 'held',
-                ) && <PaymentBar preorder={first} />}
-        </article>
-    );
-}
-
-/**
- * The batch's payment, once at the bottom: what to pay at the cashier with
- * the preorder slip, or Paid (the slip is the proof of payment).
- */
-function PaymentBar({ preorder }: { preorder: MyPreorder }) {
-    return (
-        <div
-            className={cn(
-                'flex flex-wrap items-center justify-between gap-2 border-t px-5 py-2.5',
-                preorder.slip_paid
-                    ? 'border-emerald-100 bg-emerald-50/60'
-                    : 'border-amber-100 bg-amber-50/60',
-            )}
-        >
-            <p className="text-xs leading-5">
-                {preorder.slip_paid ? (
-                    <span className="font-black text-emerald-700">
-                        Paid {formatPeso(preorder.slip_amount_centavos ?? 0)}
-                        {preorder.paid_on &&
-                            ` on ${formatDateOrdered(preorder.paid_on)}`}
-                    </span>
-                ) : (
-                    <span className="font-black text-amber-800">
-                        Waiting for payment ·{' '}
-                        {formatPeso(preorder.slip_amount_centavos ?? 0)}
-                    </span>
-                )}
-                <span className="text-slate-500">
-                    {' '}
-                    · slip {preorder.slip_number}
-                    {!preorder.slip_paid &&
-                        (preorder.pay_until
-                            ? `. Pay by ${formatDateOrdered(preorder.pay_until)} at the cashier with the slip, or it is dropped. No refund after paying.`
-                            : '. Pay at the cashier with the slip. No refund after paying.')}
-                </span>
-            </p>
-            <Link
-                href={StudentPreorderController.slip(preorder.slip_id ?? 0)}
-                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 text-xs font-black text-blue-700 transition hover:bg-blue-50"
-            >
-                <Receipt size={14} />
-                View slip
-            </Link>
-        </div>
-    );
-}
-
-/**
- * One size or color in one line: size and how many, its status, and its
- * buttons. Paid pieces that arrived say they are ready to pick up with the
- * slip.
- */
-function PreorderLine({
-    preorder,
-    onEdit,
-}: {
-    preorder: MyPreorder;
-    onEdit: (preorder: MyPreorder) => void;
-}) {
+    const addToCart = useAddToCart();
     const [confirming, setConfirming] = useState(false);
     const [cancelling, setCancelling] = useState(false);
-    const look = preorder.waiting_for_restock
-        ? { ...statusLooks.active, label: 'Back Order · Waiting for Restock' }
-        : statusLooks[preorder.status];
-    const StatusIcon = look.icon;
-    const button =
-        'inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-sm font-bold transition';
+    const status = statusOf(row);
+    const StatusIcon = status.icon;
+    const closed = CLOSED.includes(row.status);
+    const total = totalOf(row);
+    const iconButton =
+        'flex size-9 shrink-0 items-center justify-center rounded-[10px] border-[1.5px] bg-white transition active:scale-90';
 
     const cancel = () => {
         setCancelling(true);
-        router.delete(StudentPreorderController.destroy(preorder.id).url, {
+        router.delete(StudentPreorderController.destroy(row.id).url, {
             preserveScroll: true,
             onFinish: () => {
                 setCancelling(false);
@@ -487,109 +475,169 @@ function PreorderLine({
     };
 
     return (
-        <div className="px-5 py-3">
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                <p className="text-sm font-bold text-slate-900">
-                    {preorder.variant_label ?? 'Standard'}
-                    <span className="ml-2 font-semibold text-slate-500">
-                        ×{preorder.quantity}
+        <li
+            data-test="my-preorder"
+            className={cn(
+                'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3.5 gap-y-2 px-4 py-3 last:rounded-b-[17px]',
+                COLUMNS,
+                closed && 'bg-slate-50/50',
+            )}
+        >
+            <div
+                className={cn(
+                    'flex min-w-0 items-center gap-3',
+                    closed && 'opacity-60',
+                )}
+            >
+                <span className="flex size-[54px] shrink-0 items-center justify-center overflow-hidden rounded-[11px] border border-slate-200 bg-slate-100 text-slate-300">
+                    {row.photo_url ? (
+                        <img
+                            src={row.photo_url}
+                            alt=""
+                            className="h-full w-full object-cover"
+                        />
+                    ) : (
+                        <PackageOpen size={20} />
+                    )}
+                </span>
+                <span className="min-w-0">
+                    <b className="line-clamp-2 block text-[14.5px] leading-snug font-black text-slate-900">
+                        {row.product_name}
+                    </b>
+                    <span className="text-[13px] font-semibold text-slate-500">
+                        {row.variant_label ?? 'One size'}
                     </span>
-                </p>
-
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                    <span
-                        className={cn(
-                            'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-black tracking-wide uppercase',
-                            look.badge,
-                        )}
-                        title={
-                            preorder.status === 'not_restocked'
-                                ? (preorder.not_restocked_reason ?? undefined)
-                                : undefined
-                        }
-                    >
-                        <StatusIcon size={12} />
-                        {look.label}
-                    </span>
-                    {preorder.status === 'arrived' && (
-                        <Link
-                            href={home({
-                                query: { search: preorder.product_name },
-                            })}
-                            className={cn(
-                                button,
-                                'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700',
-                            )}
-                        >
-                            <Store size={14} />
-                            Buy it
-                        </Link>
-                    )}
-                    {preorder.can_edit && (
-                        <button
-                            type="button"
-                            onClick={() => onEdit(preorder)}
-                            className={cn(
-                                button,
-                                'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
-                            )}
-                        >
-                            <Pencil size={14} />
-                            Change
-                        </button>
-                    )}
-                    {preorder.can_cancel && (
-                        <button
-                            type="button"
-                            onClick={() => setConfirming(true)}
-                            className={cn(
-                                button,
-                                'border-red-200 bg-red-50 text-red-700 hover:bg-red-100',
-                            )}
-                        >
-                            <XCircle size={14} />
-                            Cancel
-                        </button>
-                    )}
-                </div>
+                </span>
             </div>
 
-            {/* Paid: the pieces are set aside; the slip gets them at the office. */}
-            {preorder.status === 'held' && preorder.slip_paid && (
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 sm:max-w-md">
-                    <p className="text-xs leading-5 text-emerald-900">
-                        <span className="font-black">
-                            {formatUnits(preorder.quantity, 'Piece')} ready.
-                        </span>{' '}
-                        Show preorder slip {preorder.slip_number} at the PROWARE
-                        office to get {preorder.quantity === 1 ? 'it' : 'them'}.
+            <span
+                className={cn(
+                    'text-[13px] font-semibold text-slate-500 max-lg:hidden',
+                    closed && 'opacity-60',
+                )}
+            >
+                {row.created_at ? formatDateOrdered(row.created_at) : '—'}
+            </span>
+
+            <span className={cn('max-lg:hidden', closed && 'opacity-60')}>
+                {row.slip_id !== null && row.slip_number ? (
+                    <Link
+                        href={StudentPreorderController.slip(row.slip_id)}
+                        className="font-extrabold text-blue-700 hover:underline"
+                        title="View the preorder slip"
+                    >
+                        {row.slip_number}
+                    </Link>
+                ) : (
+                    <span className="text-slate-400">—</span>
+                )}
+            </span>
+
+            <span
+                className={cn(
+                    'text-center font-extrabold text-slate-900 max-lg:hidden',
+                    closed && 'opacity-60',
+                )}
+            >
+                {row.quantity}
+            </span>
+
+            <span
+                className={cn(
+                    'text-right font-black text-slate-900 max-lg:col-start-2 max-lg:row-start-1',
+                    closed && 'opacity-60',
+                )}
+            >
+                {total === null ? '—' : formatPeso(total)}
+                <span className="block text-xs font-semibold text-slate-500 lg:hidden">
+                    ×{row.quantity}
+                    {row.slip_number && ` · ${row.slip_number}`}
+                </span>
+            </span>
+
+            <div className="pl-2 max-lg:col-span-2 max-lg:pl-0">
+                <span
+                    className={cn(
+                        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-black',
+                        status.tone,
+                    )}
+                >
+                    <StatusIcon size={13} />
+                    {status.label}
+                </span>
+                {status.note && (
+                    <p className="mt-1 text-xs font-bold text-slate-500">
+                        {status.note}
                     </p>
-                    {preorder.slip_id !== null && (
+                )}
+            </div>
+
+            <div className="flex justify-end gap-1.5 max-lg:col-span-2 max-lg:justify-start">
+                {row.status === 'arrived' && row.product !== null && (
+                    <button
+                        type="button"
+                        onClick={() =>
+                            row.product &&
+                            addToCart(row.product, row.product_variant_id)
+                        }
+                        className="inline-flex h-9 items-center gap-1.5 rounded-[11px] bg-emerald-600 px-3.5 text-[13.5px] font-black text-white transition hover:bg-emerald-700 active:scale-95"
+                    >
+                        <ShoppingCart size={15} />
+                        Add to Cart
+                    </button>
+                )}
+                {row.slip_id !== null &&
+                    (row.status === 'active' || row.status === 'held') && (
                         <Link
-                            href={StudentPreorderController.slip(
-                                preorder.slip_id,
-                            )}
-                            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 text-xs font-black text-emerald-700 transition hover:bg-emerald-100"
+                            href={StudentPreorderController.slip(row.slip_id)}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-[11px] border-[1.5px] border-slate-300 bg-white px-3 text-[13.5px] font-black text-slate-800 transition hover:bg-slate-50 active:scale-95"
                         >
-                            <Receipt size={14} />
-                            View slip
+                            <Receipt size={15} />
+                            View Slip
                         </Link>
                     )}
-                </div>
-            )}
+                {row.can_edit && (
+                    <button
+                        type="button"
+                        onClick={() => onEdit(row)}
+                        aria-label={`Change your preorder for ${row.product_name}`}
+                        title="Change the size or how many"
+                        className={cn(
+                            iconButton,
+                            'border-slate-300 text-slate-700 hover:bg-slate-50',
+                        )}
+                    >
+                        <Pencil size={15} />
+                    </button>
+                )}
+                {row.can_cancel && (
+                    <button
+                        type="button"
+                        onClick={() => setConfirming(true)}
+                        aria-label={`Cancel your preorder for ${row.product_name}`}
+                        title="Cancel this preorder"
+                        className={cn(
+                            iconButton,
+                            'border-red-200 text-red-600 hover:bg-red-50',
+                        )}
+                    >
+                        <XCircle size={16} />
+                    </button>
+                )}
+            </div>
 
             {/* It cannot be undone, so the buyer answers first. */}
             <ConfirmDialog
                 open={confirming}
-                title={`Cancel your preorder for ${preorder.product_name}${preorder.variant_label ? ` (${preorder.variant_label})` : ''}?`}
+                title={`Cancel your preorder for ${row.product_name}${row.variant_label ? ` (${row.variant_label})` : ''}?`}
                 description="You lose your place in line and any early-bird price. Preordering again puts you at the end of the line. This cannot be undone."
-                cancelLabel="Keep it"
-                confirmLabel="Cancel preorder"
+                cancelLabel="Keep It"
+                confirmLabel="Cancel Preorder"
                 tone="red"
                 busy={cancelling}
                 onConfirm={cancel}
                 onClose={() => setConfirming(false)}
             />
-        </div>
+        </li>
     );
 }

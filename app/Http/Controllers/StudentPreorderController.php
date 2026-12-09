@@ -6,10 +6,12 @@ use App\Actions\Preorders\CancelPreorderByStudent;
 use App\Actions\Preorders\EditPreorderByStudent;
 use App\Actions\Preorders\PlacePreorder;
 use App\Http\Requests\EditPreorderRequest;
+use App\Http\Requests\FilterMyPreordersRequest;
 use App\Http\Requests\PlacePreorderRequest;
 use App\Models\Preorder;
 use App\Models\PreorderSlip;
 use App\Models\Product;
+use App\Services\Preorders\MyPreordersPage;
 use App\Services\Preorders\PreorderPayment;
 use App\Services\Shop\CashierRecords;
 use Illuminate\Http\RedirectResponse;
@@ -24,13 +26,12 @@ use Inertia\Response;
 class StudentPreorderController extends Controller
 {
     /**
-     * My Preorders: the student's preorders, active ones first, newest first.
+     * My Preorders: one row per size, in tabs with a search (the phone app
+     * keeps its own list).
      */
-    public function index(Request $request): Response
+    public function index(FilterMyPreordersRequest $request): Response
     {
-        return Inertia::render('storefront/my-preorders', [
-            'preorders' => CancelPreorderByStudent::studentPage($request->user()),
-        ]);
+        return Inertia::render('storefront/my-preorders', MyPreordersPage::for($request->user(), $request->tab(), $request->search()));
     }
 
     /**

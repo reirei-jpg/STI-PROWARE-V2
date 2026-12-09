@@ -280,7 +280,8 @@ test('the app gets exactly the cart, orders and preorders the website shows', fu
         ->and($appCart['lines'])->toHaveCount(2);
     expect($appOrders)->toBe($websiteOrders)->toHaveCount(1);
     expect($appPastOrders)->toBe($websitePastOrders)->toHaveCount(1);
-    expect($appPreorders)->toBe($websitePreorders)->toHaveCount(1);
+    // The website's rows also carry the store tile for Add to Cart.
+    expect($appPreorders)->toBe(array_map(fn (array $row): array => Arr::except($row, 'product'), $websitePreorders))->toHaveCount(1);
 });
 
 test('the app gets exactly the notifications the website\'s bell shows', function () {

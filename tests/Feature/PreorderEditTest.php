@@ -42,12 +42,14 @@ test('preorders placed with one press share a batch, and My Preorders lists them
 
     expect($small->batch)->toBe($medium->batch)->not->toBe($large->batch);
 
+    // One row per size, newest first; the two sizes of one press share its batch (and slip).
     $this->get(route('my-preorders.index'))->assertInertia(fn (Assert $page) => $page
-        ->where('preorders.total', 2)
+        ->where('preorders.total', 3)
         ->where('preorders.data.0.id', $large->id)
-        ->where('preorders.data.1.id', $small->id)
-        ->where('preorders.data.2.id', $medium->id)
+        ->where('preorders.data.1.id', $medium->id)
+        ->where('preorders.data.2.id', $small->id)
         ->where('preorders.data.1.batch', $small->batch)
+        ->where('preorders.data.2.batch', $small->batch)
         ->where('preorders.data.1.can_edit', true));
 });
 
