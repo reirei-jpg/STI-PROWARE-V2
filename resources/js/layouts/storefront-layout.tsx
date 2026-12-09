@@ -271,6 +271,21 @@ function daysLeftText(closesOn: string): string {
 function StoreMenu() {
     const page = usePage<{ filters?: StorefrontFilters }>();
     const tags = page.props.store_menu;
+    // A signed-in buyer's own pages, at the end of the row (10 Dec 2026).
+    const mine = isBuyer(page.props.auth.user)
+        ? [
+              {
+                  label: 'My Orders',
+                  href: StudentOrderController.index(),
+                  open: page.component === 'storefront/my-orders',
+              },
+              {
+                  label: 'My Preorders',
+                  href: StudentPreorderController.index(),
+                  open: page.component === 'storefront/my-preorders',
+              },
+          ]
+        : [];
     const current =
         page.component === 'storefront/home' && !page.props.filters?.search
             ? (page.props.filters?.view ?? null)
@@ -313,7 +328,7 @@ function StoreMenu() {
                     (row.current.clientWidth - open.offsetWidth) / 2,
             );
         }
-    }, [current]);
+    }, [current, page.component]);
 
     return (
         <nav aria-label="Store" className="border-t border-slate-100">
@@ -361,6 +376,22 @@ function StoreMenu() {
                         </Link>
                     );
                 })}
+                {mine.map((item, index) => (
+                    <Link
+                        key={item.label}
+                        href={item.href}
+                        aria-current={item.open ? 'page' : undefined}
+                        className={cn(
+                            'flex h-10 shrink-0 items-center rounded-xl px-3.5 text-[0.94rem] font-extrabold whitespace-nowrap transition active:scale-95',
+                            index === 0 && 'ml-auto',
+                            item.open
+                                ? 'bg-[#0D6EFD] text-white shadow-[0_6px_14px_rgba(13,110,253,.28)]'
+                                : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900',
+                        )}
+                    >
+                        {item.label}
+                    </Link>
+                ))}
             </div>
         </nav>
     );
@@ -521,7 +552,7 @@ function StorefrontSearch() {
     // The search was cleared or changed on the page (e.g. Show all).
     useEffect(() => {
         setTerm((typed) => (typed.trim() === current ? typed : current));
-    }, [current]);
+    }, [current, page.component]);
 
     // On the storefront, search as the visitor types, after a short pause.
     useEffect(() => {
