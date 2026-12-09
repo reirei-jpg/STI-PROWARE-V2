@@ -257,10 +257,10 @@ export default function Cart({
                         >
                             Remove
                         </button>
-                        <span className="ml-auto text-[15px] font-extrabold text-slate-600">
+                        <span className="ml-auto text-[15px] font-extrabold text-slate-600 max-sm:hidden">
                             Total
                         </span>
-                        <span className="text-right leading-[1.1]">
+                        <span className="text-right leading-[1.1] max-sm:ml-auto">
                             <strong className="block text-[27px] font-black tracking-tight text-[#0f2a63]">
                                 {formatPeso(total)}
                             </strong>
@@ -497,7 +497,7 @@ function CartLineRow({
         <li
             data-test="cart-line"
             className={cn(
-                'grid grid-cols-[26px_minmax(0,1fr)] items-center gap-x-3.5 gap-y-2.5 px-[18px] py-3',
+                'grid grid-cols-[26px_minmax(0,1fr)] items-center gap-x-3.5 gap-y-2.5 px-[18px] py-3 last:rounded-b-[17px]',
                 COLUMNS,
                 line.selected && 'bg-[#fbfdff]',
                 line.problem && line.selected && 'bg-red-50/60',

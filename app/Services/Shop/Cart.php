@@ -191,7 +191,8 @@ final class Cart
     }
 
     /**
-     * "STI Classic Tee (Black / M) has been changed to White / L."
+     * "STI Classic Tee (Black / M) has been changed to White / L.", or with a
+     * pack, "STI Ballpen has been changed from Box of 12 to By the piece."
      */
     public static function changedChoiceMessage(ProductVariant $from, ?ProductPack $fromPack, ProductVariant $to, ?ProductPack $toPack): string
     {
@@ -202,7 +203,10 @@ final class Cart
             ! $withUnit ? null : ($pack === null ? 'By the piece' : "{$pack->name} of {$pack->pieces}"),
         ]));
 
-        return "{$from->displayName()} has been changed to {$choice($to, $toPack)}.";
+        // A pack named: "STI Ballpen has been changed from Box of 12 to By the piece."
+        return $withUnit
+            ? "{$from->product->name} has been changed from {$choice($from, $fromPack)} to {$choice($to, $toPack)}."
+            : "{$from->displayName()} has been changed to {$choice($to, $toPack)}.";
     }
 
     /**

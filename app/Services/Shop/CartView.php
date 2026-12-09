@@ -5,6 +5,7 @@ namespace App\Services\Shop;
 use App\Models\CartItem;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\ProductPhoto;
 use App\Models\ProductVariant;
 use App\Models\User;
 use App\Services\Stock\Units;
@@ -32,7 +33,7 @@ final class CartView
     public static function for(User $student): array
     {
         $cart = $student->cartItems()
-            ->with(['variant.product.mainPhoto', 'variant.product.variants', 'variant.product.packs', 'pack.product', 'uniformSet'])
+            ->with(['variant.product.mainPhoto', 'variant.product.photos', 'variant.product.variants', 'variant.product.packs', 'pack.product', 'uniformSet'])
             ->orderBy('id')
             ->get();
         $setPrices = UniformSetPrice::forCart($cart);
@@ -153,7 +154,8 @@ final class CartView
             'product_variant_id' => $variant->id,
             'product_pack_id' => $line->pack?->id,
             'product_name' => $product->name,
-            'photo_url' => $product->mainPhoto?->url(),
+            // The photo of the color chosen, when it has its own.
+            'photo_url' => ($product->photos->first(fn (ProductPhoto $photo): bool => $photo->label !== null && in_array($photo->label, array_column($variant->choices, 'choice'), true)) ?? $product->mainPhoto)?->url(),
             'variant_label' => $variant->choices === [] ? null : $variant->label(),
             'unit_name' => $line->pack->name ?? 'Piece',
             'pieces_per_unit' => $piecesPerUnit,

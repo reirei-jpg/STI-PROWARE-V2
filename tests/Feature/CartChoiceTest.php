@@ -4,6 +4,7 @@ use App\Enums\ProductStatus;
 use App\Models\CartItem;
 use App\Models\Product;
 use App\Models\ProductPack;
+use App\Models\ProductPhoto;
 use App\Models\ProductVariant;
 use App\Models\StockMovement;
 use App\Models\User;
@@ -60,7 +61,7 @@ test('a line can change from pieces to a pack', function () {
     $box = ProductPack::factory()->for($this->tee)->soldToStudents(300000)->create(['name' => 'Box', 'pieces' => 3]);
 
     $this->actingAs($this->student)->patch(route('cart.change-choice', $this->line), ['product_variant_id' => $this->white->id, 'product_pack_id' => $box->id])
-        ->assertInertiaFlash('toast.message', 'STI Classic Tee (Black) has been changed to White · Box of 3.');
+        ->assertInertiaFlash('toast.message', 'STI Classic Tee has been changed from Black · By the piece to White · Box of 3.');
 
     expect($this->line->student->cartItems()->sole()->only(['product_variant_id', 'product_pack_id', 'quantity']))
         ->toBe(['product_variant_id' => $this->white->id, 'product_pack_id' => $box->id, 'quantity' => 3]);
@@ -96,4 +97,12 @@ test('the cart says the price before the sale, what is saved, and which lines ca
         ->where('lines.0.normal_unit_price_centavos', 32000)
         ->where('lines.0.can_change_choice', true)
         ->where('saved_centavos', 3 * 6400));
+});
+
+test('a cart line shows the photo of its color', function () {
+    ProductPhoto::factory()->for($this->tee)->create(['label' => 'Black', 'position' => 1, 'path' => 'products/black.jpg']);
+    ProductPhoto::factory()->for($this->tee)->create(['label' => 'White', 'position' => 0, 'path' => 'products/white.jpg']);
+
+    $this->actingAs($this->student)->get(route('cart.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('lines.0.photo_url', fn (string $url): bool => str_ends_with($url, 'products/black.jpg')));
 });
