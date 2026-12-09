@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Orders\PlaceOrder;
 use App\Enums\ProductStatus;
 use App\Http\Requests\AddToWishlistRequest;
 use App\Http\Requests\AddWishlistToCartRequest;
@@ -100,6 +101,39 @@ class WishlistController extends Controller
                 ? $messages[0]
                 : $messages[0].' Your cart already has '.Units::count($pieces, 'Piece').'.';
         })->all();
+    }
+
+    /**
+     * Place Order straight from the wishlist (10 Dec 2026): the ticked items,
+     * with the sizes and quantities chosen, become an order at once, checked
+     * like the cart's Place Order. The cart is left as it is; the ordered
+     * items leave the wishlist. The student lands on the issuance slip.
+     */
+    public function placeOrder(AddWishlistToCartRequest $request, PlaceOrder $placeOrder): RedirectResponse
+    {
+        $student = $request->user();
+        $lines = collect($request->lines())->map(fn (array $line): CartItem => (new CartItem)
+            ->forceFill([
+                'user_id' => $student->id,
+                'product_variant_id' => $line['variant']->id,
+                'product_pack_id' => $line['pack']?->id,
+                'quantity' => $line['quantity'],
+                'selected' => true,
+            ])
+            ->setRelation('variant', $line['variant'])
+            ->setRelation('pack', $line['pack'])
+            ->setRelation('uniformSet', null));
+
+        // A size changed here is the one saved, so the ordered item leaves the wishlist.
+        foreach ($request->wishlistItemIds() as $index => $itemId) {
+            Wishlist::keepChoice($student, $itemId, $request->lines()[$index]['variant']);
+        }
+
+        $order = $placeOrder->handle($student, null, $lines);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => PlaceOrder::message($order)]);
+
+        return to_route('my-orders.slip', $order);
     }
 
     /**
