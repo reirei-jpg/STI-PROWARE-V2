@@ -35,6 +35,8 @@ export default function WishlistChoices({
     lines,
     onDone,
     onCancel,
+    showQuantity = true,
+    className,
 }: {
     item: BuyableRow;
     line: WishlistLine;
@@ -42,6 +44,9 @@ export default function WishlistChoices({
     lines: WishlistLines;
     onDone: (line: WishlistLine) => void;
     onCancel: () => void;
+    /** The quantity is chosen here (the table has its own column). */
+    showQuantity?: boolean;
+    className?: string;
 }) {
     const { options, variants, buy_packs: packs } = item.choices;
     const box = useRef<HTMLDivElement>(null);
@@ -161,7 +166,10 @@ export default function WishlistChoices({
             ref={box}
             role="group"
             aria-label={`Choose for ${item.product_name}`}
-            className="mt-2 scroll-mt-30 scroll-mb-4 space-y-2.5 rounded-xl border-[1.5px] border-blue-300 bg-[#F5F9FF] p-3 lg:scroll-my-0"
+            className={cn(
+                'mt-2 scroll-mt-30 scroll-mb-4 space-y-2.5 rounded-xl border-[1.5px] border-blue-300 bg-[#F5F9FF] p-3 lg:scroll-my-0',
+                className,
+            )}
         >
             {variants.length > 1 &&
                 options.map((option) => {
@@ -279,23 +287,25 @@ export default function WishlistChoices({
             </div>
 
             <div className="flex flex-wrap items-end justify-between gap-2">
-                <div>
-                    <p className="mb-1.5 text-xs font-bold text-slate-600">
-                        Quantity
-                    </p>
-                    <QuantityInput
-                        value={quantity}
-                        onChange={(value) => {
-                            setQuantity(value);
-                            setNote(null);
-                        }}
-                        label={`How many ${item.product_name}`}
-                        most={variant ? most : item.choices.most_per_item}
-                        small
-                        keepTyped
-                        invalid={tooMany}
-                    />
-                </div>
+                {showQuantity && (
+                    <div>
+                        <p className="mb-1.5 text-xs font-bold text-slate-600">
+                            Quantity
+                        </p>
+                        <QuantityInput
+                            value={quantity}
+                            onChange={(value) => {
+                                setQuantity(value);
+                                setNote(null);
+                            }}
+                            label={`How many ${item.product_name}`}
+                            most={variant ? most : item.choices.most_per_item}
+                            small
+                            keepTyped
+                            invalid={tooMany}
+                        />
+                    </div>
+                )}
                 <div className="ml-auto flex gap-1.5">
                     <button
                         type="button"

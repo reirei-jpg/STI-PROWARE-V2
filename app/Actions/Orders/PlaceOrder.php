@@ -18,6 +18,7 @@ use App\Services\Shop\UniformSetPrice;
 use App\Services\Shop\Wishlist;
 use App\Services\Stock\LowStockAlerts;
 use App\Services\Stock\Units;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
@@ -33,21 +34,29 @@ use Illuminate\Validation\ValidationException;
  */
 class PlaceOrder
 {
+    /** Ordered from the wishlist (its ticked items), not the cart: the reasons say so. */
+    private bool $fromWishlist = false;
+
     public function __construct(private LowStockAlerts $lowStockAlerts) {}
 
-    public function handle(User $student, ?string $section = null): Order
+    /**
+     * @param  Collection<int, CartItem>|null  $lines  lines to order instead of the cart's ticked ones (not saved: the
+     *                                                 wishlist's ticked items, 10 Dec 2026); the cart is left as it is
+     */
+    public function handle(User $student, ?string $section = null, ?Collection $lines = null): Order
     {
+        $this->fromWishlist = $lines !== null;
         $section = $section === null || trim($section) === '' ? null : trim($section);
 
         if ($section !== null && $section !== $student->section) {
             $student->forceFill(['section' => $section])->save();
         }
 
-        $order = DB::transaction(function () use ($student, $section): Order {
-            $cart = $student->cartItems()->where('selected', true)->with(['variant.product', 'pack.product', 'uniformSet'])->orderBy('id')->get();
+        $order = DB::transaction(function () use ($student, $section, $lines): Order {
+            $cart = $lines ?? $student->cartItems()->where('selected', true)->with(['variant.product', 'pack.product', 'uniformSet'])->orderBy('id')->get();
 
             if ($cart->isEmpty()) {
-                throw ValidationException::withMessages(['cart' => $student->cartItems()->exists()
+                throw ValidationException::withMessages(['cart' => $this->fromWishlist || $student->cartItems()->exists()
                     ? 'Tick the items you want to order.'
                     : 'Your cart is empty.']);
             }
@@ -107,7 +116,9 @@ class PlaceOrder
 
             $order->forceFill(['total_centavos' => $total])->save();
             // Only what was ordered leaves the cart; unticked items stay for later.
-            $student->cartItems()->whereKey($cart->modelKeys())->delete();
+            if ($lines === null) {
+                $student->cartItems()->whereKey($cart->modelKeys())->delete();
+            }
             Wishlist::removeOrdered($student, $variants);
 
             foreach ($variants as $variant) {
@@ -120,6 +131,17 @@ class PlaceOrder
         Notification::send(User::query()->where('role', UserRole::Specialist)->get(), new OrderPlaced($order));
 
         return $order;
+    }
+
+    /** "your cart", or "your selection" when ordering from the wishlist. */
+    private function chosen(): string
+    {
+        return $this->fromWishlist ? 'your selection' : 'your cart';
+    }
+
+    private function removeIt(): string
+    {
+        return $this->fromWishlist ? 'Untick it to order the rest.' : 'Remove it from your cart.';
     }
 
     /**
@@ -161,7 +183,7 @@ class PlaceOrder
             if ($taken + $pieces > (int) $product->most_per_buyer) {
                 $already = $taken === 0 ? '' : ' You already have '.Units::count($taken, 'Piece').' in your orders or preorders.';
 
-                throw ValidationException::withMessages(['cart' => 'Each buyer can get at most '.Units::count((int) $product->most_per_buyer, 'Piece')." of {$product->name}, and your cart has ".Units::count($pieces, 'Piece').'.'.$already.' Lower the quantity in your cart.']);
+                throw ValidationException::withMessages(['cart' => 'Each buyer can get at most '.Units::count((int) $product->most_per_buyer, 'Piece')." of {$product->name}, and {$this->chosen()} has ".Units::count($pieces, 'Piece').'.'.$already.' Lower the quantity'.($this->fromWishlist ? '.' : ' in your cart.')]);
             }
         }
     }
@@ -187,15 +209,15 @@ class PlaceOrder
             $name = $variant->displayName();
 
             if ($line->set_key !== null && (($setPrices[$line->id] ?? null) === null || $linesPerSet->get($line->set_key) !== 2)) {
-                throw ValidationException::withMessages(['cart' => ($line->uniformSet?->displayName() ?? 'A uniform set').' is no longer for sale as it is. Remove it from your cart.']);
+                throw ValidationException::withMessages(['cart' => ($line->uniformSet?->displayName() ?? 'A uniform set').' is no longer for sale as it is. '.$this->removeIt()]);
             }
 
             if (! ShopPrice::canBuy($variant->product) || $variant->isDraft() || ShopPrice::perUnit($variant, $line->pack) === null) {
-                throw ValidationException::withMessages(['cart' => "{$name} is no longer for sale. Remove it from your cart."]);
+                throw ValidationException::withMessages(['cart' => "{$name} is no longer for sale. {$this->removeIt()}"]);
             }
 
             if ($line->quantity > $limit) {
-                throw ValidationException::withMessages(['cart' => 'You can get at most '.number_format($limit).' of one item, and your cart has '.number_format($line->quantity).' of '.($line->set_key === null ? $name : ($line->uniformSet?->displayName() ?? 'a uniform set')).'. Lower the quantity, or contact the PROWARE office to get more.']);
+                throw ValidationException::withMessages(['cart' => 'You can get at most '.number_format($limit).' of one item, and '.$this->chosen().' has '.number_format($line->quantity).' of '.($line->set_key === null ? $name : ($line->uniformSet?->displayName() ?? 'a uniform set')).'. Lower the quantity, or contact the PROWARE office to get more.']);
             }
 
             $piecesWanted[$variant->id] = ($piecesWanted[$variant->id] ?? 0) + $line->pieces();
@@ -207,8 +229,8 @@ class PlaceOrder
 
             if ($pieces > $free) {
                 throw ValidationException::withMessages(['cart' => $free === 0
-                    ? "{$variant->displayName()} is out of stock. Remove it from your cart."
-                    : 'Only '.Units::count($free, 'Piece')." of {$variant->displayName()} ".($free === 1 ? 'is' : 'are').' left. Change your cart.']);
+                    ? "{$variant->displayName()} is out of stock. {$this->removeIt()}"
+                    : 'Only '.Units::count($free, 'Piece')." of {$variant->displayName()} ".($free === 1 ? 'is' : 'are').' left. '.($this->fromWishlist ? 'Lower the quantity.' : 'Change your cart.')]);
             }
         }
     }
