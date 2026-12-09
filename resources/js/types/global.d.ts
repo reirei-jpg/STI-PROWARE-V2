@@ -17,6 +17,14 @@ declare module '@inertiajs/core' {
             cart_count: number | null;
             /** How many items are in a signed-in buyer's wishlist; null for others. */
             wishlist_count: number | null;
+            /** The store menu's live tags (null on staff pages). */
+            store_menu: {
+                sale_percent: number | null;
+                sale_up_to: boolean;
+                on_sale: boolean;
+                preorders_open: boolean;
+                preorders_close_on: string | null;
+            } | null;
             [key: string]: unknown;
         };
     }

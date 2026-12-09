@@ -2,9 +2,11 @@
 
 use App\Enums\ProductStatus;
 use App\Enums\StockMovementType;
+use App\Enums\UserRole;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\StockMovement;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -119,4 +121,22 @@ test('the sale pop-up says how many items are on sale, how much is off and when 
         ->where('salePopup.same_percent', false)
         ->where('salePopup.same_end', false)
         ->where('salePopup.ends_at', now()->addDays(2)->toIso8601String()));
+});
+
+test('the store menu tags how much is off and when the first preorder closes, on the buyers\' pages only', function () {
+    $tote = Product::factory()->create(['price_centavos' => 20000, 'status' => ProductStatus::OnSale, 'sale_price_centavos' => 15000, 'sale_ends_at' => now()->addDays(2)]);
+    sizeWithHistory($tote, 'One Size', [[5, StockMovementType::Delivery, 4]]);
+    foreach (['2026-11-05', '2026-11-20'] as $closes) {
+        ProductVariant::factory()->for(Product::factory()->create(['status' => ProductStatus::Preorder, 'preorders_close_on' => $closes]))->create();
+    }
+
+    $this->get('/')->assertInertia(fn (Assert $page) => $page
+        ->where('store_menu.on_sale', true)
+        ->where('store_menu.sale_percent', 25)
+        ->where('store_menu.sale_up_to', false)
+        ->where('store_menu.preorders_open', true)
+        ->where('store_menu.preorders_close_on', '2026-11-05'));
+
+    $this->actingAs(User::factory()->create(['role' => UserRole::Specialist]))
+        ->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->where('store_menu', null));
 });

@@ -2,14 +2,20 @@ import { Link, router, usePage } from '@inertiajs/react';
 import {
     CalendarClock,
     ChevronDown,
+    Clock,
+    Flame,
     Heart,
+    House,
     LayoutDashboard,
     LogOut,
     Package,
     Search,
+    Shirt,
     ShoppingCart,
+    Store,
     UserRound,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import CartController from '@/actions/App/Http/Controllers/CartController';
@@ -210,49 +216,155 @@ function StorefrontTopBar() {
     );
 }
 
-const menu: { label: string; view: StorefrontFilters['view'] }[] = [
-    { label: 'Home', view: null },
-    { label: 'On Sale', view: 'on_sale' },
-    { label: 'Preorder', view: 'preorder' },
-    { label: 'All Merchandise', view: 'merchandise' },
-    { label: 'Uniform Sets', view: 'uniform_sets' },
+const menu: {
+    label: string;
+    view: StorefrontFilters['view'];
+    icon: LucideIcon;
+    /** The icon's color when the section is not the one open. */
+    tone: string;
+}[] = [
+    { label: 'Home', view: null, icon: House, tone: 'text-[#0D6EFD]' },
+    { label: 'On Sale', view: 'on_sale', icon: Flame, tone: 'text-red-600' },
+    {
+        label: 'Preorder',
+        view: 'preorder',
+        icon: Clock,
+        tone: 'text-amber-600',
+    },
+    {
+        label: 'All Merchandise',
+        view: 'merchandise',
+        icon: Store,
+        tone: 'text-teal-700',
+    },
+    {
+        label: 'Uniform Sets',
+        view: 'uniform_sets',
+        icon: Shirt,
+        tone: 'text-violet-600',
+    },
 ];
 
-/** The store's sections, under the top bar of every buyer page. */
+/** "Today", "1 day", "11 days": until the first preorder closes. */
+function daysLeftText(closesOn: string): string {
+    const [year, month, day] = closesOn.split('-').map(Number);
+    const today = new Date();
+    const days = Math.round(
+        (new Date(year, month - 1, day).getTime() -
+            new Date(
+                today.getFullYear(),
+                today.getMonth(),
+                today.getDate(),
+            ).getTime()) /
+            86_400_000,
+    );
+
+    return days <= 0 ? 'Today' : days === 1 ? '1 day' : `${days} days`;
+}
+
+/**
+ * The store's sections, under the top bar of every buyer page (10 Dec
+ * 2026, the user's chosen design A): each with a colored icon, the open one
+ * filled blue, and live tags while there is a sale ("20% OFF") or open
+ * preorders ("11 days" until the first one closes).
+ */
 function StoreMenu() {
     const page = usePage<{ filters?: StorefrontFilters }>();
+    const tags = page.props.store_menu;
     const current =
         page.component === 'storefront/home' && !page.props.filters?.search
             ? (page.props.filters?.view ?? null)
             : undefined;
+    const tagOf = (view: StorefrontFilters['view']) =>
+        view === 'on_sale' && tags?.on_sale
+            ? {
+                  text:
+                      tags.sale_percent === null
+                          ? 'SALE'
+                          : tags.sale_up_to
+                            ? `UP TO ${tags.sale_percent}%`
+                            : `${tags.sale_percent}% OFF`,
+                  title: 'Items on sale now',
+                  className: 'bg-red-600 text-white',
+              }
+            : view === 'preorder' && tags?.preorders_open
+              ? {
+                    text: tags.preorders_close_on
+                        ? daysLeftText(tags.preorders_close_on)
+                        : 'Open',
+                    title: tags.preorders_close_on
+                        ? 'Until the first preorder closes'
+                        : 'Preorders are open',
+                    className: 'bg-[#FFC107] text-amber-950',
+                }
+              : null;
+    const row = useRef<HTMLDivElement>(null);
+
+    // On a phone the menu scrolls sideways: the open section is shown.
+    useEffect(() => {
+        const open = row.current?.querySelector<HTMLElement>(
+            '[aria-current=page]',
+        );
+
+        if (row.current && open) {
+            row.current.scrollLeft = Math.max(
+                0,
+                open.offsetLeft -
+                    (row.current.clientWidth - open.offsetWidth) / 2,
+            );
+        }
+    }, [current]);
 
     return (
         <nav aria-label="Store" className="border-t border-slate-100">
-            <div className="mx-auto flex h-11 max-w-7xl [scrollbar-width:none] gap-6 overflow-x-auto px-4 md:px-8">
-                {menu.map((item) => (
-                    <Link
-                        key={item.label}
-                        href={home({
-                            query: item.view ? { view: item.view } : {},
-                        })}
-                        aria-current={
-                            item.view === current ? 'page' : undefined
-                        }
-                        className={cn(
-                            'flex shrink-0 items-center border-b-3 text-[0.94rem] font-bold whitespace-nowrap transition',
-                            item.view === current
-                                ? 'border-[#0D6EFD] text-[#0D6EFD]'
-                                : 'border-transparent text-slate-700 hover:text-[#0D6EFD]',
-                        )}
-                    >
-                        {item.label}
-                    </Link>
-                ))}
+            <div
+                ref={row}
+                className="mx-auto flex h-[54px] max-w-7xl [scrollbar-width:none] items-center gap-1.5 overflow-x-auto px-4 md:px-8"
+            >
+                {menu.map((item) => {
+                    const open = item.view === current;
+                    const tag = tagOf(item.view);
+                    const Icon = item.icon;
+
+                    return (
+                        <Link
+                            key={item.label}
+                            href={home({
+                                query: item.view ? { view: item.view } : {},
+                            })}
+                            aria-current={open ? 'page' : undefined}
+                            className={cn(
+                                'flex h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 text-[0.94rem] font-extrabold whitespace-nowrap transition active:scale-95',
+                                open
+                                    ? 'bg-[#0D6EFD] text-white shadow-[0_6px_14px_rgba(13,110,253,.28)]'
+                                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900',
+                            )}
+                        >
+                            <Icon
+                                size={17}
+                                strokeWidth={2.3}
+                                className={open ? 'text-white' : item.tone}
+                            />
+                            {item.label}
+                            {tag && (
+                                <span
+                                    title={tag.title}
+                                    className={cn(
+                                        'rounded-full px-1.5 py-px text-[11px] font-black',
+                                        tag.className,
+                                        open && 'ring-2 ring-white/70',
+                                    )}
+                                >
+                                    {tag.text}
+                                </span>
+                            )}
+                        </Link>
+                    );
+                })}
             </div>
         </nav>
     );
 }
-
 /**
  * The buyer's name in the top bar, opening a menu with their orders,
  * preorders, account and Log out.
