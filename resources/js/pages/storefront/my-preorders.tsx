@@ -166,10 +166,10 @@ export default function MyPreorders({
                         My Preorders
                     </h1>
                     <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-                        Items you reserved before they arrive or while they are
-                        out of stock. Pay at the cashier with each preorder's
-                        slip. You are notified when it arrives. No refund after
-                        paying.
+                        Items you reserved before they arrived or while they
+                        were out of stock. Pay at the cashier with each preorder
+                        slip. You will be notified when your items arrive.
+                        Payments are non-refundable.
                     </p>
                 </div>
 
@@ -226,9 +226,9 @@ export default function MyPreorders({
                                 No preorders yet
                             </h2>
                             <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-                                Tap Preorder on an item in the store to reserve
-                                it. It appears here so you can see when it
-                                arrives.
+                                Press Preorder on an item in the store to
+                                reserve it. It will appear here so you can see
+                                when it arrives.
                             </p>
                             <Link
                                 href={home({ query: { view: 'preorder' } })}

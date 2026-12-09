@@ -301,9 +301,9 @@ export default function Wishlist({ items }: { items: WishlistRow[] }) {
                             </ul>
                         )}
                         <p className="mt-4 text-center text-sm text-slate-500">
-                            Wishlist items are not held for you. Order early
-                            while they are in stock. An item leaves your
-                            wishlist once you order it.
+                            Items in your wishlist are not reserved. Order early
+                            while they are in stock. An item is removed from
+                            your wishlist once you order it.
                         </p>
 
                         {/* On a phone the selected items are below the cards. */}

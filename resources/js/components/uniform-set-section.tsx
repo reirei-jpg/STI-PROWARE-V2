@@ -286,8 +286,8 @@ function SetPicker({
                 {option && (
                     <p className="rounded-xl bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-600">
                         A crossed-out size is out of stock. You can preorder it
-                        on the item itself, and you will be notified when it is
-                        back in stock.
+                        from the item in All Merchandise, and you will be
+                        notified when it is back in stock.
                     </p>
                 )}
 

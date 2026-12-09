@@ -551,7 +551,7 @@ function PickerForm({
                 : tooMany
                   ? 'Lower the quantity first.'
                   : most === 0
-                    ? 'There is not enough left of this choice.'
+                    ? 'Not enough stock is left for this choice.'
                     : 'Choose the size or color first.';
     // The photo of the color chosen, when it has its own.
     const photoFor = (choice: string) =>
@@ -810,7 +810,7 @@ function PickerForm({
                             {perBuyerLeft !== null &&
                                 perBuyerLeft < details.most_per_buyer &&
                                 (perBuyerLeft === 0
-                                    ? ' · reached'
+                                    ? ' · limit reached'
                                     : ` · ${formatUnits(perBuyerLeft, 'Piece')} more`)}
                         </span>
                     )}
@@ -1022,7 +1022,8 @@ function PickerForm({
                                 />
                                 {preordering ? (
                                     <span className="text-[12.5px] font-bold text-amber-800">
-                                        You are notified when it is back.
+                                        You will be notified when it is back in
+                                        stock.
                                     </span>
                                 ) : (
                                     canList && (

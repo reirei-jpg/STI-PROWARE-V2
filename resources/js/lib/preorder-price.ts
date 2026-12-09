@@ -7,7 +7,7 @@ import { formatUnits } from '@/lib/units';
  * Once paid there is no refund.
  */
 export const PREORDER_PRICE_MAY_CHANGE =
-    'Pay at the cashier with your preorder slip. The price stays as it is today. After paying there is no refund.';
+    "Pay at the cashier with your preorder slip. Today's price is locked in. Payments are non-refundable.";
 
 /** "Preordered at ₱500.00 each. The price may change …" (or only the note for older preorders). */
 export function preorderPriceNote(
