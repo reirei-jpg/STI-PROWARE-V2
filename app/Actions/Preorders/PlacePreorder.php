@@ -13,6 +13,7 @@ use App\Notifications\PreorderPlaced;
 use App\Notifications\PreorderReceived;
 use App\Services\Preorders\EarlyBird;
 use App\Services\Shop\ShopPrice;
+use App\Services\Shop\Wishlist;
 use App\Services\Stock\LowStockAlerts;
 use App\Services\Stock\Units;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +24,8 @@ use Illuminate\Support\Str;
  * A student preorders sizes or colors (website or phone app): of a Preorder
  * product, or sold-out sizes of a product for sale. Preordering the same
  * size again is a new preorder at the end of the line, so pieces added later
- * never go ahead of buyers who were already waiting. The student is told it
+ * never go ahead of buyers who were already waiting. What was preordered leaves
+ * the student's wishlist. The student is told it
  * was received; a preorder of a sold-out size is sent to the Specialist, so
  * she can order more.
  */
@@ -42,11 +44,13 @@ class PlacePreorder
     {
         $preorders = DB::transaction(function () use ($student, $product, $items): array {
             $saved = [];
+            $variants = [];
             // One press of Preorder is one batch: one card on My Preorders.
             $batch = (string) Str::uuid();
 
             foreach ($items as $item) {
                 $variant = $product->variants()->findOrFail($item['product_variant_id'])->setRelation('product', $product);
+                $variants[] = $variant;
 
                 $saved[] = $student->preorders()->create([
                     'product_variant_id' => $item['product_variant_id'],
@@ -61,6 +65,7 @@ class PlacePreorder
                 ]);
             }
 
+            Wishlist::removeOrdered($student, $variants);
             EarlyBird::reallocate($product);
             // The slip the buyer pays with at the cashier (PR-0001).
             PreorderSlip::query()->create(['batch' => $batch, 'user_id' => $student->id, 'product_id' => $product->id]);

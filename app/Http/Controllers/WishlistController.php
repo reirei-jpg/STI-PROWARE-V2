@@ -60,7 +60,7 @@ class WishlistController extends Controller
 
     /**
      * Add the ticked items to the cart: all of them, or none when one cannot
-     * be added. They stay in the wishlist until the buyer removes them.
+     * be added. They stay in the wishlist until they are ordered or removed.
      */
     public function addToCart(AddWishlistToCartRequest $request, Cart $cart): RedirectResponse
     {
@@ -70,6 +70,10 @@ class WishlistController extends Controller
             $cart->addMany($request->user(), $lines, fn (int $index, string $field): string => "items.{$index}.{$field}");
         } catch (ValidationException $refused) {
             throw ValidationException::withMessages($this->withCartCounts($request->user(), $lines, $refused->errors()));
+        }
+
+        foreach ($request->wishlistItemIds() as $index => $itemId) {
+            Wishlist::keepChoice($request->user(), $itemId, $lines[$index]['variant']);
         }
 
         Inertia::flash('toast', ['type' => 'success', 'kind' => 'cart', 'message' => Wishlist::addedToCartMessage($lines)]);

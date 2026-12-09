@@ -197,6 +197,47 @@ test('the ticked items go to the cart together, and stay in the wishlist', funct
         ->and(WishlistItem::count())->toBe(2);
 });
 
+test('an ordered item leaves the wishlist, and other saved sizes and other buyers\' items stay', function () {
+    $this->medium->forceFill(['stock_on_hand' => 5])->save();
+    $mug = ProductVariant::factory()->for(Product::factory()->create(['price_centavos' => 15000, 'status' => ProductStatus::Available]))->create(['choices' => [], 'stock_on_hand' => 5]);
+    $save = fn (int $productId, ?int $variantId, ?User $buyer = null) => WishlistItem::factory()->for($buyer ?? $this->student, 'buyer')->create(['product_id' => $productId, 'product_variant_id' => $variantId]);
+    $save($this->shirt->id, $this->small->id);
+    $save($mug->product_id, null);
+    $medium = $save($this->shirt->id, $this->medium->id);
+    $theirs = $save($this->shirt->id, $this->small->id, User::factory()->student()->create());
+    CartItem::factory()->for($this->student, 'student')->create(['product_variant_id' => $this->small->id, 'quantity' => 1]);
+    CartItem::factory()->for($this->student, 'student')->create(['product_variant_id' => $mug->id, 'quantity' => 1]);
+
+    $this->actingAs($this->student)->post(route('my-orders.store'), ['section' => 'BSIT 1-A'])->assertSessionHasNoErrors();
+
+    expect(WishlistItem::orderBy('id')->pluck('id')->all())->toBe([$medium->id, $theirs->id]);
+});
+
+test('a preordered item leaves the wishlist', function () {
+    WishlistItem::factory()->for($this->student, 'buyer')->create(['product_id' => $this->shirt->id, 'product_variant_id' => $this->medium->id]);
+    $small = WishlistItem::factory()->for($this->student, 'buyer')->create(['product_id' => $this->shirt->id, 'product_variant_id' => $this->small->id]);
+
+    $this->actingAs($this->student)->post(route('my-preorders.store', $this->shirt), ['product_variant_id' => $this->medium->id, 'quantity' => '1'])->assertSessionHasNoErrors();
+
+    expect(WishlistItem::pluck('id')->all())->toBe([$small->id]);
+});
+
+test('an item added to the cart in another size than the saved one is saved in that size', function () {
+    $this->medium->forceFill(['stock_on_hand' => 5])->save();
+    $item = WishlistItem::factory()->for($this->student, 'buyer')->create(['product_id' => $this->shirt->id, 'product_variant_id' => $this->small->id]);
+    $add = fn (WishlistItem $saved, ProductVariant $chosen) => $this->actingAs($this->student)
+        ->post(route('wishlist.add-to-cart'), ['items' => [['wishlist_item_id' => $saved->id, 'product_variant_id' => $chosen->id, 'quantity' => '1']]])
+        ->assertSessionHasNoErrors();
+
+    $add($item, $this->medium);
+    expect($item->refresh()->product_variant_id)->toBe($this->medium->id);
+
+    // M is already saved on its own, so S stays S.
+    $small = WishlistItem::factory()->for($this->student, 'buyer')->create(['product_id' => $this->shirt->id, 'product_variant_id' => $this->small->id]);
+    $add($small, $this->medium);
+    expect($small->refresh()->product_variant_id)->toBe($this->small->id);
+});
+
 test('nothing is added when one ticked item cannot be, and that item says why', function () {
     $mug = ProductVariant::factory()->for(Product::factory()->create(['name' => 'STI Mug', 'price_centavos' => 15000, 'status' => ProductStatus::Available]))->create(['choices' => [], 'stock_on_hand' => 5]);
     $mine = WishlistItem::factory()->for($this->student, 'buyer')->create(['product_id' => $mug->product_id, 'product_variant_id' => null]);

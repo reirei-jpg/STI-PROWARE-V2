@@ -65,7 +65,7 @@ const FILTERS: {
  * is chosen beside them (WishlistSelection), then all go to the cart with
  * one button. A preorder item cannot be ticked; it has its own Preorder
  * button. Nothing is held: anyone can buy them. Items added to the cart stay
- * in the wishlist until the buyer removes them.
+ * in the wishlist until they are ordered (or preordered) or removed.
  */
 export default function Wishlist({ items }: { items: WishlistRow[] }) {
     const preorder = usePreorder();
@@ -302,7 +302,8 @@ export default function Wishlist({ items }: { items: WishlistRow[] }) {
                         )}
                         <p className="mt-4 text-center text-sm text-slate-500">
                             Wishlist items are not held for you. Order early
-                            while they are in stock.
+                            while they are in stock. An item leaves your
+                            wishlist once you order it.
                         </p>
 
                         {/* On a phone the selected items are below the cards. */}

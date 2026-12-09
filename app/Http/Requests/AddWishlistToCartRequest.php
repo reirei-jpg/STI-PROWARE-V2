@@ -115,6 +115,16 @@ class AddWishlistToCartRequest extends FormRequest
     }
 
     /**
+     * The wishlist items the lines are for, in the same order.
+     *
+     * @return list<int>
+     */
+    public function wishlistItemIds(): array
+    {
+        return array_map(intval(...), array_column($this->input('items'), 'wishlist_item_id'));
+    }
+
+    /**
      * Keeps the line, or says why it cannot be added.
      *
      * @param  array{product_variant_id: int|string, product_pack_id?: int|string|null, quantity: int|string}  $item

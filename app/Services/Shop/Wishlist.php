@@ -12,6 +12,7 @@ use App\Models\WishlistItem;
 use App\Services\Stock\Units;
 use App\Services\Storefront\StorefrontFeed;
 use App\Services\Storefront\StorefrontProduct;
+use Illuminate\Contracts\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 
@@ -109,6 +110,38 @@ final class Wishlist
         $buyer->wishlistItems()->whereKey($items->modelKeys())->delete();
 
         return "{$items->count()} items have been removed from your wishlist.";
+    }
+
+    /**
+     * Once ordered or preordered, an item leaves the wishlist (9 Dec 2026):
+     * the sizes or colors ordered, and the product when it was saved without
+     * one. Its other saved sizes stay. Adding to the cart alone keeps it.
+     *
+     * @param  iterable<ProductVariant>  $ordered
+     */
+    public static function removeOrdered(User $buyer, iterable $ordered): void
+    {
+        $variants = collect($ordered);
+
+        $buyer->wishlistItems()
+            ->where(fn (Builder $items) => $items
+                ->whereIn('product_variant_id', $variants->pluck('id')->unique())
+                ->orWhere(fn (Builder $unchosen) => $unchosen
+                    ->whereNull('product_variant_id')
+                    ->whereIn('product_id', $variants->pluck('product_id')->unique())))
+            ->delete();
+    }
+
+    /**
+     * An item saved in one size or color but added to the cart in another now
+     * has that one, so it leaves the wishlist when ordered. Saved without one,
+     * it stays so; a size saved on its own is not saved twice.
+     */
+    public static function keepChoice(User $buyer, int $itemId, ProductVariant $variant): void
+    {
+        if ($buyer->wishlistItems()->where('product_variant_id', $variant->id)->doesntExist()) {
+            $buyer->wishlistItems()->whereKey($itemId)->whereNotNull('product_variant_id')->update(['product_variant_id' => $variant->id]);
+        }
     }
 
     /**
