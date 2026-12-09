@@ -151,6 +151,42 @@ final class StorefrontFeed
     }
 
     /**
+     * The website's sale pop-up (9 Dec 2026): how many items are on sale, how
+     * much is off (the most, when it differs), when the first sale ends, and
+     * the cards it shows. Null when nothing is on sale.
+     *
+     * @return array{items: int, percent: int|null, same_percent: bool, ends_at: string|null, same_end: bool, products: list<array<string, mixed>>}|null
+     */
+    public static function salePopup(): ?array
+    {
+        $tiles = collect(self::onSale(null, self::VIEW_ALL_LIMIT));
+
+        if ($tiles->isEmpty()) {
+            return null;
+        }
+
+        $percents = $tiles->map(function (array $tile): int {
+            $pack = collect($tile['price']['packs'])->firstWhere('sale_price_centavos', '!==', null);
+            [$normal, $sale] = $tile['price']['piece_centavos'] !== null
+                ? [$tile['price']['piece_centavos'], $tile['price']['sale_centavos']]
+                : [$pack['price_centavos'] ?? null, $pack['sale_price_centavos'] ?? null];
+
+            return $normal > 0 && $sale !== null ? max(0, (int) round((1 - $sale / $normal) * 100)) : 0;
+        });
+        $ends = $tiles->pluck('sale_ends_at');
+
+        return [
+            'items' => $tiles->count(),
+            'percent' => $percents->max() ?: null,
+            'same_percent' => $percents->unique()->count() === 1 && ! $tiles->contains(fn (array $tile): bool => $tile['price']['piece_from']),
+            // The soonest end; sales without one come last.
+            'ends_at' => $ends->filter()->sort()->first(),
+            'same_end' => $ends->unique()->count() === 1,
+            'products' => $tiles->sortBy(fn (array $tile): int => $tile['photo_url'] === null ? 1 : 0)->take(self::SPOTLIGHT_LIMIT)->values()->all(),
+        ];
+    }
+
+    /**
      * The fanned cards on the website's banner, changing by themselves: what
      * sold the most in the last DECK_DAYS days, then the rest of All
      * Merchandise; each with a photo and pieces to buy. The best sellers are

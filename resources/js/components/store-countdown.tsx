@@ -1,22 +1,8 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { cn } from '@/lib/utils';
 
-/**
- * A running countdown beside a store section's title, like an online shop's
- * flash sale: "Ends in 04 : 23 : 59 : 12" (days, hours, minutes, seconds).
- * When the time is up it calls onEnd once, and shows nothing.
- */
-export default function StoreCountdown({
-    label,
-    until,
-    boxClassName,
-    onEnd,
-}: {
-    label: string;
-    until: Date;
-    boxClassName: string;
-    onEnd: () => void;
-}) {
+/** Days, hours, minutes and seconds left; null (and onEnd once) when the time is up. */
+export function useCountdown(until: Date, onEnd: () => void): number[] | null {
     const [now, setNow] = useState(() => Date.now());
 
     useEffect(() => {
@@ -37,16 +23,39 @@ export default function StoreCountdown({
         }
     }, [ended]);
 
-    if (ended) {
+    return ended
+        ? null
+        : [
+              Math.floor(seconds / 86_400),
+              Math.floor(seconds / 3600) % 24,
+              Math.floor(seconds / 60) % 60,
+              seconds % 60,
+          ];
+}
+
+/**
+ * A running countdown beside a store section's title, like an online shop's
+ * flash sale: "Ends in 04 : 23 : 59 : 12" (days, hours, minutes, seconds).
+ * When the time is up it calls onEnd once, and shows nothing.
+ */
+export default function StoreCountdown({
+    label,
+    until,
+    boxClassName,
+    onEnd,
+}: {
+    label: string;
+    until: Date;
+    boxClassName: string;
+    onEnd: () => void;
+}) {
+    const left = useCountdown(until, onEnd);
+
+    if (left === null) {
         return null;
     }
 
-    const parts = [
-        { value: Math.floor(seconds / 86_400), unit: 'd' },
-        { value: Math.floor(seconds / 3600) % 24, unit: 'h' },
-        { value: Math.floor(seconds / 60) % 60, unit: 'm' },
-        { value: seconds % 60, unit: 's' },
-    ];
+    const parts = left.map((value, index) => ({ value, unit: 'dhms'[index] }));
 
     return (
         <div

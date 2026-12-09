@@ -365,7 +365,7 @@ export function PriceLines({
  * How much is off on sale, e.g. 30 for ₱50 → ₱35; null when the price per
  * piece is a "From" price (the variants differ) or there is no sale price.
  */
-function saleDiscount(price: StorefrontPrice): number | null {
+export function saleDiscount(price: StorefrontPrice): number | null {
     const pack = price.packs.find(
         (option) => option.sale_price_centavos !== null,
     );

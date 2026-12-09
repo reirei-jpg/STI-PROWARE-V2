@@ -28,8 +28,13 @@ const places = [
 export default function StoreDeck({
     products,
     onView,
+    label = 'Popular items',
+    showOldPrice = false,
 }: {
     products: StorefrontTileProduct[];
+    label?: string;
+    /** The sale pop-up: the old price crossed out before the sale price. */
+    showOldPrice?: boolean;
     onView: (product: StorefrontTileProduct) => void;
 }) {
     const prefersReducedMotion = useMediaQuery(
@@ -84,7 +89,7 @@ export default function StoreDeck({
         <div
             role="region"
             aria-roledescription="carousel"
-            aria-label="Popular items"
+            aria-label={label}
             className="relative h-64 w-full"
             // A moving pointer stops the cards so one can be clicked; a resting
             // one does not, and neither does the focus a clicked card keeps.
@@ -165,9 +170,22 @@ export default function StoreDeck({
                             <span className="block truncate text-sm font-bold">
                                 {product.name}
                             </span>
-                            <span className="block text-[0.94rem] font-black text-blue-700">
-                                {deckPrice(product)}
-                            </span>
+                            {showOldPrice &&
+                            product.price.piece_centavos !== null &&
+                            product.price.sale_centavos !== null ? (
+                                <span className="block text-[0.94rem] font-black whitespace-nowrap">
+                                    <span className="mr-1.5 text-xs font-semibold text-red-600 line-through">
+                                        {formatPeso(
+                                            product.price.piece_centavos,
+                                        )}
+                                    </span>
+                                    {formatPeso(product.price.sale_centavos)}
+                                </span>
+                            ) : (
+                                <span className="block text-[0.94rem] font-black text-blue-700">
+                                    {deckPrice(product)}
+                                </span>
+                            )}
                         </span>
                     </button>
                 );

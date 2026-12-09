@@ -1,316 +1,224 @@
+import { router, usePage } from '@inertiajs/react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import {
-    ChevronLeft,
-    ChevronRight,
-    ImageIcon,
-    Sparkles,
-    X,
-} from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import type { TouchEvent } from 'react';
-import { saleEndsText } from '@/components/storefront-tile';
+import { ArrowRight, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import StorefrontController from '@/actions/App/Http/Controllers/StorefrontController';
+import { useCountdown } from '@/components/store-countdown';
+import StoreDeck from '@/components/store-deck';
 import { DialogOverlay, DialogPortal } from '@/components/ui/dialog';
-import { formatPeso } from '@/lib/format';
-import { cn } from '@/lib/utils';
 import type {
-    StorefrontPrice,
+    StorefrontSalePopup,
     StorefrontSpotlightItem,
     StorefrontTileProduct,
 } from '@/types';
 
-/** Remembered for the browser tab, so the pop-up shows once per visit. */
-const SEEN_KEY = 'proware.store-spotlight-seen';
-/** How long each item shows before the next one slides in. */
-const SLIDE_MS = 4000;
+/**
+ * Remembered for the browser tab, for the guest and for each account: the
+ * pop-up shows once per visit, and once more after signing in.
+ */
+const seenKey = (userId: number | null) =>
+    `proware.store-popup-seen.${userId ?? 'guest'}`;
 
-function seenThisVisit(): boolean {
+function firstTime(key: string): boolean {
     try {
-        return window.sessionStorage.getItem(SEEN_KEY) === '1';
+        const seen = window.sessionStorage.getItem(key) === '1';
+        window.sessionStorage.setItem(key, '1');
+
+        return !seen;
     } catch {
-        return false;
+        // Private windows may block storage; the pop-up then shows again next time.
+        return true;
     }
 }
 
-function rememberSeen(): void {
-    try {
-        window.sessionStorage.setItem(SEEN_KEY, '1');
-    } catch {
-        // Private windows may block storage; the pop-up then shows again next time.
+const itemsText = (count: number) =>
+    `${count} ${count === 1 ? 'item' : 'items'}`;
+
+/** "Sunday, December 13", or "11:59 PM today". */
+function endText(endsAt: string): string {
+    const end = new Date(endsAt);
+
+    return end.toDateString() === new Date().toDateString()
+        ? `${end.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} today`
+        : end.toLocaleDateString('en-US', {
+              weekday: 'long',
+              month: 'long',
+              day: 'numeric',
+          });
+}
+
+/** "12 items are 20% off until Sunday, December 13." */
+function saleText(sale: StorefrontSalePopup): string {
+    const off =
+        sale.percent === null
+            ? 'on sale'
+            : `${sale.same_percent ? '' : 'up to '}${sale.percent}% off`;
+    const what = `${itemsText(sale.items)} ${sale.items === 1 ? 'is' : 'are'} ${off}`;
+
+    if (sale.ends_at === null) {
+        return `${what}.`;
     }
+
+    return sale.same_end
+        ? `${what} until ${endText(sale.ends_at)}.`
+        : `${what}. The first sale ends ${endText(sale.ends_at)}.`;
 }
 
 /**
- * The store pop-up, like an ad, in a soft card over a lightly blurred page:
- * on the first page of a visit it shows the products that came back in
- * stock or are on sale, one at a time with a big photo, fading to the next
- * by itself. The ‹ › arrows on the photo, the ← → keys, a swipe on the photo
- * (touch screens) and the dots switch too. View item opens the product; X, Maybe
- * later or a click outside hides it for the rest of the visit. Nothing shows
- * when there is nothing back in stock or on sale.
+ * The store pop-up (9 Dec 2026, the user's chosen design): the items on sale
+ * as the changing hand of cards on blue, how much is off, the time left, and
+ * Shop the Sale. With nothing on sale, the items that came back in stock in
+ * the same design. Clicking a card opens that item; X, Maybe Later or a
+ * click outside closes it. Nothing shows when there is neither.
  */
 export default function StoreSpotlight({
+    sale,
     items,
     onView,
 }: {
+    sale: StorefrontSalePopup | null;
     items: StorefrontSpotlightItem[];
     onView: (product: StorefrontTileProduct) => void;
 }) {
+    const userId = usePage().props.auth.user?.id ?? null;
     const [open, setOpen] = useState(false);
-    const [index, setIndex] = useState(0);
-    const [paused, setPaused] = useState(false);
-    const touchX = useRef<number | null>(null);
-    // A swipe ends with a tap on the photo; that tap must not open the item.
-    const swiped = useRef(false);
+    const products = sale?.products ?? items.map((item) => item.product);
 
     useEffect(() => {
-        if (items.length > 0 && !seenThisVisit()) {
-            rememberSeen();
+        if (products.length > 0 && firstTime(seenKey(userId))) {
             setOpen(true);
         }
         // Only on the first page of the visit, not after each reload of its data.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [userId]);
 
-    useEffect(() => {
-        if (!open || paused || items.length < 2) {
-            return;
-        }
-
-        const timer = window.setInterval(
-            () => setIndex((current) => (current + 1) % items.length),
-            SLIDE_MS,
-        );
-
-        return () => window.clearInterval(timer);
-        // A new item (by hand or by itself) gets its full 4 seconds.
-    }, [open, paused, items.length, index]);
-
-    const item = items[Math.min(index, items.length - 1)];
-
-    if (!item) {
+    if (products.length === 0) {
         return null;
     }
 
-    const { product } = item;
-    const backInStock = item.reason === 'back_in_stock';
-    const several = items.length > 1;
-    const view = () => {
+    const shop = () => {
         setOpen(false);
-        onView(product);
-    };
-    const go = (step: number) =>
-        setIndex((current) => (current + step + items.length) % items.length);
-    // A swipe on the photo (phones, tablets) goes to the next or previous item.
-    const swipe = {
-        onTouchStart: (event: TouchEvent) => {
-            touchX.current = event.touches[0]?.clientX ?? null;
-        },
-        onTouchEnd: (event: TouchEvent) => {
-            const start = touchX.current;
-            const end = event.changedTouches[0]?.clientX;
-            touchX.current = null;
-
-            if (
-                start === null ||
-                end === undefined ||
-                Math.abs(end - start) < 40
-            ) {
-                return;
-            }
-
-            swiped.current = true;
-            go(end < start ? 1 : -1);
-        },
+        router.visit(
+            StorefrontController.home({
+                query: { view: sale ? 'on_sale' : 'merchandise' },
+            }),
+        );
     };
 
     return (
         <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
             <DialogPortal>
-                <DialogOverlay className="bg-slate-900/25 backdrop-blur-[3px]" />
+                <DialogOverlay className="bg-slate-900/55" />
                 <DialogPrimitive.Content
-                    className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-[28px] bg-white p-5 shadow-2xl ring-1 shadow-slate-900/10 ring-slate-100 duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
-                    onMouseEnter={() => setPaused(true)}
-                    onMouseLeave={() => setPaused(false)}
-                    onKeyDown={(event) => {
-                        if (several && event.key === 'ArrowRight') {
-                            go(1);
-                        } else if (several && event.key === 'ArrowLeft') {
-                            go(-1);
-                        }
+                    // The button, not a card, has the keyboard first.
+                    onOpenAutoFocus={(event) => {
+                        event.preventDefault();
+                        (event.currentTarget as HTMLElement | null)?.focus();
                     }}
+                    className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-1rem)] w-[calc(100%-1.5rem)] max-w-160 -translate-x-1/2 -translate-y-1/2 overflow-x-hidden overflow-y-auto rounded-3xl bg-[#0D4FB8] text-center text-white shadow-2xl duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
                 >
-                    <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-50 text-[#0D6EFD]">
-                                <Sparkles size={17} />
-                            </span>
-                            <div>
-                                <DialogPrimitive.Title className="text-base font-bold text-slate-800">
-                                    New in the store
-                                </DialogPrimitive.Title>
-                                <DialogPrimitive.Description className="text-xs text-slate-400">
-                                    Back in stock and on sale
-                                </DialogPrimitive.Description>
-                            </div>
-                        </div>
-                        <DialogPrimitive.Close className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition hover:bg-slate-200 hover:text-slate-700">
-                            <X size={16} />
-                            <span className="sr-only">Close</span>
-                        </DialogPrimitive.Close>
-                    </div>
-
-                    <div
-                        key={product.id}
-                        className="animate-in duration-300 fade-in-0"
-                    >
-                        <div className="relative mt-4" {...swipe}>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    if (swiped.current) {
-                                        swiped.current = false;
-
-                                        return;
-                                    }
-
-                                    view();
-                                }}
-                                className="block aspect-[4/3] w-full overflow-hidden rounded-2xl bg-slate-50 text-slate-300"
-                                aria-label={`View ${product.name}`}
-                            >
-                                {product.photo_url ? (
-                                    <img
-                                        src={product.photo_url}
-                                        alt={product.name}
-                                        className="h-full w-full object-cover transition duration-300 hover:scale-[1.02]"
-                                    />
-                                ) : (
-                                    <span className="flex h-full items-center justify-center">
-                                        <ImageIcon size={44} />
-                                    </span>
-                                )}
-                            </button>
-                            {several && (
-                                <>
-                                    <button
-                                        type="button"
-                                        onClick={() => go(-1)}
-                                        className="absolute top-1/2 left-2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/85 text-slate-600 shadow-sm backdrop-blur-sm transition hover:bg-white hover:text-slate-800"
-                                        aria-label="Previous item"
-                                    >
-                                        <ChevronLeft size={18} />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => go(1)}
-                                        className="absolute top-1/2 right-2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/85 text-slate-600 shadow-sm backdrop-blur-sm transition hover:bg-white hover:text-slate-800"
-                                        aria-label="Next item"
-                                    >
-                                        <ChevronRight size={18} />
-                                    </button>
-                                </>
-                            )}
-                        </div>
-
-                        <div className="mt-4 flex flex-wrap items-center gap-2">
-                            <span
-                                className={cn(
-                                    'rounded-full px-2.5 py-1 text-xs font-semibold ring-1',
-                                    backInStock
-                                        ? 'bg-emerald-50 text-emerald-700 ring-emerald-100'
-                                        : 'bg-rose-50 text-rose-600 ring-rose-100',
-                                )}
-                            >
-                                {backInStock ? 'Back in stock' : 'On sale'}
-                            </span>
-                            <span className="text-xs text-slate-500">
-                                {backInStock
-                                    ? item.back_in_stock.join(', ')
-                                    : product.sale_ends_at &&
-                                      saleEndsText(product.sale_ends_at)}
-                            </span>
-                        </div>
-
-                        <p className="mt-2 text-lg font-bold text-slate-800">
-                            {product.name}
-                        </p>
-                        <SoftPrice price={product.price} />
-                    </div>
-
-                    <button
-                        type="button"
-                        onClick={view}
-                        className="mt-5 w-full rounded-2xl bg-[#0D6EFD] py-3 text-sm font-semibold text-white shadow-sm shadow-blue-200 transition hover:bg-blue-600"
-                    >
-                        View item
-                    </button>
-                    <DialogPrimitive.Close className="mt-1 w-full rounded-2xl py-2 text-sm font-medium text-slate-400 transition hover:text-slate-600">
-                        Maybe later
+                    <DialogPrimitive.Close className="absolute top-4 right-4 z-20 flex size-10 items-center justify-center rounded-full bg-white text-slate-700 shadow-md transition hover:scale-110 hover:bg-slate-100 active:scale-95">
+                        <X size={19} />
+                        <span className="sr-only">Close</span>
                     </DialogPrimitive.Close>
 
-                    {items.length > 1 && (
-                        <div className="mt-2 flex items-center justify-center gap-1.5">
-                            {items.map((entry, dot) => (
-                                <button
-                                    key={entry.product.id}
-                                    type="button"
-                                    onClick={() => setIndex(dot)}
-                                    className={cn(
-                                        'h-1.5 rounded-full transition-all',
-                                        dot === index
-                                            ? 'w-5 bg-blue-500/80'
-                                            : 'w-1.5 bg-slate-200 hover:bg-slate-300',
-                                    )}
-                                    aria-label={`Show ${entry.product.name}`}
+                    {/* Drawn for a computer; smaller on a phone. */}
+                    <div className="relative -mx-24 -my-6 scale-70 pt-8 sm:mx-0 sm:my-0 sm:scale-100">
+                        <StoreDeck
+                            products={products}
+                            onView={(product) => {
+                                setOpen(false);
+                                onView(product);
+                            }}
+                            label={sale ? 'Items on sale' : 'Back in stock'}
+                            showOldPrice
+                        />
+                        {sale !== null && sale.percent !== null && (
+                            <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute top-3 left-1/2 z-11 ml-12 flex size-19 rotate-10 flex-col items-center justify-center rounded-full bg-[#FFD400] leading-none font-black text-slate-900 shadow-lg"
+                            >
+                                {!sale.same_percent && (
+                                    <span className="mb-0.5 text-[0.65rem]">
+                                        UP TO
+                                    </span>
+                                )}
+                                <span className="text-2xl">
+                                    {sale.percent}%
+                                </span>
+                                <span className="mt-0.5 text-xs">OFF</span>
+                            </span>
+                        )}
+                    </div>
+
+                    <div className="px-6 pt-6 pb-7 sm:px-11">
+                        <DialogPrimitive.Title className="text-3xl font-black tracking-tight">
+                            {sale ? 'Wear STI for less' : 'Back in stock'}
+                        </DialogPrimitive.Title>
+                        <DialogPrimitive.Description className="mt-1.5 text-base text-blue-100">
+                            {sale
+                                ? saleText(sale)
+                                : `${itemsText(items.length)} you can buy again. Get yours before ${items.length === 1 ? 'it sells' : 'they sell'} out.`}
+                        </DialogPrimitive.Description>
+
+                        {open && sale !== null && sale.ends_at !== null && (
+                            <TimeLeft
+                                until={new Date(sale.ends_at)}
+                                onEnd={() => setOpen(false)}
+                            />
+                        )}
+
+                        <div className="mt-5 grid grid-cols-2 gap-2.5">
+                            <DialogPrimitive.Close className="h-13 rounded-xl bg-white text-base font-black text-[#0D4FB8] transition hover:bg-blue-50 hover:shadow-lg active:scale-97">
+                                Maybe Later
+                            </DialogPrimitive.Close>
+                            <button
+                                type="button"
+                                onClick={shop}
+                                className="group inline-flex h-13 items-center justify-center gap-2.5 rounded-xl bg-[#FFD400] text-base font-black text-slate-900 transition hover:bg-yellow-300 hover:shadow-lg active:scale-97"
+                            >
+                                {sale ? 'Shop the Sale' : 'Shop Now'}
+                                <ArrowRight
+                                    size={19}
+                                    className="transition group-hover:translate-x-1"
                                 />
-                            ))}
+                            </button>
                         </div>
-                    )}
+                    </div>
                 </DialogPrimitive.Content>
             </DialogPortal>
         </DialogPrimitive.Root>
     );
 }
 
-/**
- * The price in the store's blue: the sale price beside the crossed-out
- * normal price, or the pack price for items sold only by the pack.
- */
-function SoftPrice({ price }: { price: StorefrontPrice }) {
-    const pack = price.packs[0];
-    const normal = price.piece_centavos ?? pack?.price_centavos ?? null;
-    const sale =
-        price.piece_centavos !== null
-            ? price.sale_centavos
-            : (pack?.sale_price_centavos ?? null);
-    const unit =
-        price.piece_centavos !== null || !pack
-            ? '/ pc'
-            : `/ ${pack.name} of ${pack.pieces}`;
+/** The sale's time left, in four boxes; the pop-up closes when it is up. */
+function TimeLeft({ until, onEnd }: { until: Date; onEnd: () => void }) {
+    const left = useCountdown(until, onEnd);
 
-    if (normal === null) {
+    if (left === null) {
         return null;
     }
 
     return (
-        <p className="mt-1 flex items-baseline gap-2">
-            {price.piece_from && (
-                <span className="text-xs text-slate-400">From</span>
-            )}
-            {sale !== null && (
-                <span className="text-sm text-red-600 line-through">
-                    {formatPeso(normal)}
+        <div
+            role="timer"
+            aria-label={`The sale ends in ${left[0]} days and ${left[1]} hours`}
+            className="mt-4 flex justify-center gap-2"
+        >
+            {['Days', 'Hours', 'Minutes', 'Seconds'].map((unit, index) => (
+                <span
+                    key={unit}
+                    aria-hidden="true"
+                    className="w-19 rounded-xl bg-white/12 py-2"
+                >
+                    <span className="block text-2xl leading-7 font-black tabular-nums">
+                        {String(left[index]).padStart(2, '0')}
+                    </span>
+                    <span className="text-xs font-bold text-blue-100">
+                        {unit}
+                    </span>
                 </span>
-            )}
-            <span
-                className={cn(
-                    'text-xl font-bold',
-                    sale !== null ? 'text-slate-900' : 'text-[#0D6EFD]',
-                )}
-            >
-                {formatPeso(sale ?? normal)}
-            </span>
-            <span className="text-xs text-slate-400">{unit}</span>
-        </p>
+            ))}
+        </div>
     );
 }

@@ -318,6 +318,30 @@ export type PreorderSlipData = {
     qr_svg: string;
 };
 
+/** The store's sale pop-up (StorefrontFeed::salePopup on the server). */
+export type StorefrontSalePopup = {
+    /** How many items are on sale. */
+    items: number;
+    /** How much is off, or the most when it differs; null when unknown. */
+    percent: number | null;
+    same_percent: boolean;
+    /** When the first sale ends; null: no end set. */
+    ends_at: string | null;
+    same_end: boolean;
+    products: StorefrontTileProduct[];
+};
+
+/** What an item in the wishlist can be bought in now. */
+export type WishlistChoices = Pick<
+    StorefrontProductDetails,
+    | 'options'
+    | 'variants'
+    | 'buy_packs'
+    | 'most_per_item'
+    | 'most_per_buyer'
+    | 'per_buyer_left'
+>;
+
 /** One item in a buyer's wishlist (Wishlist::view on the server). */
 export type WishlistRow = {
     id: number;
@@ -338,6 +362,8 @@ export type WishlistRow = {
     status_text: string;
     status_tone: 'green' | 'amber' | 'red' | 'blue' | 'slate';
     added_on: string | null;
-    /** The store tile, to open Add to Cart or Preorder. */
+    /** The store tile, to open Preorder. */
     product: StorefrontTileProduct;
+    /** Null when nothing of it can be added to the cart now. */
+    choices: WishlistChoices | null;
 };
