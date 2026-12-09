@@ -5,6 +5,7 @@ import {
     LoaderCircle,
     Plus,
     ShoppingCart,
+    Trash2,
     X,
 } from 'lucide-react';
 import { createContext, useContext, useEffect, useState } from 'react';
@@ -13,6 +14,7 @@ import CartController from '@/actions/App/Http/Controllers/CartController';
 import StorefrontController from '@/actions/App/Http/Controllers/StorefrontController';
 import StudentPreorderController from '@/actions/App/Http/Controllers/StudentPreorderController';
 import WishlistController from '@/actions/App/Http/Controllers/WishlistController';
+import { showToast } from '@/components/flash-popup';
 import InputError from '@/components/input-error';
 import { useSignInPrompt } from '@/components/sign-in-prompt';
 import {
@@ -29,12 +31,13 @@ import { formatPeso } from '@/lib/format';
 import {
     buyerLimitMessage,
     MAX_PER_ITEM,
+    quantityProblem,
     typedQuantity,
 } from '@/lib/number-input';
 import { pickChoice, pickedVariant, startingPicks } from '@/lib/option-picker';
 import type { Picked } from '@/lib/option-picker';
 import { PREORDER_PRICE_MAY_CHANGE } from '@/lib/preorder-price';
-import { formatUnits, unitWord } from '@/lib/units';
+import { formatUnits } from '@/lib/units';
 import { cn } from '@/lib/utils';
 import type {
     StorefrontBuyPack,
@@ -96,11 +99,14 @@ export function useAddToCart(): (
 }
 
 /**
- * The picker (TikTok Shop style): size or color, by the piece or by a pack,
- * and how many, up to what is in stock. A sold-out size can still be
- * picked: it says Out of stock, and the button becomes Preorder (the
- * student is notified when it is back), or it says it will not be
- * restocked.
+ * The picker (9 Dec 2026, the user's chosen small window): the photo, price
+ * and how many are left at the top; the size or color, by the piece or by a
+ * pack, and how many; Add to Wishlist (the heart), the total and Add to Cart
+ * at the bottom. A sold-out size can still be picked: it says Out of stock,
+ * and the button becomes Preorder (the student is notified when it is
+ * back), or it says it will not be restocked. "+ Another Size" keeps the
+ * choice in a list and lets the next one be chosen; everything in the list
+ * goes to the cart together.
  */
 function AddToCartDialog({
     product,
@@ -119,8 +125,8 @@ function AddToCartDialog({
     );
     const [failed, setFailed] = useState(false);
 
-    useEffect(() => {
-        if (product === null || !isStudent) {
+    const load = () => {
+        if (product === null) {
             return;
         }
 
@@ -142,6 +148,14 @@ function AddToCartDialog({
                 },
             })
             .catch(() => setFailed(true));
+    };
+
+    useEffect(() => {
+        if (product === null || !isStudent) {
+            return;
+        }
+
+        load();
         // Load once per opened product; `http` changes on every render.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [product?.id, isStudent]);
@@ -151,57 +165,101 @@ function AddToCartDialog({
             open={product !== null}
             onOpenChange={(open) => !open && onClose()}
         >
-            <DialogContent className="flex max-h-[92vh] flex-col gap-0 overflow-hidden rounded-3xl border-slate-200 p-0 sm:max-w-lg [&>button:last-child]:hidden">
-                {product && (
-                    <>
-                        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
-                            <div className="flex items-start gap-3">
-                                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
-                                    <ShoppingCart size={22} />
-                                </span>
-                                <div>
-                                    <DialogTitle className="text-lg font-black text-slate-900">
-                                        Add to Cart
-                                    </DialogTitle>
-                                    <DialogDescription className="text-sm text-slate-500">
-                                        {product.name}
-                                    </DialogDescription>
-                                </div>
-                            </div>
-                            <DialogClose className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
-                                <X size={20} />
-                                <span className="sr-only">Close</span>
-                            </DialogClose>
-                        </div>
-
-                        {!isStudent ? (
-                            <p className="px-6 py-8 text-center text-sm leading-6 text-slate-600">
-                                {NOT_A_BUYER}
-                            </p>
-                        ) : failed ? (
-                            <p className="px-6 py-8 text-center text-sm text-slate-500">
-                                The item could not be loaded. Close this and try
-                                again.
-                            </p>
-                        ) : details === null ? (
-                            <p className="flex items-center justify-center gap-2 px-6 py-10 text-sm text-slate-500">
-                                <LoaderCircle
-                                    size={18}
-                                    className="animate-spin"
-                                />
-                                Loading...
-                            </p>
-                        ) : (
-                            <PickerForm
-                                details={details}
-                                startVariantId={startVariantId}
-                                onClose={onClose}
+            <DialogContent className="flex max-h-[92vh] flex-col gap-0 overflow-hidden rounded-[22px] border-slate-200 p-0 sm:max-w-[500px] [&>button:last-child]:hidden">
+                {product &&
+                    (isStudent && details !== null ? (
+                        <PickerForm
+                            details={details}
+                            startVariantId={startVariantId}
+                            onClose={onClose}
+                        />
+                    ) : (
+                        <>
+                            <PickerTop
+                                photoUrl={product.photo_url}
+                                name={product.name}
                             />
-                        )}
-                    </>
-                )}
+                            {!isStudent ? (
+                                <p className="px-6 py-8 text-center text-sm leading-6 text-slate-600">
+                                    {NOT_A_BUYER}
+                                </p>
+                            ) : failed ? (
+                                <div className="px-6 py-8 text-center">
+                                    <p className="text-sm text-slate-600">
+                                        The item could not be loaded. Check your
+                                        internet connection and try again.
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onClick={load}
+                                        className="mt-3 inline-flex h-10 items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-black text-slate-800 transition hover:bg-slate-50 active:scale-95"
+                                    >
+                                        Try Again
+                                    </button>
+                                </div>
+                            ) : (
+                                <p className="flex items-center justify-center gap-2 px-6 py-10 text-sm text-slate-500">
+                                    <LoaderCircle
+                                        size={18}
+                                        className="animate-spin"
+                                    />
+                                    Loading...
+                                </p>
+                            )}
+                        </>
+                    ))}
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** The top of the window: the photo, the name and what is under it. */
+function PickerTop({
+    photoUrl,
+    name,
+    percentOff = null,
+    children,
+}: {
+    photoUrl: string | null;
+    name: string;
+    percentOff?: number | null;
+    children?: ReactNode;
+}) {
+    return (
+        <div className="relative flex gap-4 border-b border-[#e8eef7] bg-linear-to-b from-[#eef5ff] to-white p-[18px] pr-14">
+            <span className="relative size-[108px] shrink-0">
+                {photoUrl ? (
+                    <img
+                        src={photoUrl}
+                        alt=""
+                        className="size-full rounded-2xl border-[3px] border-white object-cover shadow-[0_6px_16px_rgba(15,23,42,.18)]"
+                    />
+                ) : (
+                    <span className="flex size-full items-center justify-center rounded-2xl border-[3px] border-white bg-slate-100 text-slate-300 shadow-[0_6px_16px_rgba(15,23,42,.18)]">
+                        <ShoppingCart size={30} />
+                    </span>
+                )}
+                {percentOff !== null && (
+                    <span className="absolute bottom-1.5 left-1.5 rounded-full bg-[#FFD400] px-2 py-1 text-xs font-black text-slate-900 shadow-[0_3px_8px_rgba(0,0,0,.2)]">
+                        −{percentOff}%
+                    </span>
+                )}
+            </span>
+            <div className="min-w-0 pt-1">
+                <DialogTitle className="text-[17px] leading-snug font-black tracking-tight text-slate-900">
+                    {name}
+                </DialogTitle>
+                <DialogDescription className="sr-only">
+                    Choose the size or color and how many, then add it to your
+                    cart.
+                </DialogDescription>
+                {children}
+            </div>
+            <DialogClose className="absolute top-3.5 right-3.5 flex size-[34px] items-center justify-center rounded-full bg-white text-slate-600 shadow-[0_1px_4px_rgba(15,23,42,.12)] transition hover:bg-slate-100 hover:text-slate-900 active:scale-90">
+                <X size={17} />
+                <span className="sr-only">Close</span>
+            </DialogClose>
+        </div>
     );
 }
 
@@ -217,6 +275,22 @@ type CartLine = {
 
 type PickerVariant = StorefrontProductDetails['variants'][number];
 
+/** A small round tag: the stock left, or why it cannot be had. */
+function StockPill({ text, tone }: { text: string; tone: string }) {
+    return (
+        <span
+            data-test="stock-left"
+            className={cn(
+                'inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-white px-2.5 py-0.5 text-xs font-extrabold',
+                tone,
+            )}
+        >
+            <span className="size-2 rounded-full bg-current" />
+            {text}
+        </span>
+    );
+}
+
 function PickerForm({
     details,
     startVariantId = null,
@@ -230,6 +304,13 @@ function PickerForm({
     const anyVariant = () => true;
     const soldOut = (variant: { stock_pieces: number }) =>
         variant.stock_pieces === 0;
+    // Nothing chosen yet, except an option with only one choice.
+    const nothingPicked = (): Picked =>
+        Object.fromEntries(
+            details.options
+                .filter((option) => option.choices.length === 1)
+                .map((option) => [option.name, option.choices[0]]),
+        );
     const [picked, setPicked] = useState<Picked>(() => {
         const startWith = details.variants.find(
             (variant) => variant.id === startVariantId,
@@ -247,7 +328,7 @@ function PickerForm({
         : String(details.buy_packs[0]?.id ?? '');
     const [unit, setUnit] = useState<UnitChoice>(firstUnit);
     const [quantityText, setQuantityText] = useState('1');
-    // The lines added so far: one Add to Cart button puts them all in.
+    // The choices kept with "+ Another Size": one Add to Cart puts them all in.
     const form = useForm<{ items: CartLine[] }>({ items: [] });
     // A sold-out size is preordered instead (by the piece).
     const preorderForm = useForm({ product_variant_id: '', quantity: '' });
@@ -262,18 +343,17 @@ function PickerForm({
         item: PickerVariant | undefined,
         itemPack: StorefrontBuyPack | undefined,
     ) => (itemPack ? itemPack.price_centavos : item?.buy_price_centavos);
-    // "S", "S · Box of 12", "Piece", "Pack of 10" (an item without sizes
-    // has no size to name).
+    // "Black / M", "Black / M · Box of 12", "Box of 12" (an item without
+    // sizes has no size to name).
     const labelOf = (line: CartLine) => {
         const linePack = packOf(line.product_pack_id);
         const size =
             details.variants.length > 1
                 ? (variantOf(line.product_variant_id)?.label ?? '')
                 : '';
-        const hasPacks = details.buy_packs.length > 0;
         const unitText = linePack
             ? `${linePack.name} of ${linePack.pieces}`
-            : hasPacks
+            : details.buy_packs.length > 0
               ? 'Piece'
               : '';
 
@@ -348,7 +428,19 @@ function PickerForm({
     const unitPrice = priceOf(variant, pack);
     // This size or color by the piece is on sale (sizes may differ).
     const pieceOnSale =
-        pack === undefined && (variant?.sale_price_centavos ?? null) !== null;
+        pack === undefined &&
+        variant !== undefined &&
+        variant.sale_price_centavos !== null &&
+        variant.price_centavos !== null &&
+        variant.sale_price_centavos < variant.price_centavos;
+    const percentOff = pieceOnSale
+        ? Math.round(
+              (1 -
+                  (variant.sale_price_centavos ?? 0) /
+                      (variant.price_centavos ?? 1)) *
+                  100,
+          )
+        : null;
     // The chosen size is sold out: preorder it (by the piece) instead.
     const preordering = variant !== undefined && soldOut(variant);
     const existing = data.items.find(
@@ -381,7 +473,7 @@ function PickerForm({
         !preordering && variant !== undefined && most > 0 && quantity > most;
     const hasChoices = details.variants.length > 1;
     const unitChoices = (soldByPiece ? 1 : 0) + details.buy_packs.length;
-    // A list only helps when there is more than one size or unit to pick.
+    // "+ Another Size" only helps when there is more than one size or unit.
     const canList = hasChoices || unitChoices > 1;
     const canAddChosen =
         variant !== undefined &&
@@ -390,19 +482,18 @@ function PickerForm({
         unitPrice !== null &&
         quantity >= 1 &&
         quantity <= most;
-    // With nothing added yet, Add to Cart sends the size chosen now.
-    const lines: CartLine[] =
-        data.items.length > 0
-            ? data.items
-            : canAddChosen
-              ? [
-                    {
-                        product_variant_id: String(variant.id),
-                        product_pack_id: unit,
-                        quantity: String(quantity),
-                    },
-                ]
-              : [];
+    const listing = data.items.length > 0;
+    // The choice being made now goes in too, once it is complete (it is not
+    // kept separately when the list already has it).
+    const liveLine: CartLine | null =
+        canAddChosen && existing === undefined
+            ? {
+                  product_variant_id: String(variant.id),
+                  product_pack_id: unit,
+                  quantity: String(quantity),
+              }
+            : null;
+    const lines: CartLine[] = liveLine ? [...data.items, liveLine] : data.items;
     const total = lines.reduce(
         (sum, line) =>
             sum +
@@ -413,8 +504,7 @@ function PickerForm({
                 (typedQuantity(line.quantity) ?? 0),
         0,
     );
-    const chosenNotAdded =
-        data.items.length > 0 && canAddChosen && existing === undefined;
+    const totalPieces = lines.reduce((sum, line) => sum + piecesOf(line), 0);
     const errorFor = (index: number) =>
         errors[`items.${index}.quantity` as keyof typeof errors] ??
         errors[`items.${index}.product_pack_id` as keyof typeof errors] ??
@@ -422,15 +512,70 @@ function PickerForm({
     const listErrors = lines
         .map((_, index) => errorFor(index))
         .filter((message) => message !== undefined);
+    const anotherText = details.options.some(
+        (option) => option.name.toLowerCase() === 'size',
+    )
+        ? 'Another Size'
+        : hasChoices
+          ? `Another ${details.options[0]?.name ?? 'Choice'}`
+          : 'Another Pack';
+    // A line with a wrong amount, or more than can be had.
+    const wrongLine = lines.some((line) => {
+        const typed = typedQuantity(line.quantity) ?? 0;
+
+        return (
+            typed < 1 ||
+            typed >
+                mostFor(
+                    variantOf(line.product_variant_id),
+                    packOf(line.product_pack_id),
+                    line,
+                )
+        );
+    });
+    const missingText =
+        details.options
+            .filter((option) => !picked[option.name])
+            .map((option) => option.name.toLowerCase())
+            .join(' and ') || 'size or color';
+    // Why Add to Cart cannot be pressed yet (said when it is pressed).
+    const whyNotAdd =
+        lines.length > 0
+            ? wrongLine
+                ? 'Fix the quantity first.'
+                : null
+            : variant === undefined
+              ? `Choose the ${missingText} first.`
+              : quantityProblem(quantityText) !== null
+                ? 'Enter how many you want first.'
+                : tooMany
+                  ? 'Lower the quantity first.'
+                  : most === 0
+                    ? 'There is not enough left of this choice.'
+                    : 'Choose the size or color first.';
+    // The photo of the color chosen, when it has its own.
+    const photoFor = (choice: string) =>
+        details.photos.find((photo) => photo.label === choice)?.url;
+    const shownPhoto =
+        Object.values(picked)
+            .map(photoFor)
+            .find((url) => url !== undefined) ?? details.photo_url;
 
     const resetPick = () => {
-        setPicked(startingPicks(details.variants, anyVariant));
+        setPicked(nothingPicked());
         setUnit(firstUnit);
         setQuantityText('1');
     };
 
     const addChosen = () => {
         if (!canAddChosen) {
+            showToast({
+                type: 'info',
+                message: listing
+                    ? `Choose the next ${anotherText.replace('Another ', '').toLowerCase()} first.`
+                    : (whyNotAdd ?? 'Choose the size or color first.'),
+            });
+
             return;
         }
 
@@ -464,17 +609,32 @@ function PickerForm({
     // Add to Wishlist: the size or color chosen now (or the item without one),
     // to buy later. The window closes unless the list still has lines.
     const addToWishlist = () => {
+        if (variant === undefined) {
+            showToast({
+                type: 'info',
+                message: `Choose the ${missingText} first.`,
+            });
+
+            return;
+        }
+
         wishlistForm.transform(() => ({
-            product_variant_id: variant ? String(variant.id) : '',
+            product_variant_id: String(variant.id),
         }));
         wishlistForm.post(WishlistController.store(details.id).url, {
             preserveScroll: true,
-            onSuccess: () => (data.items.length > 0 ? resetPick() : onClose()),
+            onSuccess: () => (listing ? resetPick() : onClose()),
         });
     };
 
     const preorderChosen = () => {
         if (variant === undefined) {
+            return;
+        }
+
+        if (quantity < 1 || quantity > most) {
+            showToast({ type: 'info', message: 'Fix the quantity first.' });
+
             return;
         }
 
@@ -485,14 +645,116 @@ function PickerForm({
         preorderForm.post(StudentPreorderController.store(details.id).url, {
             preserveScroll: true,
             // Keep the window open when there are lines still to add.
-            onSuccess: () => (data.items.length > 0 ? resetPick() : onClose()),
+            onSuccess: () => (listing ? resetPick() : onClose()),
         });
     };
+
+    const notRestocked =
+        preordering && variant !== undefined && !variant.can_preorder;
+    const stock =
+        variant === undefined
+            ? null
+            : notRestocked
+              ? {
+                    text: `${hasChoices ? `${variant.label}: ` : ''}will not be restocked`,
+                    tone: 'text-red-600',
+                }
+              : preordering
+                ? {
+                      text: `${hasChoices ? `${variant.label}: ` : ''}${variant.available_soon ? 'available soon' : 'out of stock'}`,
+                      tone: variant.available_soon
+                          ? 'text-blue-700'
+                          : 'text-red-600',
+                  }
+                : stockLeft(variant);
+
+    // How many can be added, said in red or amber under the number.
+    const quantityNotes = (
+        <>
+            {tooMany ? (
+                <p
+                    data-test="quantity-problem"
+                    className="text-sm font-bold text-red-600"
+                >
+                    {stoppedByProduct
+                        ? `${perBuyerText}.${most * piecesPerUnit < (details.most_per_buyer ?? 0) ? ` You can add ${formatUnits(most, unitName)} more.` : ''} Enter ${most} or fewer.`
+                        : stoppedByLimit
+                          ? buyerLimitMessage(limit)
+                          : `Only ${formatUnits(most, unitName)} left. Enter ${most} or fewer.`}
+                </p>
+            ) : (
+                !preordering &&
+                variant &&
+                most > 0 &&
+                quantity === most &&
+                // "Only N pcs left" already says it, unless the list took some.
+                (stoppedByProduct ||
+                    stoppedByLimit ||
+                    most * piecesPerUnit < variant.stock_pieces) && (
+                    <p className="text-sm font-bold text-amber-700">
+                        {stoppedByProduct
+                            ? `${perBuyerText}: ${formatUnits(most, unitName)} more is the most you can add.`
+                            : stoppedByLimit
+                              ? `You can get at most ${limit.toLocaleString('en-PH')} of one item.`
+                              : `Only ${formatUnits(most, unitName)} left to add.`}
+                    </p>
+                )
+            )}
+            {variant && most === 0 && (stoppedByProduct || !preordering) && (
+                <p
+                    data-test="quantity-problem"
+                    className="text-sm font-bold text-amber-700"
+                >
+                    {stoppedByProduct
+                        ? `${perBuyerText}. You have reached it with ${listing ? 'this list, your cart, orders or preorders' : 'your cart, orders or preorders'}.`
+                        : existing || listing
+                          ? 'Your list already has all that is left of this size.'
+                          : `Not enough left for 1 ${unitName}.`}
+                </p>
+            )}
+            <InputError
+                message={
+                    preorderForm.errors.product_variant_id ??
+                    preorderForm.errors.quantity ??
+                    wishlistForm.errors.product_variant_id
+                }
+            />
+        </>
+    );
+
+    const anotherButton = (
+        <button
+            type="button"
+            onClick={addChosen}
+            aria-disabled={!canAddChosen}
+            title={
+                canAddChosen
+                    ? 'Keep this choice and choose another'
+                    : 'Choose the size or color first'
+            }
+            className={cn(
+                'inline-flex h-10 items-center gap-1.5 rounded-[11px] border-[1.5px] border-dashed bg-white px-3 text-[13px] font-extrabold transition active:scale-95',
+                canAddChosen
+                    ? 'border-blue-300 text-blue-700 hover:border-[#0D6EFD] hover:bg-[#F5F9FF]'
+                    : 'border-slate-300 text-slate-400',
+            )}
+        >
+            <Plus size={15} />
+            {anotherText}
+        </button>
+    );
 
     return (
         <form
             onSubmit={(event) => {
                 event.preventDefault();
+
+                if (whyNotAdd !== null) {
+                    showToast({ type: 'info', message: whyNotAdd });
+
+                    return;
+                }
+
                 form.transform(() => ({ items: lines }));
                 form.post(CartController.store(details.id).url, {
                     preserveScroll: true,
@@ -501,61 +763,61 @@ function PickerForm({
             }}
             className="flex min-h-0 flex-col"
         >
-            <div className="space-y-5 overflow-y-auto px-6 py-5">
-                <div className="flex gap-4">
-                    {details.photo_url && (
-                        <img
-                            src={details.photo_url}
-                            alt=""
-                            className="h-20 w-20 shrink-0 rounded-xl object-cover"
-                        />
+            <PickerTop
+                photoUrl={shownPhoto}
+                name={details.name}
+                percentOff={percentOff}
+            >
+                <p className="mt-1 text-[25px] leading-tight font-black tracking-tight text-slate-900">
+                    {unitPrice !== undefined && unitPrice !== null
+                        ? formatPeso(unitPrice)
+                        : (details.price.piece_centavos ?? null) !== null
+                          ? formatPeso(details.price.piece_centavos ?? 0)
+                          : 'Choose below'}
+                    {pack && (
+                        <span className="ml-1 text-xs font-medium text-slate-500">
+                            / {pack.name} of {pack.pieces}
+                        </span>
                     )}
-                    <div className="space-y-1">
-                        <p
-                            className={cn(
-                                'text-2xl font-black',
-                                pieceOnSale ||
-                                    (pack !== undefined &&
-                                        details.status === 'on_sale')
-                                    ? 'text-slate-900'
-                                    : 'text-blue-700',
-                            )}
-                        >
-                            {pieceOnSale && variant?.price_centavos && (
-                                <span className="mr-2 text-sm font-normal text-red-600 line-through">
-                                    {formatPeso(variant.price_centavos)}
-                                </span>
-                            )}
-                            {unitPrice !== undefined && unitPrice !== null
-                                ? formatPeso(unitPrice)
-                                : 'Choose below'}
-                            {unitPrice !== undefined && unitPrice !== null && (
-                                <span className="ml-1 text-xs font-normal text-slate-500">
-                                    /{' '}
-                                    {pack
-                                        ? `${pack.name} of ${pack.pieces}`
-                                        : 'pc'}
-                                </span>
-                            )}
+                    {pieceOnSale && variant?.price_centavos && (
+                        <span className="ml-2 text-[13px] font-semibold text-red-600 line-through">
+                            {formatPeso(variant.price_centavos)}
+                        </span>
+                    )}
+                </p>
+                {pieceOnSale &&
+                    variant?.price_centavos &&
+                    variant.sale_price_centavos !== null && (
+                        <p className="text-[12.5px] font-extrabold text-emerald-700">
+                            You save{' '}
+                            {formatPeso(
+                                variant.price_centavos -
+                                    variant.sale_price_centavos,
+                            )}{' '}
+                            each
                         </p>
-                        {details.most_per_buyer !== null && (
-                            <p
-                                data-test="per-buyer-limit"
-                                className="text-xs font-bold text-slate-600"
-                            >
-                                Limit:{' '}
-                                {formatUnits(details.most_per_buyer, 'Piece')}{' '}
-                                per buyer
-                                {perBuyerLeft !== null &&
-                                    perBuyerLeft < details.most_per_buyer &&
-                                    (perBuyerLeft === 0
-                                        ? ' · you have reached it'
-                                        : ` · you can get ${formatUnits(perBuyerLeft, 'Piece')} more`)}
-                            </p>
-                        )}
-                    </div>
+                    )}
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {stock && <StockPill text={stock.text} tone={stock.tone} />}
+                    {details.most_per_buyer !== null && (
+                        <span
+                            data-test="per-buyer-limit"
+                            className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-bold text-slate-600"
+                        >
+                            Limit:{' '}
+                            {formatUnits(details.most_per_buyer, 'Piece')} per
+                            buyer
+                            {perBuyerLeft !== null &&
+                                perBuyerLeft < details.most_per_buyer &&
+                                (perBuyerLeft === 0
+                                    ? ' · reached'
+                                    : ` · ${formatUnits(perBuyerLeft, 'Piece')} more`)}
+                        </span>
+                    )}
                 </div>
+            </PickerTop>
 
+            <div className="space-y-3 overflow-y-auto px-[18px] pt-1 pb-3.5">
                 {hasChoices &&
                     details.options.map((option) => (
                         <OptionRow
@@ -565,6 +827,8 @@ function PickerForm({
                             variants={details.variants}
                             canPick={anyVariant}
                             isOut={soldOut}
+                            solid
+                            photoFor={photoFor}
                             onPick={(choice) => {
                                 setPicked(
                                     pickChoice(
@@ -582,24 +846,9 @@ function PickerForm({
                         />
                     ))}
 
-                {preordering && variant.not_restocked && (
-                    <p className="rounded-xl bg-slate-100 px-4 py-3 text-sm leading-6 font-bold text-slate-600">
-                        This {hasChoices ? 'size or color' : 'item'} is out of
-                        stock and will not be restocked.
-                    </p>
-                )}
-
-                {preordering && variant.can_preorder && (
-                    <p className="rounded-xl bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
-                        This {hasChoices ? 'size or color' : 'item'} is out of
-                        stock. Preorder it: you are notified when it is back in
-                        stock. {PREORDER_PRICE_MAY_CHANGE}
-                    </p>
-                )}
-
                 {!preordering && unitChoices > 1 && (
                     <section className="space-y-2">
-                        <p className="text-sm font-black text-slate-700">
+                        <p className="text-xs font-bold text-slate-600">
                             Buy by
                         </p>
                         <div className="flex flex-wrap gap-2">
@@ -638,214 +887,102 @@ function PickerForm({
                     </section>
                 )}
 
-                {!(preordering && !variant.can_preorder) && (
+                {listing ? (
                     <section className="space-y-2">
-                        <p className="text-sm font-black text-slate-700">
-                            {preordering
-                                ? 'How many to preorder?'
-                                : 'How many?'}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-2">
-                            <QuantityInput
-                                value={quantityText}
-                                onChange={setQuantityText}
-                                label="How many"
-                                most={variant ? most : limit}
-                                tone={preordering ? 'amber' : 'blue'}
-                                keepTyped={!preordering}
-                                invalid={tooMany}
-                            />
-                            <span className="text-sm text-slate-500">
-                                {preordering
-                                    ? unitWord(quantity, 'Piece')
-                                    : unitWord(quantity, unitName)}
-                                {!preordering &&
-                                    piecesPerUnit > 1 &&
-                                    ` (${formatUnits(quantity * piecesPerUnit, 'Piece')})`}
-                            </span>
-                            {canList && !preordering && (
-                                <button
-                                    type="button"
-                                    onClick={addChosen}
-                                    disabled={!canAddChosen}
-                                    className="ml-auto inline-flex h-11 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 text-sm font-black text-blue-800 transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                    <Plus size={16} />
-                                    Add to list
-                                </button>
-                            )}
-                        </div>
-                        {/* How many are left, right under the number (user's decision). */}
-                        {variant && (
-                            <p
-                                data-test="stock-left"
-                                className={cn(
-                                    'text-sm font-bold',
-                                    preordering
-                                        ? variant.available_soon
-                                            ? 'text-blue-700'
-                                            : 'text-red-600'
-                                        : stockLeft(variant).tone,
-                                )}
-                            >
-                                {preordering
-                                    ? variant.available_soon
-                                        ? 'Available soon'
-                                        : 'Out of stock'
-                                    : stockLeft(variant).text}
-                            </p>
-                        )}
-                        {tooMany ? (
-                            <p
-                                data-test="quantity-problem"
-                                className="text-sm font-bold text-red-600"
-                            >
-                                {stoppedByProduct
-                                    ? `${perBuyerText}.${most * piecesPerUnit < (details.most_per_buyer ?? 0) ? ` You can add ${formatUnits(most, unitName)} more.` : ''} Enter ${most} or fewer.`
-                                    : stoppedByLimit
-                                      ? buyerLimitMessage(limit)
-                                      : `Only ${formatUnits(most, unitName)} left. Enter ${most} or fewer.`}
-                            </p>
-                        ) : (
-                            !preordering &&
-                            variant &&
-                            most > 0 &&
-                            quantity === most &&
-                            // "Only N pcs left" already says it, unless the list took some.
-                            (stoppedByProduct ||
-                                stoppedByLimit ||
-                                most * piecesPerUnit <
-                                    variant.stock_pieces) && (
-                                <p className="text-sm font-bold text-amber-700">
-                                    {stoppedByProduct
-                                        ? `${perBuyerText}: ${formatUnits(most, unitName)} more is the most you can add.`
-                                        : stoppedByLimit
-                                          ? `You can get at most ${limit.toLocaleString('en-PH')} of one item.`
-                                          : `Only ${formatUnits(most, unitName)} left to add.`}
-                                </p>
-                            )
-                        )}
-                        {variant &&
-                            most === 0 &&
-                            (stoppedByProduct || !preordering) && (
-                                <p
-                                    data-test="quantity-problem"
-                                    className="text-sm font-bold text-amber-700"
-                                >
-                                    {stoppedByProduct
-                                        ? `${perBuyerText}. You have reached it with ${data.items.length > 0 ? 'this list, your cart, orders or preorders' : 'your cart, orders or preorders'}.`
-                                        : existing || data.items.length > 0
-                                          ? 'Your list already has all that is left of this size.'
-                                          : `Not enough left for 1 ${unitName}.`}
-                                </p>
-                            )}
-                        <InputError
-                            message={
-                                preorderForm.errors.product_variant_id ??
-                                preorderForm.errors.quantity ??
-                                wishlistForm.errors.product_variant_id
-                            }
-                        />
-                        {canList && data.items.length === 0 && !preordering && (
-                            <p className="text-xs text-slate-500">
-                                To buy more than one size, color or pack, choose
-                                one, press Add to list, then choose the next.
-                            </p>
-                        )}
-                    </section>
-                )}
-
-                {data.items.length > 0 && (
-                    <section className="space-y-2">
-                        <p className="text-sm font-black text-slate-700">
-                            Your list
-                        </p>
-                        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-                            {data.items.map((line, index) => {
+                        <ul className="divide-y divide-[#eef2f7] rounded-[14px] border border-slate-200 bg-[#fbfdff] px-2.5">
+                            {lines.map((line, index) => {
+                                const isLive = line === liveLine;
                                 const lineVariant = variantOf(
                                     line.product_variant_id,
                                 );
                                 const linePack = packOf(line.product_pack_id);
-                                const linePrice = priceOf(
-                                    lineVariant,
-                                    linePack,
-                                );
-                                const onSale =
-                                    linePack === undefined &&
-                                    (lineVariant?.sale_price_centavos ??
-                                        null) !== null;
+                                const linePrice =
+                                    priceOf(lineVariant, linePack) ?? 0;
+                                const linePhoto =
+                                    Object.values(lineVariant?.choices ?? {})
+                                        .map(photoFor)
+                                        .find((url) => url !== undefined) ??
+                                    details.photo_url;
 
                                 return (
                                     <li
-                                        key={`${line.product_variant_id}-${line.product_pack_id}`}
-                                        className="space-y-1 px-3 py-2"
+                                        key={`${line.product_variant_id}-${line.product_pack_id}-${isLive ? 'now' : 'kept'}`}
+                                        className="space-y-1 py-2"
                                     >
-                                        <div className="flex items-center gap-3">
-                                            <div className="min-w-0 flex-1">
-                                                <p className="truncate text-sm font-bold text-slate-800">
+                                        <div className="flex items-center gap-2.5">
+                                            {linePhoto ? (
+                                                <img
+                                                    src={linePhoto}
+                                                    alt=""
+                                                    className="size-9 shrink-0 rounded-[9px] object-cover"
+                                                />
+                                            ) : (
+                                                <span className="size-9 shrink-0 rounded-[9px] bg-slate-100" />
+                                            )}
+                                            <span className="min-w-0 flex-1 leading-tight">
+                                                <b className="block truncate text-[13.5px] font-black text-slate-900">
                                                     {labelOf(line)}
-                                                </p>
-                                                <p className="text-xs text-slate-500">
-                                                    {onSale &&
-                                                        lineVariant?.price_centavos && (
-                                                            <span className="mr-1 text-red-600 line-through">
-                                                                {formatPeso(
-                                                                    lineVariant.price_centavos,
-                                                                )}
-                                                            </span>
-                                                        )}
-                                                    <span
-                                                        className={cn(
-                                                            onSale &&
-                                                                'font-bold text-slate-900',
-                                                        )}
-                                                    >
-                                                        {formatPeso(
-                                                            linePrice ?? 0,
-                                                        )}
-                                                    </span>{' '}
-                                                    each
-                                                </p>
-                                            </div>
+                                                </b>
+                                                <span className="text-xs font-bold text-slate-500">
+                                                    {formatPeso(
+                                                        linePrice *
+                                                            (typedQuantity(
+                                                                line.quantity,
+                                                            ) ?? 0),
+                                                    )}
+                                                </span>
+                                            </span>
                                             <QuantityInput
                                                 value={line.quantity}
                                                 onChange={(value) =>
-                                                    setData(
-                                                        'items',
-                                                        data.items.map(
-                                                            (other) =>
-                                                                other === line
-                                                                    ? {
-                                                                          ...other,
-                                                                          quantity:
-                                                                              value,
-                                                                      }
-                                                                    : other,
-                                                        ),
-                                                    )
+                                                    isLive
+                                                        ? setQuantityText(value)
+                                                        : setData(
+                                                              'items',
+                                                              data.items.map(
+                                                                  (other) =>
+                                                                      other ===
+                                                                      line
+                                                                          ? {
+                                                                                ...other,
+                                                                                quantity:
+                                                                                    value,
+                                                                            }
+                                                                          : other,
+                                                              ),
+                                                          )
                                                 }
                                                 label={`How many ${labelOf(line)}`}
-                                                most={mostFor(
-                                                    lineVariant,
-                                                    linePack,
-                                                    line,
-                                                )}
+                                                most={
+                                                    isLive
+                                                        ? most
+                                                        : mostFor(
+                                                              lineVariant,
+                                                              linePack,
+                                                              line,
+                                                          )
+                                                }
                                                 small
                                             />
                                             <button
                                                 type="button"
                                                 onClick={() =>
-                                                    setData(
-                                                        'items',
-                                                        data.items.filter(
-                                                            (other) =>
-                                                                other !== line,
-                                                        ),
-                                                    )
+                                                    isLive
+                                                        ? resetPick()
+                                                        : setData(
+                                                              'items',
+                                                              data.items.filter(
+                                                                  (other) =>
+                                                                      other !==
+                                                                      line,
+                                                              ),
+                                                          )
                                                 }
-                                                className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-sm font-bold text-red-700 transition hover:bg-red-100"
+                                                aria-label={`Remove ${labelOf(line)}`}
+                                                title="Remove"
+                                                className="flex size-9 shrink-0 items-center justify-center rounded-[9px] border-[1.5px] border-red-200 bg-white text-red-600 transition hover:bg-red-50 active:scale-90"
                                             >
-                                                Remove
+                                                <Trash2 size={15} />
                                             </button>
                                         </div>
                                         <InputError message={errorFor(index)} />
@@ -853,151 +990,160 @@ function PickerForm({
                                 );
                             })}
                         </ul>
+                        {quantityNotes}
+                        {preordering && variant.can_preorder && (
+                            <button
+                                type="button"
+                                onClick={preorderChosen}
+                                disabled={preorderForm.processing}
+                                className="inline-flex h-10 items-center gap-2 rounded-[11px] bg-[#FFC107] px-4 text-sm font-black text-amber-950 transition hover:bg-amber-300 active:scale-95 disabled:cursor-wait disabled:opacity-70"
+                            >
+                                <CalendarClock size={16} />
+                                Preorder {variant.label}
+                            </button>
+                        )}
+                        <div className="flex justify-end">{anotherButton}</div>
                     </section>
+                ) : (
+                    !notRestocked && (
+                        <section className="space-y-2">
+                            <p className="text-xs font-bold text-slate-600">
+                                Quantity
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <QuantityInput
+                                    value={quantityText}
+                                    onChange={setQuantityText}
+                                    label="How many"
+                                    most={variant ? most : limit}
+                                    tone={preordering ? 'amber' : 'blue'}
+                                    keepTyped={!preordering}
+                                    invalid={tooMany}
+                                />
+                                {preordering ? (
+                                    <span className="text-[12.5px] font-bold text-amber-800">
+                                        You are notified when it is back.
+                                    </span>
+                                ) : (
+                                    canList && (
+                                        <span className="ml-auto">
+                                            {anotherButton}
+                                        </span>
+                                    )
+                                )}
+                            </div>
+                            {quantityNotes}
+                            {preordering && (
+                                <p className="text-xs leading-5 text-slate-500">
+                                    {PREORDER_PRICE_MAY_CHANGE}
+                                </p>
+                            )}
+                        </section>
+                    )
                 )}
 
-                {data.items.length === 0 &&
+                {!listing &&
                     listErrors.map((message) => (
                         <InputError key={message} message={message} />
                     ))}
                 <InputError message={errors.items} />
-
-                {lines.length > 0 && (
-                    <p className="flex items-baseline justify-between rounded-xl bg-slate-50 px-4 py-3 text-sm">
-                        <span className="font-bold text-slate-600">
-                            {data.items.length > 1 ? 'Total' : 'Subtotal'}
-                        </span>
-                        <span className="text-lg font-black text-slate-900">
-                            {formatPeso(total)}
-                        </span>
-                    </p>
-                )}
             </div>
 
-            <div className="space-y-3 border-t border-slate-100 px-6 py-4">
-                {hasChoices && variant === undefined && lines.length === 0 && (
-                    <p
-                        data-test="choose-first"
-                        className="text-xs font-semibold text-slate-500"
-                    >
-                        Choose the{' '}
-                        {details.options
-                            .filter((option) => !picked[option.name])
-                            .map((option) => option.name.toLowerCase())
-                            .join(' and ') || 'size or color'}{' '}
-                        first.
-                    </p>
-                )}
-                {chosenNotAdded && (
-                    <p className="text-xs font-semibold text-blue-800">
-                        {labelOf({
-                            product_variant_id: String(variant.id),
-                            product_pack_id: unit,
-                            quantity: quantityText,
-                        })}{' '}
-                        is not in your list yet. Press Add to list to include
-                        it.
-                    </p>
-                )}
-                {/* Like Add to Cart: only once the size and color are chosen.
-                    The same size as Add to Cart, right above it (user's decision). */}
-                <div className="flex justify-end">
+            <div className="flex items-center gap-3 border-t border-[#eef2f7] bg-[#fbfdff] px-[18px] pt-3 pb-4">
+                <button
+                    type="button"
+                    onClick={addToWishlist}
+                    disabled={wishlistForm.processing}
+                    data-test="add-to-wishlist"
+                    aria-label="Add to Wishlist"
+                    title={
+                        variant === undefined
+                            ? 'Choose the size and color first'
+                            : hasChoices
+                              ? `Add ${variant.label} to your wishlist`
+                              : 'Add to your wishlist'
+                    }
+                    className="flex size-12 shrink-0 items-center justify-center rounded-[13px] border-[1.5px] border-pink-300 bg-white text-pink-600 transition hover:bg-pink-50 active:scale-90 disabled:cursor-wait"
+                >
+                    {wishlistForm.processing ? (
+                        <LoaderCircle size={19} className="animate-spin" />
+                    ) : (
+                        <Heart size={20} />
+                    )}
+                </button>
+                <span className="mr-auto leading-tight">
+                    <span className="mb-0.5 flex items-center gap-1.5 text-xs font-bold text-slate-500">
+                        Total
+                        {(lines.length > 0 || preordering) && (
+                            <span className="rounded-full bg-[#eef2f7] px-2 py-px text-[11.5px] font-extrabold text-slate-600">
+                                {formatUnits(
+                                    preordering && !listing
+                                        ? quantity
+                                        : totalPieces,
+                                    'Piece',
+                                )}
+                            </span>
+                        )}
+                    </span>
+                    <b className="text-[21px] font-black tracking-tight text-slate-900">
+                        {formatPeso(
+                            preordering && !listing
+                                ? (variant.buy_price_centavos ??
+                                      variant.price_centavos ??
+                                      0) * quantity
+                                : total,
+                        )}
+                    </b>
+                </span>
+                {preordering && !listing ? (
                     <button
                         type="button"
-                        onClick={addToWishlist}
-                        disabled={
-                            wishlistForm.processing || variant === undefined
+                        onClick={() =>
+                            notRestocked
+                                ? showToast({
+                                      type: 'info',
+                                      message: `${hasChoices ? variant.label : 'This item'} is out of stock and will not be restocked. Choose another ${hasChoices ? 'size or color' : 'item'}.`,
+                                  })
+                                : preorderChosen()
                         }
-                        data-test="add-to-wishlist"
-                        title={
-                            variant === undefined
-                                ? 'Choose the size and color first'
-                                : hasChoices
-                                  ? `Save ${variant.label} to buy later`
-                                  : 'Save it to buy later'
-                        }
-                        className="inline-flex w-48 items-center justify-center gap-2 rounded-xl border border-pink-200 bg-pink-50 px-5 py-3 text-sm font-black text-pink-700 transition hover:bg-pink-100 disabled:cursor-not-allowed disabled:opacity-50"
+                        disabled={preorderForm.processing}
+                        aria-disabled={notRestocked}
+                        className={cn(
+                            'inline-flex h-12 w-[210px] items-center justify-center gap-2 rounded-[13px] text-[15px] font-black transition active:scale-95 disabled:cursor-wait disabled:opacity-70',
+                            notRestocked
+                                ? 'bg-slate-200 text-slate-500'
+                                : 'bg-linear-to-b from-[#ffd34d] to-[#FFC107] text-amber-950 shadow-[0_8px_18px_rgba(245,158,11,.3)] hover:brightness-105',
+                        )}
                     >
-                        {wishlistForm.processing ? (
+                        {preorderForm.processing ? (
                             <LoaderCircle size={17} className="animate-spin" />
                         ) : (
-                            <Heart size={17} />
+                            <CalendarClock size={17} />
                         )}
-                        Add to Wishlist
+                        {notRestocked ? 'Not Available' : 'Preorder'}
                     </button>
-                </div>
-                <div className="flex flex-wrap items-center justify-end gap-3">
-                    <DialogClose className="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-black text-slate-700 transition hover:bg-slate-50">
-                        {preordering &&
-                        !variant.can_preorder &&
-                        lines.length === 0
-                            ? 'Close'
-                            : 'Cancel'}
-                    </DialogClose>
-                    {preordering && variant.can_preorder && (
-                        <button
-                            type="button"
-                            onClick={preorderChosen}
-                            disabled={
-                                preorderForm.processing ||
-                                quantity < 1 ||
-                                quantity > most
-                            }
-                            className="inline-flex w-48 items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-black text-amber-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                            {preorderForm.processing ? (
-                                <LoaderCircle
-                                    size={17}
-                                    className="animate-spin"
-                                />
-                            ) : (
-                                <CalendarClock size={17} />
-                            )}
-                            {data.items.length > 0 && hasChoices
-                                ? `Preorder ${variant.label}`
-                                : 'Preorder'}
-                        </button>
-                    )}
-                    {(!preordering || data.items.length > 0) && (
-                        <button
-                            type="submit"
-                            disabled={
-                                processing ||
-                                lines.length === 0 ||
-                                // A line with a wrong amount, or more than can be had.
-                                lines.some((line) => {
-                                    const typed =
-                                        typedQuantity(line.quantity) ?? 0;
-
-                                    return (
-                                        typed < 1 ||
-                                        typed >
-                                            mostFor(
-                                                variantOf(
-                                                    line.product_variant_id,
-                                                ),
-                                                packOf(line.product_pack_id),
-                                                line,
-                                            )
-                                    );
-                                })
-                            }
-                            className="inline-flex w-48 items-center justify-center gap-2 rounded-xl border border-[#0D6EFD] bg-[#0D6EFD] px-5 py-3 text-sm font-black text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                            {processing ? (
-                                <LoaderCircle
-                                    size={17}
-                                    className="animate-spin"
-                                />
-                            ) : (
-                                <ShoppingCart size={17} />
-                            )}
-                            {data.items.length > 1
-                                ? 'Add all to Cart'
-                                : 'Add to Cart'}
-                        </button>
-                    )}
-                </div>
+                ) : (
+                    <button
+                        type="submit"
+                        disabled={processing}
+                        aria-disabled={whyNotAdd !== null}
+                        className={cn(
+                            'inline-flex h-12 w-[210px] items-center justify-center gap-2 rounded-[13px] text-[15px] font-black transition active:scale-95 disabled:cursor-wait disabled:opacity-70',
+                            whyNotAdd === null
+                                ? 'bg-linear-to-b from-[#2a7dff] to-[#0D6EFD] text-white shadow-[0_8px_18px_rgba(13,110,253,.32),inset_0_1px_0_rgba(255,255,255,.2)] hover:brightness-110'
+                                : 'bg-slate-200 text-slate-500',
+                        )}
+                    >
+                        {processing ? (
+                            <LoaderCircle size={17} className="animate-spin" />
+                        ) : (
+                            <ShoppingCart size={17} />
+                        )}
+                        {lines.length > 1
+                            ? `Add ${totalPieces} to Cart`
+                            : 'Add to Cart'}
+                    </button>
+                )}
             </div>
         </form>
     );
@@ -1021,18 +1167,24 @@ function UnitChip({
             type="button"
             disabled={disabled}
             onClick={onClick}
+            title={disabled ? 'Not enough left for this' : undefined}
             className={cn(
-                'rounded-xl border px-3 py-2 text-left text-sm font-bold transition',
+                'rounded-[11px] border-[1.5px] px-3 py-1.5 text-left text-sm font-bold transition active:scale-95',
                 chosen
-                    ? 'border-[#0D6EFD] bg-blue-50 text-blue-800'
-                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300',
+                    ? 'border-[#0D6EFD] bg-[#0D6EFD] text-white'
+                    : 'border-slate-300 bg-white text-slate-800 hover:border-[#0D6EFD] hover:bg-[#F5F9FF] hover:text-blue-700',
                 disabled &&
-                    'cursor-not-allowed border-dashed bg-slate-50 text-slate-400 hover:border-slate-200',
+                    'cursor-not-allowed border-dashed bg-slate-50 text-slate-400 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-400',
             )}
         >
             {label}
             {price !== null && (
-                <span className="block text-xs font-normal text-slate-500">
+                <span
+                    className={cn(
+                        'block text-xs font-normal',
+                        chosen ? 'text-blue-100' : 'text-slate-500',
+                    )}
+                >
                     {formatPeso(price)}
                 </span>
             )}

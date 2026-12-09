@@ -276,7 +276,7 @@ test('the app gets exactly the cart, orders and preorders the website shows', fu
     $appPastOrders = $this->getJson(route('api.v1.orders.index', ['show' => 'past']))->json('data');
     $appPreorders = $this->getJson(route('api.v1.preorders.index'))->json('data');
 
-    expect($appCart)->toBe(Arr::only($websiteCart, ['lines', 'selected_count', 'total_centavos', 'can_place_order', 'section', 'buyer_limit']))
+    expect($appCart)->toBe(Arr::only($websiteCart, ['lines', 'selected_count', 'total_centavos', 'saved_centavos', 'can_place_order', 'section', 'buyer_limit']))
         ->and($appCart['lines'])->toHaveCount(2);
     expect($appOrders)->toBe($websiteOrders)->toHaveCount(1);
     expect($appPastOrders)->toBe($websitePastOrders)->toHaveCount(1);

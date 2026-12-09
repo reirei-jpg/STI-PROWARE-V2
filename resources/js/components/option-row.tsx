@@ -22,6 +22,8 @@ export default function OptionRow<V extends PickableVariant>({
     isOut,
     onPick,
     tone = 'blue',
+    solid = false,
+    photoFor,
 }: {
     option: ProductOption;
     picked: Picked;
@@ -30,12 +32,22 @@ export default function OptionRow<V extends PickableVariant>({
     isOut?: (variant: V) => boolean;
     onPick: (choice: string) => void;
     tone?: 'blue' | 'amber';
+    /** The Add to Cart window's look (9 Dec 2026): the choice is filled blue, an out-of-stock one amber; the heading has no "· chosen". */
+    solid?: boolean;
+    /** A small photo beside a choice (a color with its own photo). */
+    photoFor?: (choice: string) => string | undefined;
 }) {
     return (
         <section className="space-y-2">
-            <p className="text-sm font-black text-slate-700">
+            <p
+                className={
+                    solid
+                        ? 'text-xs font-bold text-slate-600'
+                        : 'text-sm font-black text-slate-700'
+                }
+            >
                 {option.name}
-                {picked[option.name] && (
+                {!solid && picked[option.name] && (
                     <span className="ml-1.5 font-semibold text-slate-500">
                         · {picked[option.name]}
                     </span>
@@ -86,17 +98,27 @@ export default function OptionRow<V extends PickableVariant>({
                                         : undefined
                             }
                             className={cn(
-                                'min-w-14 rounded-xl border px-3 py-2 text-sm font-bold transition',
-                                chosen
-                                    ? tone === 'amber'
-                                        ? 'border-amber-500 bg-amber-50 text-amber-900'
-                                        : 'border-[#0D6EFD] bg-blue-50 text-blue-800'
-                                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300',
+                                solid
+                                    ? 'inline-flex min-h-9.5 min-w-11.5 items-center justify-center gap-2 rounded-[11px] border-[1.5px] px-3 py-1 text-sm font-bold transition active:scale-95'
+                                    : 'min-w-14 rounded-xl border px-3 py-2 text-sm font-bold transition',
+                                solid && chosen && out
+                                    ? 'border-amber-500 bg-amber-50 text-amber-900'
+                                    : solid && chosen
+                                      ? 'border-[#0D6EFD] bg-[#0D6EFD] text-white'
+                                      : solid
+                                        ? 'border-slate-300 bg-white text-slate-800 hover:border-[#0D6EFD] hover:bg-[#F5F9FF] hover:text-blue-700'
+                                        : chosen
+                                          ? tone === 'amber'
+                                              ? 'border-amber-500 bg-amber-50 text-amber-900'
+                                              : 'border-[#0D6EFD] bg-blue-50 text-blue-800'
+                                          : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300',
                                 !chosen &&
                                     sold &&
                                     !fitsOthers &&
                                     'border-dashed text-slate-400',
-                                out && 'line-through decoration-slate-400',
+                                out &&
+                                    !(solid && chosen) &&
+                                    'line-through decoration-slate-400',
                                 out &&
                                     !chosen &&
                                     'border-dashed text-slate-400',
@@ -104,6 +126,13 @@ export default function OptionRow<V extends PickableVariant>({
                                     'cursor-not-allowed border-dashed bg-slate-50 text-slate-400 line-through hover:border-slate-200',
                             )}
                         >
+                            {photoFor?.(choice) && (
+                                <img
+                                    src={photoFor(choice)}
+                                    alt=""
+                                    className="-ml-1.5 size-6 rounded-md object-cover"
+                                />
+                            )}
                             {choice}
                         </button>
                     );

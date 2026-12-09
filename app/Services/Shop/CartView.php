@@ -5,6 +5,7 @@ namespace App\Services\Shop;
 use App\Models\CartItem;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\User;
 use App\Services\Stock\Units;
 use Illuminate\Database\Eloquent\Collection;
@@ -26,12 +27,12 @@ final class CartView
     /**
      * With the buyer's saved course/section (for the issuance slip).
      *
-     * @return array{lines: list<array<string, mixed>>, selected_count: int, total_centavos: int, can_place_order: bool, section: string|null, buyer_limit: int}
+     * @return array{lines: list<array<string, mixed>>, selected_count: int, total_centavos: int, saved_centavos: int, can_place_order: bool, section: string|null, buyer_limit: int}
      */
     public static function for(User $student): array
     {
         $cart = $student->cartItems()
-            ->with(['variant.product.mainPhoto', 'pack.product', 'uniformSet'])
+            ->with(['variant.product.mainPhoto', 'variant.product.variants', 'variant.product.packs', 'pack.product', 'uniformSet'])
             ->orderBy('id')
             ->get();
         $setPrices = UniformSetPrice::forCart($cart);
@@ -53,6 +54,8 @@ final class CartView
             // A set's two lines count as one item.
             'selected_count' => $ticked->unique(fn (array $line): string => $line['set']['key'] ?? 'line-'.$line['id'])->count(),
             'total_centavos' => (int) $ticked->whereNull('problem')->sum('line_total_centavos'),
+            // What the sale takes off the ticked lines (shown as "You save").
+            'saved_centavos' => (int) $ticked->whereNull('problem')->sum(fn (array $line): int => $line['normal_unit_price_centavos'] === null || $line['unit_price_centavos'] === null ? 0 : max(0, $line['normal_unit_price_centavos'] - $line['unit_price_centavos']) * $line['quantity']),
             'can_place_order' => $ticked->isNotEmpty() && $ticked->whereNotNull('problem')->isEmpty(),
             'section' => $student->section,
             // The most of one item this buyer can get (BuyerLimit), so a screen can say why a line stops there.
@@ -91,7 +94,7 @@ final class CartView
      * @param  array<int, int|null>  $setPrices  today's price per piece of set lines, by line id
      * @param  int  $limit  the most of one item this buyer can get
      * @param  array<int, int>  $takenOutsideCart  by product id: pieces in the buyer's orders and preorders, for products with a Most per buyer
-     * @return array{id: int, product_id: int, product_variant_id: int, product_pack_id: int|null, product_name: string, photo_url: string|null, variant_label: string|null, unit_name: string, pieces_per_unit: int, quantity: int, selected: bool, most_allowed: int, stopped_by_limit: bool, most_per_buyer: int|null, stopped_by_product: bool, unit_price_centavos: int|null, on_sale: bool, line_total_centavos: int, problem: string|null, set: array{key: string, name: string, for_label: string, price_centavos: int|null, uniform_set_id: int|null, for: string, top_variant_id: int|null, bottom_variant_id: int|null}|null}
+     * @return array{id: int, product_id: int, product_variant_id: int, product_pack_id: int|null, product_name: string, photo_url: string|null, variant_label: string|null, unit_name: string, pieces_per_unit: int, quantity: int, selected: bool, most_allowed: int, stopped_by_limit: bool, most_per_buyer: int|null, stopped_by_product: bool, unit_price_centavos: int|null, normal_unit_price_centavos: int|null, can_change_choice: bool, on_sale: bool, line_total_centavos: int, problem: string|null, set: array{key: string, name: string, for_label: string, price_centavos: int|null, uniform_set_id: int|null, for: string, top_variant_id: int|null, bottom_variant_id: int|null}|null}
      */
     private static function line(CartItem $line, Collection $cart, array $setPrices, int $limit, array $takenOutsideCart = []): array
     {
@@ -163,6 +166,10 @@ final class CartView
             'most_per_buyer' => $mostPerBuyer,
             'stopped_by_product' => $productMost < min($limit, $stockMost),
             'unit_price_centavos' => $unitPrice,
+            // The price before the sale, shown crossed out (null for a set).
+            'normal_unit_price_centavos' => $inSet || $unitPrice === null ? null : ShopPrice::normalPerUnit($variant, $line->pack),
+            // Another size, color or pack can be chosen in the cart (not for a set).
+            'can_change_choice' => ! $inSet && ($product->variants->reject(fn (ProductVariant $each): bool => $each->isDraft())->count() > 1 || $product->packs->where('sold_to_students', true)->count() + (ShopPrice::perPiece($variant) === null ? 0 : 1) > 1),
             'on_sale' => ! $inSet && ($line->pack === null ? $variant->salePiecePrice() !== null : $product->isOnSale() && $line->pack->sale_price_centavos !== null),
             'line_total_centavos' => ($unitPrice ?? 0) * $line->quantity,
             'problem' => $problem,
