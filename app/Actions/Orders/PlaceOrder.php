@@ -15,6 +15,7 @@ use App\Services\Shop\BuyerLimit;
 use App\Services\Shop\ProductBuyerLimit;
 use App\Services\Shop\ShopPrice;
 use App\Services\Shop\UniformSetPrice;
+use App\Services\Shop\Wishlist;
 use App\Services\Stock\LowStockAlerts;
 use App\Services\Stock\Units;
 use Illuminate\Support\Facades\DB;
@@ -24,8 +25,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Turns the ticked items in a buyer's cart into an order: checks that each
  * item can still be bought and enough is on the shelf, keeps each line with
- * today's price, removes them from the cart (unticked items stay) and tells
- * the Specialist. The order does not hold stock: whoever pays first gets it
+ * today's price, removes them from the cart (unticked items stay) and the
+ * wishlist, and tells the Specialist. The order does not hold stock: whoever pays first gets it
  * (HandleOrderBySpecialist::release). The student's course/section is kept for the
  * issuance slip. A uniform set's two pieces are ordered at their own
  * prices and keep the set's name.
@@ -107,6 +108,7 @@ class PlaceOrder
             $order->forceFill(['total_centavos' => $total])->save();
             // Only what was ordered leaves the cart; unticked items stay for later.
             $student->cartItems()->whereKey($cart->modelKeys())->delete();
+            Wishlist::removeOrdered($student, $variants);
 
             foreach ($variants as $variant) {
                 $this->lowStockAlerts->check($variant);

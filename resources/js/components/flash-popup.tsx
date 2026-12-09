@@ -155,6 +155,7 @@ export default function FlashPopup() {
     // close the form and lose what was typed).
     return createPortal(
         <div
+            data-message-popup
             className="pointer-events-auto fixed inset-0 z-[9999] flex items-center justify-center bg-black/20 p-4"
             style={{ pointerEvents: 'auto' }}
             onPointerDown={(event) => event.stopPropagation()}

@@ -4,10 +4,17 @@ namespace App\Http\Controllers;
 
 use App\Enums\ProductStatus;
 use App\Http\Requests\AddToWishlistRequest;
+use App\Http\Requests\AddWishlistToCartRequest;
+use App\Http\Requests\RemoveWishlistItemsRequest;
 use App\Models\CartItem;
 use App\Models\Product;
+use App\Models\ProductPack;
+use App\Models\ProductVariant;
+use App\Models\User;
 use App\Models\WishlistItem;
+use App\Services\Shop\Cart;
 use App\Services\Shop\Wishlist;
+use App\Services\Stock\Units;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,7 +32,7 @@ class WishlistController extends Controller
     public function index(Request $request): Response
     {
         return Inertia::render('storefront/wishlist', [
-            'items' => Wishlist::view($request->user()),
+            'items' => Wishlist::view($request->user(), withChoices: true),
         ]);
     }
 
@@ -49,6 +56,58 @@ class WishlistController extends Controller
         abort_unless($wishlistItem->user_id === $request->user()->id, 404);
 
         return $this->respond(fn (): string => $wishlist->remove($wishlistItem));
+    }
+
+    /**
+     * Add the ticked items to the cart: all of them, or none when one cannot
+     * be added. They stay in the wishlist until they are ordered or removed.
+     */
+    public function addToCart(AddWishlistToCartRequest $request, Cart $cart): RedirectResponse
+    {
+        $lines = $request->lines();
+
+        try {
+            $cart->addMany($request->user(), $lines, fn (int $index, string $field): string => "items.{$index}.{$field}");
+        } catch (ValidationException $refused) {
+            throw ValidationException::withMessages($this->withCartCounts($request->user(), $lines, $refused->errors()));
+        }
+
+        foreach ($request->wishlistItemIds() as $index => $itemId) {
+            Wishlist::keepChoice($request->user(), $itemId, $lines[$index]['variant']);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'kind' => 'cart', 'message' => Wishlist::addedToCartMessage($lines)]);
+
+        return back();
+    }
+
+    /**
+     * The cart is not on this page, so a refusal also says what it already
+     * has: "... (only 4 pcs left). Your cart already has 1 pc."
+     *
+     * @param  list<array{variant: ProductVariant, pack: ProductPack|null, quantity: int}>  $lines
+     * @param  array<string, list<string>>  $errors
+     * @return array<string, string>
+     */
+    private function withCartCounts(User $student, array $lines, array $errors): array
+    {
+        return collect($errors)->map(function (array $messages, string $field) use ($student, $lines): string {
+            $variant = $lines[(int) explode('.', $field)[1]]['variant'];
+            $pieces = $student->cartItems()->with('pack')->whereBelongsTo($variant, 'variant')->get()
+                ->sum(fn (CartItem $item): int => $item->pieces());
+
+            return $pieces === 0 || str_starts_with($messages[0], 'Your cart already has')
+                ? $messages[0]
+                : $messages[0].' Your cart already has '.Units::count($pieces, 'Piece').'.';
+        })->all();
+    }
+
+    /**
+     * Remove the ticked items.
+     */
+    public function destroyMany(RemoveWishlistItemsRequest $request, Wishlist $wishlist): RedirectResponse
+    {
+        return $this->respond(fn (): string => $wishlist->removeMany($request->user(), $request->wishlistItemIds()));
     }
 
     /**

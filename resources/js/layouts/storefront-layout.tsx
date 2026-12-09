@@ -94,6 +94,7 @@ function StorefrontTopBar() {
     } = usePage().props;
     const openSignIn = useSignInPrompt();
     const isStudent = isBuyer(auth.user);
+    const onWishlist = usePage().component === 'storefront/wishlist';
     const iconButton =
         'relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700';
 
@@ -119,11 +120,19 @@ function StorefrontTopBar() {
                 {isStudent ? (
                     <Link
                         href={WishlistController.index()}
-                        className={iconButton}
+                        className={cn(
+                            iconButton,
+                            onWishlist &&
+                                'border-pink-300 bg-pink-50 text-pink-500 hover:border-pink-300 hover:bg-pink-100 hover:text-pink-600',
+                        )}
                         aria-label="My Wishlist"
+                        aria-current={onWishlist ? 'page' : undefined}
                         title="My Wishlist"
                     >
-                        <Heart size={19} />
+                        <Heart
+                            size={19}
+                            fill={onWishlist ? 'currentColor' : 'none'}
+                        />
                         {wishlistCount !== null && wishlistCount > 0 && (
                             <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-pink-500 px-1 text-[11px] font-black text-white ring-2 ring-white">
                                 {wishlistCount > 99 ? '99+' : wishlistCount}

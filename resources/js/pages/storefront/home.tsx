@@ -28,6 +28,7 @@ import { isBuyer } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 import type {
     StorefrontFilters,
+    StorefrontSalePopup,
     StorefrontSpotlightItem,
     StorefrontTileProduct,
     StorefrontUniformSet,
@@ -55,13 +56,14 @@ type View = NonNullable<StorefrontFilters['view']>;
  * covers every section: the banner makes way for a results line, and only
  * the sections with a match show.
  *
- * On the first page of a visit, the store pop-up shows what came back in
- * stock or is on sale (StoreSpotlight).
+ * On the first page of a visit, and again after signing in, the store pop-up
+ * shows the sale, or what came back in stock (StoreSpotlight).
  */
 export default function StorefrontHome({
     comingSoon,
     onSale,
     uniformSets,
+    salePopup,
     spotlight,
     deck,
     myOrders,
@@ -72,6 +74,7 @@ export default function StorefrontHome({
     comingSoon: StorefrontTileProduct[];
     onSale: StorefrontTileProduct[];
     uniformSets: StorefrontUniformSet[];
+    salePopup: StorefrontSalePopup | null;
     spotlight: StorefrontSpotlightItem[];
     /** The banner's changing cards. */
     deck: StorefrontTileProduct[];
@@ -191,7 +194,11 @@ export default function StorefrontHome({
                 onClose={() => setViewing(null)}
             />
 
-            <StoreSpotlight items={spotlight} onView={setViewing} />
+            <StoreSpotlight
+                sale={salePopup}
+                items={spotlight}
+                onView={setViewing}
+            />
         </>
     );
 }

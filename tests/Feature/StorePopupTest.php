@@ -94,3 +94,29 @@ test('the phone app gets the same store pop-up, not narrowed by the search', fun
         ->assertJsonPath('spotlight.0.reason', 'on_sale')
         ->assertJsonPath('spotlight.0.product.name', 'STI Tote Bag');
 });
+
+test('the sale pop-up says how many items are on sale, how much is off and when the first sale ends', function () {
+    $this->get('/')->assertInertia(fn (Assert $page) => $page->where('salePopup', null));
+
+    $onSale = function (string $name, int $sale, int $days): void {
+        $product = Product::factory()->create(['name' => $name, 'price_centavos' => 20000, 'status' => ProductStatus::OnSale, 'sale_price_centavos' => $sale, 'sale_ends_at' => now()->addDays($days)]);
+        sizeWithHistory($product, 'One Size', [[5, StockMovementType::Delivery, 4]]);
+    };
+
+    $onSale('STI Tote Bag', 16000, 4);
+    $onSale('STI Cap', 16000, 4);
+    $this->get('/?search=polo')->assertInertia(fn (Assert $page) => $page
+        ->where('salePopup.items', 2)
+        ->where('salePopup.percent', 20)
+        ->where('salePopup.same_percent', true)
+        ->where('salePopup.same_end', true)
+        ->has('salePopup.products', 2));
+
+    $onSale('STI Mug', 10000, 2);
+    $this->get('/')->assertInertia(fn (Assert $page) => $page
+        ->where('salePopup.items', 3)
+        ->where('salePopup.percent', 50)
+        ->where('salePopup.same_percent', false)
+        ->where('salePopup.same_end', false)
+        ->where('salePopup.ends_at', now()->addDays(2)->toIso8601String()));
+});

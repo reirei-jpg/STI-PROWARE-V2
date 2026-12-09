@@ -41,7 +41,9 @@ class StorefrontController extends Controller
             'uniformSets' => StorefrontUniformSets::all($search),
             // The most uniform sets this buyer can add at once (BuyerLimit).
             'mostPerItem' => BuyerLimit::for($request->user()),
-            'spotlight' => StorefrontFeed::spotlight(),
+            // The store pop-up: the sale, or what came back in stock when there is none.
+            'salePopup' => fn (): ?array => StorefrontFeed::salePopup(),
+            'spotlight' => fn (): array => StorefrontFeed::spotlight(),
             // The banner's changing cards; the banner shows only on the whole store.
             'deck' => fn (): array => $search === null && $view === null ? StorefrontFeed::deck() : [],
             'myOrders' => fn (): ?array => $buyer === null ? null : self::openOrders($buyer),
