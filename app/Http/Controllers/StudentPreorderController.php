@@ -49,6 +49,18 @@ class StudentPreorderController extends Controller
     }
 
     /**
+     * The preorder slip alone, to print: STI's paper form.
+     */
+    public function printSlip(Request $request, PreorderSlip $preorderSlip): Response
+    {
+        abort_unless($preorderSlip->user_id === $request->user()->id, 404);
+
+        return Inertia::render('print/preorder-slip', [
+            'slip' => PreorderPayment::view($preorderSlip),
+        ]);
+    }
+
+    /**
      * Preorder sizes or colors. Preordering the same one again changes how
      * many, so a student has one preorder per size or color.
      */

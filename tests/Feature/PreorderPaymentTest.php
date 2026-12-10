@@ -60,8 +60,15 @@ test('a preorder gets a slip to pay at the cashier, with the early-bird price', 
         ->where('slip.items.0', ['quantity' => 2, 'item' => 'STI Batch 2027 Hoodie · early bird', 'unit_price_centavos' => 65000, 'amount_centavos' => 130000])
         ->where('slip.items.1.amount_centavos', 75000));
 
+    // It prints on STI's paper form.
+    $this->get(route('my-preorders.slip.print', $slip))->assertInertia(fn (Assert $page) => $page
+        ->component('print/preorder-slip')
+        ->where('slip.number', $slip->number)
+        ->where('slip.total_centavos', 205000));
+
     // Another buyer's slip does not exist for them.
     $this->actingAs(User::factory()->student()->create())->get(route('my-preorders.slip', $slip))->assertNotFound();
+    $this->get(route('my-preorders.slip.print', $slip))->assertNotFound();
 });
 
 test('a slip dropped for not being paid by the closing date says so, with nothing to pay', function () {

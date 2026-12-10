@@ -137,7 +137,8 @@ test('the cashier has no receipt pages any more; the buyer still sees and prints
     $this->actingAs($this->juan)->get(route('my-receipts.show', $payment))->assertInertia(fn (Assert $page) => $page
         ->component('storefront/payment-receipt')
         ->where('receipt.row.or_number', '0012345')
-        ->where('receipt.row.cashier', 'Cashier 1'));
+        ->where('receipt.row.cashier', 'Cashier 1')
+        ->where('paidFor', ['label' => 'View Issuance Slip', 'url' => route('my-orders.slip', $order)]));
     $this->get(route('my-receipts.print', $payment))->assertInertia(fn (Assert $page) => $page->where('buyerCopy', true));
     $this->get(route('my-orders.slip', $order))->assertInertia(fn (Assert $page) => $page->where('receipt.receipt_number', $payment->receipt_number));
     $this->actingAs(User::factory()->student()->create())->get(route('my-receipts.show', $payment))->assertNotFound();

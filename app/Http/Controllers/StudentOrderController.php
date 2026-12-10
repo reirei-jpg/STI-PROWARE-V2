@@ -55,7 +55,13 @@ class StudentOrderController extends Controller
     {
         abort_unless($payment->user_id === $request->user()->id, 404);
 
-        return Inertia::render('storefront/payment-receipt', ['receipt' => CashierRecords::receipt($payment)]);
+        return Inertia::render('storefront/payment-receipt', [
+            'receipt' => CashierRecords::receipt($payment),
+            // What it paid for, to open from the receipt.
+            'paidFor' => $payment->order_id !== null
+                ? ['label' => 'View Issuance Slip', 'url' => route('my-orders.slip', $payment->order_id)]
+                : ['label' => 'View Preorder Slip', 'url' => route('my-preorders.slip', $payment->preorder_slip_id)],
+        ]);
     }
 
     /**

@@ -54,6 +54,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware('role:student,employee')->group(function () {
         Route::get('my-preorders', [StudentPreorderController::class, 'index'])->name('my-preorders.index');
         Route::get('my-preorders/slips/{preorderSlip}', [StudentPreorderController::class, 'slip'])->name('my-preorders.slip');
+        Route::get('my-preorders/slips/{preorderSlip}/print', [StudentPreorderController::class, 'printSlip'])->name('my-preorders.slip.print');
         Route::post('merchandise/{product}/preorder', [StudentPreorderController::class, 'store'])->name('my-preorders.store');
         Route::patch('my-preorders/{preorder}', [StudentPreorderController::class, 'update'])->name('my-preorders.update');
         Route::delete('my-preorders/{preorder}', [StudentPreorderController::class, 'destroy'])->name('my-preorders.destroy');
