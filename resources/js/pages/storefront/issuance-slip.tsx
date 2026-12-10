@@ -2,8 +2,6 @@ import { Head, Link, useForm, usePoll } from '@inertiajs/react';
 import {
     ArrowLeft,
     Ban,
-    CheckCircle2,
-    Clock,
     LoaderCircle,
     Printer,
     ReceiptText,
@@ -11,10 +9,14 @@ import {
     XCircle,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
 import StudentOrderController from '@/actions/App/Http/Controllers/StudentOrderController';
 import CancelReasonPicker from '@/components/cancel-reason-picker';
-import IssuanceSlip from '@/components/issuance-slip';
+import SlipCard, {
+    SLIP_BUTTON,
+    SLIP_PRINT_BUTTON,
+    SlipNote,
+} from '@/components/slip-card';
+import type { SlipTone } from '@/components/slip-card';
 import {
     Dialog,
     DialogClose,
@@ -27,7 +29,6 @@ import {
     cancelReasonReady,
 } from '@/lib/cancel-reasons';
 import { formatDateOrdered, formatPeso } from '@/lib/format';
-import { cn } from '@/lib/utils';
 import { home } from '@/routes';
 import type { IssuanceSlipData, ReceiptLink } from '@/types';
 import { useUnsavedChanges } from '@/hooks/use-unsaved-changes';
@@ -78,64 +79,67 @@ export default function StudentIssuanceSlip({
             <Head title={`Issuance Slip ${slip.number ?? ''}`} />
 
             <div className="space-y-5">
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                    <div>
-                        <h1 className="text-2xl font-black text-slate-900">
-                            Issuance Slip
-                        </h1>
-                        <p className="mt-1 text-sm text-slate-500">
-                            Order {slip.number}. Show it at the cashier to pay,
-                            and at the PROWARE office to claim your items.
-                        </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                        {/* Released: nothing left to track, so back to the store. */}
-                        <Link
-                            href={
-                                slip.status === 'picked_up'
-                                    ? home()
-                                    : StudentOrderController.index()
-                            }
-                            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-700 shadow-sm hover:bg-slate-50"
-                        >
-                            <ArrowLeft size={17} />
-                            {slip.status === 'picked_up'
-                                ? 'Back to the store'
-                                : 'Back to My Orders'}
-                        </Link>
-                        {receipt && (
+                <h1 className="text-2xl font-black text-slate-900">
+                    Issuance Slip
+                </h1>
+
+                <SlipCard
+                    heading="ISSUANCE SLIP"
+                    number={slip.number ?? ''}
+                    status={slip.status_label}
+                    tone={SLIP_TONES[slip.status]}
+                    qrSvg={slip.status === 'cancelled' ? null : slip.qr_svg}
+                    qrNote="Scan at the PROWARE office"
+                    details={slipDetails(slip)}
+                    items={slip.items}
+                    totalCentavos={slip.total_centavos}
+                    note={<SlipNextStep slip={slip} />}
+                    actions={
+                        <>
+                            {receipt && (
+                                <Link
+                                    href={StudentOrderController.receipt(
+                                        receipt.id,
+                                    )}
+                                    className={SLIP_BUTTON}
+                                >
+                                    <ReceiptText size={17} />
+                                    Payment Receipt
+                                    {receipt.void ? ' (VOID)' : ''}
+                                </Link>
+                            )}
+                            {/* Released: nothing left to track, so back to the store. */}
                             <Link
-                                href={StudentOrderController.receipt(
-                                    receipt.id,
-                                )}
-                                className="inline-flex items-center gap-2 rounded-xl border border-blue-300 bg-blue-50 px-4 py-2.5 text-sm font-black text-blue-700 shadow-sm hover:bg-blue-100"
-                            >
-                                <ReceiptText size={17} />
-                                Payment Receipt
-                                {receipt.void ? ' (VOID)' : ''}
-                            </Link>
-                        )}
-                        {slip.status !== 'cancelled' && (
-                            <a
                                 href={
-                                    StudentOrderController.printSlip(
-                                        slip.order_id,
-                                    ).url
+                                    slip.status === 'picked_up'
+                                        ? home()
+                                        : StudentOrderController.index()
                                 }
-                                target="_blank"
-                                rel="noopener"
-                                className="inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-4 py-2.5 text-sm font-black text-white shadow-sm hover:bg-blue-700"
+                                className={SLIP_BUTTON}
                             >
-                                <Printer size={17} />
-                                Print
-                            </a>
-                        )}
-                    </div>
-                </div>
-
-                <SlipNextStep slip={slip} />
-
-                <IssuanceSlip slip={slip} className="rounded-2xl shadow-sm" />
+                                <ArrowLeft size={17} />
+                                {slip.status === 'picked_up'
+                                    ? 'Back to the store'
+                                    : 'My Orders'}
+                            </Link>
+                            {slip.status !== 'cancelled' && (
+                                <a
+                                    href={
+                                        StudentOrderController.printSlip(
+                                            slip.order_id,
+                                        ).url
+                                    }
+                                    target="_blank"
+                                    rel="noopener"
+                                    className={SLIP_PRINT_BUTTON}
+                                >
+                                    <Printer size={17} />
+                                    Print
+                                </a>
+                            )}
+                        </>
+                    }
+                />
 
                 {canCancel && <CancelOrder slip={slip} />}
             </div>
@@ -163,7 +167,7 @@ function CancelOrder({ slip }: { slip: IssuanceSlipData }) {
     );
 
     return (
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+        <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
             <p className="text-sm text-slate-600">
                 Changed your mind? You can cancel the order until you pay for
                 it.
@@ -263,68 +267,64 @@ function CancelOrder({ slip }: { slip: IssuanceSlipData }) {
     );
 }
 
+const SLIP_TONES: Record<IssuanceSlipData['status'], SlipTone> = {
+    placed: 'amber',
+    paid: 'blue',
+    picked_up: 'green',
+    cancelled: 'red',
+};
+
+/** The buyer's details beside the QR; empty ones are left out. */
+function slipDetails(slip: IssuanceSlipData): [string, string][] {
+    const details: [string, string | null][] = [
+        [slip.is_staff ? 'Employee' : 'Student', slip.student_name],
+        [slip.is_staff ? 'Employee ID' : 'Student ID', slip.student_id],
+        ['Section', slip.section],
+        ['Date', slip.date ? formatDateOrdered(slip.date) : null],
+        [
+            'Pick up by',
+            slip.status === 'placed' || slip.status === 'paid'
+                ? slip.pick_up_by && formatDateOrdered(slip.pick_up_by)
+                : null,
+        ],
+        ['Released by', slip.issued_by],
+    ];
+
+    return details.filter((pair): pair is [string, string] => Boolean(pair[1]));
+}
+
+/** What to do next, in one short line at the bottom of the slip. */
 function SlipNextStep({ slip }: { slip: IssuanceSlipData }) {
+    const tone = SLIP_TONES[slip.status];
+
     switch (slip.status) {
         case 'placed':
             return (
-                <Notice tone="amber" icon={<Clock size={20} />}>
-                    Pay <strong>{formatPeso(slip.total_centavos)}</strong> at
-                    the cashier with this slip, then claim your items at the
-                    PROWARE office. First to pay, first served. You may show the
-                    slip on your phone or print it.
-                </Notice>
+                <SlipNote tone={tone}>
+                    Pay {formatPeso(slip.total_centavos)} at the cashier with
+                    this slip. First to pay, first served.
+                </SlipNote>
             );
         case 'paid':
             return (
-                <Notice tone="green" icon={<CheckCircle2 size={20} />}>
-                    Payment of{' '}
-                    <strong>{formatPeso(slip.total_centavos)}</strong> has been
-                    received. Your items are reserved; present this slip at the
-                    PROWARE office to claim them.
-                </Notice>
+                <SlipNote tone={tone}>
+                    Paid. Claim your items at the PROWARE office.
+                </SlipNote>
             );
         case 'picked_up':
             return (
-                <Notice tone="green" icon={<CheckCircle2 size={20} />}>
-                    Released on{' '}
-                    <strong>{formatDateOrdered(slip.released_on)}</strong>
+                <SlipNote tone={tone}>
+                    Released on {formatDateOrdered(slip.released_on)}
                     {slip.issued_by && ` by ${slip.issued_by}`}. Keep this slip
-                    as proof that the items were released to you; your Payment
-                    Receipt is your proof of payment.
-                </Notice>
+                    as proof.
+                </SlipNote>
             );
         default:
             return (
-                <Notice tone="red" icon={<Ban size={20} />}>
+                <SlipNote tone={tone}>
                     This order was cancelled, so this slip can no longer be
                     used.
-                </Notice>
+                </SlipNote>
             );
     }
-}
-
-function Notice({
-    tone,
-    icon,
-    children,
-}: {
-    tone: 'amber' | 'green' | 'red';
-    icon: ReactNode;
-    children: ReactNode;
-}) {
-    return (
-        <p
-            className={cn(
-                'mx-auto flex max-w-3xl gap-3 rounded-2xl border-l-4 px-4 py-3 text-sm leading-6',
-                tone === 'amber' &&
-                    'border-amber-500 bg-amber-50 text-amber-900',
-                tone === 'green' &&
-                    'border-emerald-500 bg-emerald-50 text-emerald-900',
-                tone === 'red' && 'border-red-500 bg-red-50 text-red-900',
-            )}
-        >
-            <span className="mt-0.5 shrink-0">{icon}</span>
-            <span>{children}</span>
-        </p>
-    );
 }
