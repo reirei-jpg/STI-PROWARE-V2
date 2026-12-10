@@ -383,10 +383,10 @@ function StoreMenu() {
                         aria-current={item.open ? 'page' : undefined}
                         className={cn(
                             'flex h-10 shrink-0 items-center rounded-xl px-3.5 text-[0.94rem] font-extrabold whitespace-nowrap transition active:scale-95',
-                            index === 0 && 'ml-auto',
-                            item.open
-                                ? 'bg-[#0D6EFD] text-white shadow-[0_6px_14px_rgba(13,110,253,.28)]'
-                                : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900',
+                            index === 0 ? 'ml-auto' : 'ml-1',
+                            // Dark navy like Place Order (user's choice, 11 Dec 2026); the open one is ringed.
+                            'bg-linear-to-b from-[#16397f] to-[#0f2a63] text-white shadow-[0_4px_12px_rgba(15,42,99,.28)] hover:from-[#1d4aa3] hover:to-[#16397f]',
+                            item.open && 'ring-2 ring-[#FFD400] ring-offset-2',
                         )}
                     >
                         {item.label}
