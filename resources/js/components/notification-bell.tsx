@@ -1,6 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
 import { Bell, ClipboardList } from 'lucide-react';
 import NotificationController from '@/actions/App/Http/Controllers/NotificationController';
+import BuyerNotifications from '@/components/buyer-notifications';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -48,96 +49,109 @@ export default function NotificationBell() {
                 </button>
             </DropdownMenuTrigger>
 
-            <DropdownMenuContent
-                align="end"
-                className="w-96 overflow-hidden rounded-2xl border-slate-200 p-0 shadow-xl shadow-slate-900/10"
-            >
-                <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-                    <div>
-                        <h3 className="font-black text-slate-900">
-                            Notifications
-                        </h3>
-                        <p className="text-xs text-slate-500">
-                            {unreadCount === 0
-                                ? 'You are all caught up'
-                                : `${unreadCount} unread`}
-                        </p>
-                    </div>
+            {isBuyer(auth.user) ? (
+                <DropdownMenuContent
+                    align="end"
+                    className="w-[440px] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-[18px] border-[#dbe3ee] p-0 shadow-[0_22px_50px_rgba(2,6,23,.22)]"
+                >
+                    <BuyerNotifications
+                        unreadCount={unreadCount}
+                        recent={recent}
+                        fallback={(data) => <NotificationText data={data} />}
+                    />
+                </DropdownMenuContent>
+            ) : (
+                <DropdownMenuContent
+                    align="end"
+                    className="w-96 overflow-hidden rounded-2xl border-slate-200 p-0 shadow-xl shadow-slate-900/10"
+                >
+                    <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                        <div>
+                            <h3 className="font-black text-slate-900">
+                                Notifications
+                            </h3>
+                            <p className="text-xs text-slate-500">
+                                {unreadCount === 0
+                                    ? 'You are all caught up'
+                                    : `${unreadCount} unread`}
+                            </p>
+                        </div>
 
-                    {unreadCount > 0 && (
-                        <button
-                            type="button"
-                            onClick={() =>
-                                router.post(
-                                    NotificationController.readAll().url,
-                                    {},
-                                    { preserveScroll: true },
-                                )
-                            }
-                            className="rounded-lg px-2 py-1 text-xs font-bold text-blue-700 transition hover:bg-blue-50"
-                        >
-                            Mark all read
-                        </button>
-                    )}
-                </div>
-
-                {recent.length === 0 ? (
-                    <div className="px-5 py-10 text-center">
-                        <ClipboardList
-                            size={36}
-                            className="mx-auto text-slate-300"
-                        />
-                        <p className="mt-3 text-sm font-semibold text-slate-600">
-                            No notifications yet
-                        </p>
-                        <p className="mt-1 text-xs text-slate-400">
-                            {auth.user.role === 'specialist'
-                                ? 'You will be notified here when stock runs low or a sale is ending.'
-                                : isBuyer(auth.user)
-                                  ? 'You will be notified here when your order is released or cancelled, or when an item you preordered arrives.'
-                                  : 'You will be notified here when the Specialist uploads a purchase order, records a delivery, or closes an order short.'}
-                        </p>
-                    </div>
-                ) : (
-                    <div className="max-h-96 overflow-y-auto p-2">
-                        {recent.map((notification) => (
-                            <DropdownMenuItem
-                                key={notification.id}
-                                onSelect={() =>
+                        {unreadCount > 0 && (
+                            <button
+                                type="button"
+                                onClick={() =>
                                     router.post(
-                                        NotificationController.open(
-                                            notification.id,
-                                        ).url,
+                                        NotificationController.readAll().url,
+                                        {},
+                                        { preserveScroll: true },
                                     )
                                 }
-                                className={`flex cursor-pointer items-start gap-3 rounded-xl px-3 py-3 ${
-                                    notification.read
-                                        ? 'focus:bg-slate-50'
-                                        : 'bg-blue-50/70 focus:bg-blue-50'
-                                }`}
+                                className="rounded-lg px-2 py-1 text-xs font-bold text-blue-700 transition hover:bg-blue-50"
                             >
-                                <span
-                                    className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-                                        notification.read
-                                            ? 'bg-slate-300'
-                                            : 'bg-blue-600'
-                                    }`}
-                                />
-                                <span className="min-w-0">
-                                    <NotificationText
-                                        data={notification.data}
-                                    />
-                                    <span className="mt-1 block text-[11px] text-slate-400">
-                                        {formatDateTime(
-                                            notification.created_at,
-                                        )}
-                                    </span>
-                                </span>
-                            </DropdownMenuItem>
-                        ))}
+                                Mark all read
+                            </button>
+                        )}
                     </div>
-                )}
-            </DropdownMenuContent>
+
+                    {recent.length === 0 ? (
+                        <div className="px-5 py-10 text-center">
+                            <ClipboardList
+                                size={36}
+                                className="mx-auto text-slate-300"
+                            />
+                            <p className="mt-3 text-sm font-semibold text-slate-600">
+                                No notifications yet
+                            </p>
+                            <p className="mt-1 text-xs text-slate-400">
+                                {auth.user.role === 'specialist'
+                                    ? 'You will be notified here when stock runs low or a sale is ending.'
+                                    : isBuyer(auth.user)
+                                      ? 'You will be notified here when your order is released or cancelled, or when an item you preordered arrives.'
+                                      : 'You will be notified here when the Specialist uploads a purchase order, records a delivery, or closes an order short.'}
+                            </p>
+                        </div>
+                    ) : (
+                        <div className="max-h-96 overflow-y-auto p-2">
+                            {recent.map((notification) => (
+                                <DropdownMenuItem
+                                    key={notification.id}
+                                    onSelect={() =>
+                                        router.post(
+                                            NotificationController.open(
+                                                notification.id,
+                                            ).url,
+                                        )
+                                    }
+                                    className={`flex cursor-pointer items-start gap-3 rounded-xl px-3 py-3 ${
+                                        notification.read
+                                            ? 'focus:bg-slate-50'
+                                            : 'bg-blue-50/70 focus:bg-blue-50'
+                                    }`}
+                                >
+                                    <span
+                                        className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                                            notification.read
+                                                ? 'bg-slate-300'
+                                                : 'bg-blue-600'
+                                        }`}
+                                    />
+                                    <span className="min-w-0">
+                                        <NotificationText
+                                            data={notification.data}
+                                        />
+                                        <span className="mt-1 block text-[11px] text-slate-400">
+                                            {formatDateTime(
+                                                notification.created_at,
+                                            )}
+                                        </span>
+                                    </span>
+                                </DropdownMenuItem>
+                            ))}
+                        </div>
+                    )}
+                </DropdownMenuContent>
+            )}
         </DropdownMenu>
     );
 }
