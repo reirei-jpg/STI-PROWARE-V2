@@ -29,7 +29,7 @@ type Look = {
     tone: { box: string; word: string };
     title: string;
     text: string;
-    /** Says where opening it goes; none for the buyer's own account notices. */
+    /** Says what opening it shows (that order, that preorder, its slip); none for account notices. */
     button: string | null;
 };
 
@@ -59,7 +59,7 @@ export function buyerLook(data: StaffNotification['data']): Look | null {
                 tone: GREEN,
                 title: data.items,
                 text: `${formatPeso(data.total_centavos)} paid. Claim it at the PROWARE office.${data.short ? ` Not charged (sold out before your payment): ${data.short}.` : ''}`,
-                button: 'My Orders',
+                button: 'View Order',
             };
         case 'order_ready':
             return {
@@ -68,7 +68,7 @@ export function buyerLook(data: StaffNotification['data']): Look | null {
                 tone: GREEN,
                 title: data.items,
                 text: `Pay ${formatPeso(data.total_centavos)} at the cashier, then claim it at the PROWARE office.`,
-                button: 'My Orders',
+                button: 'View Order',
             };
         case 'order_released':
             return {
@@ -79,7 +79,7 @@ export function buyerLook(data: StaffNotification['data']): Look | null {
                 text: data.short
                     ? `Not charged (sold out before your payment): ${data.short}.`
                     : 'Thank you for your order.',
-                button: 'My Orders',
+                button: 'View Order',
             };
         case 'order_last_day':
             return {
@@ -88,7 +88,7 @@ export function buyerLook(data: StaffNotification['data']): Look | null {
                 tone: RED,
                 title: data.items,
                 text: `Pay ${formatPeso(data.total_centavos)} and claim it today, or the items go back on sale.`,
-                button: 'My Orders',
+                button: 'View Order',
             };
         case 'order_cancelled':
             return {
@@ -97,7 +97,7 @@ export function buyerLook(data: StaffNotification['data']): Look | null {
                 tone: RED,
                 title: data.items,
                 text: data.reason ?? 'Ask the PROWARE office.',
-                button: 'My Orders',
+                button: 'View Order',
             };
         case 'payment_undone':
             return {
@@ -106,7 +106,7 @@ export function buyerLook(data: StaffNotification['data']): Look | null {
                 tone: RED,
                 title: data.items,
                 text: `Your ${formatPeso(data.amount_centavos)} payment was undone: ${data.reason} Pay at the cashier again.`,
-                button: data.order_id !== null ? 'My Orders' : 'View Slip',
+                button: data.order_id !== null ? 'View Order' : 'View Slip',
             };
         case 'preorder_received':
             return {
@@ -123,7 +123,7 @@ export function buyerLook(data: StaffNotification['data']): Look | null {
                 text: data.sold_out
                     ? 'You will be notified when it is back in stock.'
                     : 'You will be notified when it arrives.',
-                button: 'My Preorders',
+                button: 'View Preorder',
             };
         case 'preorder_pay_by':
             return {
@@ -168,7 +168,7 @@ export function buyerLook(data: StaffNotification['data']): Look | null {
                 tone: RED,
                 title: data.product_name,
                 text: `It was not paid by ${formatDateOrdered(data.closed_on)}.`,
-                button: 'My Preorders',
+                button: 'View Preorder',
             };
         case 'preorder_not_restocked':
             return {
@@ -177,7 +177,7 @@ export function buyerLook(data: StaffNotification['data']): Look | null {
                 tone: RED,
                 title: sizeOf(data.product_name, data.variant_label),
                 text: `Your preorder has been closed.${data.reason ? ` Reason: ${data.reason}` : ''}`,
-                button: 'My Preorders',
+                button: 'View Preorder',
             };
         case 'preorder_arrival_changed':
             return {
@@ -186,7 +186,7 @@ export function buyerLook(data: StaffNotification['data']): Look | null {
                 tone: AMBER,
                 title: data.product_name,
                 text: `Now expected ${data.expected_arrival}.${data.before ? ` It was expected ${data.before}.` : ''}`,
-                button: 'My Preorders',
+                button: 'View Preorder',
             };
         case 'preorder_held':
             return {
@@ -195,7 +195,7 @@ export function buyerLook(data: StaffNotification['data']): Look | null {
                 tone: GREEN,
                 title: sizeOf(data.product_name, data.variant_label),
                 text: `Held for you until ${formatDateTime(data.held_until)}.`,
-                button: 'My Preorders',
+                button: 'View Preorder',
             };
         case 'preorder_hold_ended':
             return {
@@ -204,7 +204,7 @@ export function buyerLook(data: StaffNotification['data']): Look | null {
                 tone: SLATE,
                 title: sizeOf(data.product_name, data.variant_label),
                 text: 'It was not ordered in time, so it went to the next buyer.',
-                button: 'My Preorders',
+                button: 'View Preorder',
             };
         case 'product_announced':
             return {

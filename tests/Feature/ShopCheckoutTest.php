@@ -505,12 +505,12 @@ test('opening an order notice goes to the order', function () {
     payAtCashier($order);
     $this->post(route('orders.release', $order));
 
-    // The buyer's "Paid" and "Released" notices both go to My Orders.
+    // The buyer's "Paid" and "Released" notices both open that order itself.
     $this->actingAs($this->student);
     expect($this->student->notifications()->count())->toBe(2);
 
     foreach ($this->student->notifications as $notice) {
-        $this->post(route('notifications.open', $notice->id))->assertRedirect(route('my-orders.index'));
+        $this->post(route('notifications.open', $notice->id))->assertRedirect(route('my-orders.slip', $order));
     }
 });
 
