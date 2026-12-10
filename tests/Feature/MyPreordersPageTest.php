@@ -72,3 +72,14 @@ test('a wrong tab is refused with a reason', function () {
     $this->actingAs($this->student)->get(route('my-preorders.index', ['tab' => 'lost']))
         ->assertInertiaFlash('toast.message', 'Choose All, To Pay, Waiting to Arrive, Arrived or Cancelled. The list is shown without its filters.');
 });
+
+test('a preorder notice opens My Preorders showing only that item', function () {
+    $this->student->notifications()->create([
+        'id' => (string) str()->uuid(),
+        'type' => 'App\Notifications\PreorderReceived',
+        'data' => ['kind' => 'preorder_received', 'product_id' => $this->hoodie->id, 'product_name' => 'STI Pullover Hoodie', 'lines' => [], 'sold_out' => false],
+    ]);
+
+    $this->actingAs($this->student)->post(route('notifications.open', $this->student->notifications()->sole()->id))
+        ->assertRedirect(route('my-preorders.index', ['search' => 'STI Pullover Hoodie']));
+});

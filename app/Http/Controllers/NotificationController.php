@@ -31,15 +31,23 @@ class NotificationController extends Controller
             'low_stock' => to_route('products.stock-history', ['product' => $notification->data['product_id']]),
             'sale_ending', 'sale_ended' => to_route('products.index', ['search' => $notification->data['product_name']]),
             'order_placed', 'order_cancelled_by_student' => to_route('orders.index', ['show' => 'all', 'search' => $notification->data['order_number']]),
-            'order_ready', 'order_paid', 'order_released', 'order_cancelled', 'order_last_day', 'ordering_paused' => to_route('my-orders.index'),
+            // The buyer's own order opens at once (11 Dec 2026), not the list.
+            'order_ready', 'order_paid', 'order_released', 'order_cancelled', 'order_last_day' => isset($notification->data['order_id'])
+                ? to_route('my-orders.slip', $notification->data['order_id'])
+                : to_route('my-orders.index'),
+            'ordering_paused' => to_route('my-orders.index'),
             'preorder_arrived', 'product_announced' => to_route('home', ['search' => $notification->data['product_name']]),
-            'preorder_received', 'preorder_not_restocked', 'preorder_arrival_changed', 'preorder_held', 'preorder_hold_ended' => to_route('my-preorders.index'),
+            // My Preorders showing only that item.
+            'preorder_received', 'preorder_not_restocked', 'preorder_arrival_changed', 'preorder_held', 'preorder_hold_ended', 'preorder_not_paid' => to_route('my-preorders.index', ['search' => $notification->data['product_name']]),
             'preorder_paid', 'preorder_pay_by', 'preorder_ready' => to_route('my-preorders.slip', $notification->data['slip_id']),
-            'preorder_not_paid' => to_route('my-preorders.index'),
             'preorder_placed' => to_route('preorders.index', ['stage' => 'sold_out', 'search' => $notification->data['product_name']]),
             // The cashier recorded or undid a payment: the slip, with Release when it is paid.
             'payment_recorded', 'payment_undone_staff' => to_route('orders.slip', ['code' => $notification->data['number']]),
-            'payment_undone' => isset($notification->data['slip_id']) ? to_route('my-preorders.slip', $notification->data['slip_id']) : to_route('my-orders.index'),
+            'payment_undone' => match (true) {
+                isset($notification->data['slip_id']) => to_route('my-preorders.slip', $notification->data['slip_id']),
+                isset($notification->data['order_id']) => to_route('my-orders.slip', $notification->data['order_id']),
+                default => to_route('my-orders.index'),
+            },
             'ordering_resumed' => to_route('home'),
             // Your own account: change the password if it was not you.
             'account_locked', 'phone_signed_in' => to_route('security.edit'),
