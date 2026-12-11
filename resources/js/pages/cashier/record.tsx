@@ -3,17 +3,18 @@ import {
     Ban,
     Banknote,
     LoaderCircle,
-    ReceiptText,
     SearchX,
     Smartphone,
     Undo2,
     X,
 } from 'lucide-react';
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import CashierController from '@/actions/App/Http/Controllers/CashierController';
+import BuyerCircle from '@/components/buyer-circle';
 import ConfirmDialog from '@/components/confirm-dialog';
 import InputError from '@/components/input-error';
-import PageHeader from '@/components/page-header';
+import PaidCheck from '@/components/paid-check';
 import SlipScanBox from '@/components/slip-scan-box';
 import StaffTag from '@/components/staff-tag';
 import {
@@ -23,10 +24,10 @@ import {
     DialogDescription,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { useInitials } from '@/hooks/use-initials';
 import { useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 import { confirmLeave } from '@/lib/back-guard';
-import { todayIso } from '@/lib/dates';
+import { NAVY_BUTTON, SOFT_BOX } from '@/lib/cashier-look';
+import { daysWaiting } from '@/lib/dates';
 import { formatDateOrdered, formatDateTime, formatPeso } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type {
@@ -83,7 +84,7 @@ const statusBadges: Record<string, { label: string; tone: string }> = {
     },
     'order:picked_up': {
         label: 'Released',
-        tone: 'bg-emerald-100 text-emerald-700',
+        tone: 'bg-green-100 text-green-700',
     },
     'order:cancelled': {
         label: 'Cancelled',
@@ -96,7 +97,7 @@ const statusBadges: Record<string, { label: string; tone: string }> = {
     'preorder:paid': { label: 'Paid', tone: 'bg-blue-100 text-blue-700' },
     'preorder:released': {
         label: 'Released',
-        tone: 'bg-emerald-100 text-emerald-700',
+        tone: 'bg-green-100 text-green-700',
     },
     'preorder:not_paid': {
         label: 'Not Paid',
@@ -109,16 +110,18 @@ const statusBadges: Record<string, { label: string; tone: string }> = {
 };
 
 /**
- * Record Payment (panel revision, 20 Nov 2026; new look 6 Dec 2026 from the
- * approved picture): scan the QR on the buyer's issuance slip or preorder
- * slip (or type its number). One box opens: the slip on the left (number,
- * buyer, items) and the payment on the right: the amount due, Cash (amount
- * received, the change is shown) or GCash (its 13-digit reference number),
- * the OR# of the official receipt, and Mark as Paid. For an order, only what
- * is still left is charged (first to pay, first served). Once paid, the right
- * side shows how it was paid; a payment recorded by mistake can be undone the
- * same day, before release, with a reason. Today's payments are in Payment
- * History.
+ * Record Payment (panel revision, 20 Nov 2026; the look of the slips and the
+ * Payment Receipt since 11 Dec 2026, from the approved pictures): scan the QR
+ * on the buyer's issuance slip or preorder slip (or type its number). One
+ * wide slip opens: a navy top with its name, status and number, the buyer and
+ * the items on the left, and the payment behind a dashed line on the right,
+ * like the stub of a receipt: the amount due, Cash (amount received, the
+ * change is shown) or GCash (its 13-digit reference number), the OR# of the
+ * official receipt, and Mark as Paid. For an order, only what is still left
+ * is charged (first to pay, first served). Once paid it is the Payment
+ * Receipt, with how it was paid; a payment recorded by mistake can be undone
+ * the same day, before release, with a reason. Today's payments are in
+ * Payment History.
  */
 export default function RecordPayment({
     code,
@@ -131,19 +134,16 @@ export default function RecordPayment({
         <>
             <Head title="Record Payment" />
 
-            <div className="space-y-5">
-                <PageHeader
-                    title="Record Payment"
-                    description="Scan the buyer's slip, take the payment, and type the OR# of the official receipt."
-                />
+            <div className="-mt-3.5 space-y-4">
+                <h1 className="sr-only">Record Payment</h1>
 
                 <SlipScanBox
                     key={code}
-                    compact
+                    wide="page"
                     openUrl={CashierController.record().url}
                     openLabel="Open"
                     title="Record a payment"
-                    placeholder="Scan a slip or type its number"
+                    placeholder="Scan the next slip or type its number"
                 />
 
                 {result !== null ? (
@@ -174,91 +174,118 @@ function Payment({ result }: { result: CashierResult }) {
         result.kind === 'order'
             ? result.order.student_name
             : result.slip.student_name;
+    const status =
+        result.kind === 'order' ? result.order.status : result.slip.status;
+    const badge = statusBadges[`${result.kind}:${status}`];
     const alreadyPaid =
-        result.kind === 'order'
-            ? result.order.status === 'paid' ||
-              result.order.status === 'picked_up'
-            : result.slip.status === 'paid' ||
-              result.slip.status === 'released';
+        status === 'paid' || status === 'picked_up' || status === 'released';
 
     return (
         <section
             data-test="cashier-slip"
-            className="grid overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"
+            className={cn(SOFT_BOX, 'overflow-hidden')}
         >
-            <SlipSide result={result} />
-
-            <div className="space-y-4 p-5">
-                {result.can_mark_paid ? (
-                    <PaymentForm
-                        result={result}
-                        number={number}
-                        buyer={buyer}
-                    />
-                ) : alreadyPaid ? (
-                    <PaidSide result={result} />
-                ) : (
-                    <div
-                        data-test="cannot-accept"
-                        className="flex items-start justify-between gap-4 rounded-2xl bg-red-50 px-4 py-3"
+            <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-[linear-gradient(115deg,#0b1f4d_0%,#16397f_55%,#2160c9_100%)] px-5 py-4 text-white sm:px-7">
+                <div>
+                    <p className="text-[11px] font-extrabold tracking-[0.14em] text-white/75">
+                        STI COLLEGE-ORMOC, INC.
+                    </p>
+                    <h2
+                        data-test="slip-heading"
+                        className="text-[21px] leading-snug font-black tracking-wide"
                     >
-                        <div>
-                            <p className="text-xs font-black tracking-wide text-red-700 uppercase">
-                                Cannot be accepted
-                            </p>
-                            <p className="mt-1 text-sm leading-6 font-semibold text-red-900">
+                        {alreadyPaid
+                            ? 'PAYMENT RECEIPT'
+                            : result.kind === 'order'
+                              ? 'ISSUANCE SLIP'
+                              : 'PREORDER SLIP'}
+                    </h2>
+                </div>
+                <div className="flex items-center gap-4">
+                    {badge && (
+                        <span
+                            data-test="slip-status"
+                            className={cn(
+                                'rounded-full px-3.5 py-1 text-[13px] font-black whitespace-nowrap',
+                                badge.tone,
+                            )}
+                        >
+                            {badge.label}
+                        </span>
+                    )}
+                    <span className="text-2xl font-black whitespace-nowrap text-[#FFD400]">
+                        {number}
+                    </span>
+                </div>
+            </header>
+
+            <div className="grid lg:min-h-103 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+                <SlipSide result={result} />
+
+                {/* Closer together when Undo payment is there, so it fits the screen. */}
+                <div
+                    className={cn(
+                        'flex min-w-0 flex-col border-t-2 border-dashed border-slate-300 bg-slate-50 px-5 sm:px-7 lg:border-t-0 lg:border-l-2',
+                        result.can_undo
+                            ? 'gap-2.5 py-4 [&_dl>div]:min-h-8.5 [&_dl>div]:py-1'
+                            : 'gap-3 py-5',
+                    )}
+                >
+                    {result.can_mark_paid ? (
+                        <PaymentForm
+                            result={result}
+                            number={number}
+                            buyer={buyer}
+                        />
+                    ) : alreadyPaid ? (
+                        <PaidSide result={result} />
+                    ) : (
+                        <div data-test="cannot-accept">
+                            <div className="flex items-center gap-4">
+                                <span className="flex size-13.5 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-rose-400 to-rose-600 text-white">
+                                    <Ban size={26} />
+                                </span>
+                                <p className="text-lg font-black text-slate-900">
+                                    Cannot be accepted
+                                </p>
+                            </div>
+                            <p className="mt-4 rounded-[14px] bg-red-100 px-4 py-3 text-sm leading-6 font-bold text-red-800">
                                 {result.refusal}
                             </p>
                         </div>
-                        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-700">
-                            <Ban size={20} />
-                        </span>
-                    </div>
-                )}
+                    )}
 
-                {result.can_undo && (
-                    <UndoPayment
-                        url={
-                            result.kind === 'order'
-                                ? CashierController.undoOrderPayment(
-                                      result.order.id,
-                                  ).url
-                                : CashierController.undoPreorderPayment(
-                                      result.slip.slip_id,
-                                  ).url
-                        }
-                        number={number}
-                        buyer={buyer}
-                        isOrder={result.kind === 'order'}
-                    />
-                )}
+                    {result.can_undo && (
+                        <UndoPayment
+                            url={
+                                result.kind === 'order'
+                                    ? CashierController.undoOrderPayment(
+                                          result.order.id,
+                                      ).url
+                                    : CashierController.undoPreorderPayment(
+                                          result.slip.slip_id,
+                                      ).url
+                            }
+                            number={number}
+                            buyer={buyer}
+                            isOrder={result.kind === 'order'}
+                        />
+                    )}
+                </div>
             </div>
         </section>
     );
 }
 
 /**
- * The left side: the slip number with its Order or Preorder tag and its
- * status, the buyer, when it was placed and how long it has waited (or
- * when it was paid), and the items with the total.
+ * The left side, like the issuance slip: the buyer, when it was placed and
+ * how long it has waited, the items and the total.
  */
 function SlipSide({ result }: { result: CashierResult }) {
-    const getInitials = useInitials();
     const slip = result.slip;
     const status =
         result.kind === 'order' ? result.order.status : result.slip.status;
-    const badge = statusBadges[`${result.kind}:${status}`];
     const awaiting = status === 'placed' || status === 'waiting_payment';
-    const waitingDays =
-        slip.date === null
-            ? null
-            : Math.max(
-                  0,
-                  Math.round(
-                      (Date.parse(todayIso()) - Date.parse(slip.date)) /
-                          86_400_000,
-                  ),
-              );
     const pieces = slip.items.reduce((sum, line) => sum + line.quantity, 0);
     const amountDue = result.can_mark_paid
         ? (result.to_collect_centavos ?? 0)
@@ -270,107 +297,61 @@ function SlipSide({ result }: { result: CashierResult }) {
     const payBy = result.kind === 'preorder' ? result.slip.closed_on : null;
 
     return (
-        <div className="border-b border-slate-100 p-5 lg:border-r lg:border-b-0">
-            <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-2xl font-black text-blue-700">
-                    {slip.number}
-                </span>
-                <span
-                    className={cn(
-                        'rounded-full px-2.5 py-0.5 text-xs font-black',
-                        result.kind === 'order'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-blue-100 text-blue-700',
+        <div className="flex min-w-0 flex-col px-5 py-5.5 sm:px-7">
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                <div className="flex min-w-0 items-center gap-3.5">
+                    <BuyerCircle name={slip.student_name} />
+                    <div className="min-w-0">
+                        <p className="flex flex-wrap items-center gap-1.5 text-[17px] leading-snug font-black text-slate-900">
+                            {slip.student_name}
+                            {slip.is_staff && <StaffTag />}
+                        </p>
+                        <p className="text-[13px] text-slate-500">
+                            {[slip.student_id, slip.section]
+                                .filter(Boolean)
+                                .join(' · ') ||
+                                (result.kind === 'order'
+                                    ? 'Order'
+                                    : 'Preorder')}
+                        </p>
+                    </div>
+                </div>
+                <dl className="flex flex-wrap gap-x-6 gap-y-2">
+                    <Fact label="Placed">{formatDateOrdered(slip.date)}</Fact>
+                    {awaiting && slip.date !== null && (
+                        <Fact label="Waiting" tone="text-amber-700">
+                            {daysWaiting(slip.date)}
+                        </Fact>
                     )}
-                >
-                    {result.kind === 'order' ? 'Order' : 'Preorder'}
-                </span>
-                {badge && (
-                    <span
-                        data-test="slip-status"
-                        className={cn(
-                            'ml-auto rounded-full px-3 py-1 text-xs font-black whitespace-nowrap',
-                            badge.tone,
-                        )}
-                    >
-                        {badge.label}
-                    </span>
-                )}
+                    {awaiting && payBy && (
+                        <Fact label="Pay by">{formatDateOrdered(payBy)}</Fact>
+                    )}
+                    <Fact label="Pieces">{pieces}</Fact>
+                </dl>
             </div>
 
-            <div className="mt-4 flex items-center gap-3">
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-blue-100 font-black text-blue-700">
-                    {getInitials(slip.student_name)}
-                </span>
-                <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-1.5 font-black text-slate-900">
-                        {slip.student_name}
-                        {slip.is_staff && <StaffTag />}
-                    </p>
-                    <p className="text-sm text-slate-500">
-                        {[slip.student_id, slip.section]
-                            .filter(Boolean)
-                            .join(' · ') || '—'}
-                    </p>
-                </div>
-            </div>
-
-            <dl className="mt-4 flex flex-wrap gap-x-7 gap-y-2 text-sm">
-                <div>
-                    <dt className="text-slate-500">Placed</dt>
-                    <dd className="font-black text-slate-900">
-                        {formatDateOrdered(slip.date)}
-                    </dd>
-                </div>
-                {awaiting && waitingDays !== null && (
-                    <div>
-                        <dt className="text-slate-500">Waiting</dt>
-                        <dd className="font-black text-amber-700">
-                            {waitingDays === 0
-                                ? 'Today'
-                                : `${waitingDays} ${waitingDays === 1 ? 'day' : 'days'}`}
-                        </dd>
-                    </div>
-                )}
-                {awaiting && payBy && (
-                    <div>
-                        <dt className="text-slate-500">Pay by</dt>
-                        <dd className="font-black text-slate-900">
-                            {formatDateOrdered(payBy)}
-                        </dd>
-                    </div>
-                )}
-                {!awaiting && result.payment && (
-                    <div>
-                        <dt className="text-slate-500">Paid</dt>
-                        <dd className="font-black text-slate-900">
-                            {formatDateTime(result.payment.paid_at)}
-                        </dd>
-                    </div>
-                )}
-                <div>
-                    <dt className="text-slate-500">Pieces</dt>
-                    <dd className="font-black text-slate-900">{pieces}</dd>
-                </div>
-            </dl>
-
-            <div className="mt-4 overflow-hidden rounded-2xl border border-slate-100">
-                <table className="w-full text-sm">
-                    <thead className="bg-slate-50 text-left text-xs font-black tracking-wide text-slate-500 uppercase">
-                        <tr>
-                            <th className="px-4 py-2.5">Item</th>
-                            <th className="px-4 py-2.5 text-right">Qty</th>
-                            <th className="px-4 py-2.5 text-right">Price</th>
-                            <th className="px-4 py-2.5 text-right">Total</th>
+            <div className="mt-4 overflow-x-auto border-t border-dashed border-slate-300">
+                <table className="w-full min-w-105 text-sm">
+                    <thead>
+                        <tr className="text-[11px] tracking-wider text-slate-500">
+                            <th className="pt-3 pb-2 text-left font-bold">
+                                ITEM
+                            </th>
+                            <th className="w-15 pt-3 pb-2 text-center font-bold">
+                                QTY
+                            </th>
+                            <th className="w-30 pt-3 pb-2 text-right font-bold">
+                                UNIT PRICE
+                            </th>
+                            <th className="w-30 pt-3 pb-2 text-right font-bold">
+                                AMOUNT
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
                         {slip.items.length === 0 && (
                             <tr className="border-t border-slate-100">
-                                <td
-                                    colSpan={4}
-                                    className="px-4 py-3 text-slate-500"
-                                >
+                                <td colSpan={4} className="py-3 text-slate-500">
                                     No items to pay for.
                                 </td>
                             </tr>
@@ -380,51 +361,70 @@ function SlipSide({ result }: { result: CashierResult }) {
                                 key={`${line.item}-${index}`}
                                 className="border-t border-slate-100"
                             >
-                                <td className="px-4 py-2.5 font-bold text-slate-900">
+                                <td className="py-3 pr-3 font-extrabold text-slate-900">
                                     {line.item}
                                 </td>
-                                <td className="px-4 py-2.5 text-right text-slate-700">
+                                <td className="text-center text-slate-600">
                                     {line.quantity}
                                 </td>
-                                <td className="px-4 py-2.5 text-right whitespace-nowrap text-slate-700">
+                                <td className="text-right whitespace-nowrap text-slate-600">
                                     {formatPeso(line.unit_price_centavos)}
                                 </td>
-                                <td className="px-4 py-2.5 text-right font-black whitespace-nowrap text-slate-900">
+                                <td className="text-right font-black whitespace-nowrap text-slate-900">
                                     {formatPeso(line.amount_centavos)}
                                 </td>
                             </tr>
                         ))}
                         {notCharged > 0 && (
                             <tr className="border-t border-slate-100 text-amber-800">
-                                <td colSpan={3} className="px-4 py-2.5">
+                                <td colSpan={3} className="py-3 font-bold">
                                     Not left, not charged
                                 </td>
-                                <td className="px-4 py-2.5 text-right font-black whitespace-nowrap">
+                                <td className="text-right font-black whitespace-nowrap">
                                     −{formatPeso(notCharged)}
                                 </td>
                             </tr>
                         )}
-                        <tr className="border-t border-slate-100 bg-slate-50 font-black text-slate-900">
-                            <td colSpan={3} className="px-4 py-2.5">
-                                Total
-                            </td>
-                            <td
-                                data-test="slip-total"
-                                className="px-4 py-2.5 text-right whitespace-nowrap"
-                            >
-                                {formatPeso(slip.total_centavos - notCharged)}
-                            </td>
-                        </tr>
                     </tbody>
                 </table>
+            </div>
+
+            <div className="mt-auto pt-4">
+                <div className="flex items-center justify-between gap-4 border-t-2 border-slate-900 pt-3.5">
+                    <span className="font-black text-slate-900">Total</span>
+                    <span
+                        data-test="slip-total"
+                        className="text-2xl font-black whitespace-nowrap text-slate-900"
+                    >
+                        {formatPeso(slip.total_centavos - notCharged)}
+                    </span>
+                </div>
             </div>
         </div>
     );
 }
 
+/** A short fact about the slip, e.g. Placed, Nov 24, 2026. */
+function Fact({
+    label,
+    tone = 'text-slate-900',
+    children,
+}: {
+    label: string;
+    tone?: string;
+    children: ReactNode;
+}) {
+    return (
+        <div>
+            <dt className="text-[13px] text-slate-500">{label}</dt>
+            <dd className={cn('text-sm font-black', tone)}>{children}</dd>
+        </div>
+    );
+}
+
 /**
- * The right side once it is paid: the amount, the OR#, how it was paid
- * and who recorded it when.
+ * The right side once it is paid, as on a receipt: the amount, the OR#, how
+ * it was paid, who recorded it and when.
  */
 function PaidSide({ result }: { result: CashierResult }) {
     const payment = result.payment;
@@ -435,73 +435,84 @@ function PaidSide({ result }: { result: CashierResult }) {
     const note = released
         ? 'The items have been released to the buyer.'
         : result.kind === 'order'
-          ? 'The items are reserved. The buyer picks them up at the PROWARE office.'
-          : 'The preorder can no longer be changed or cancelled. The buyer gets the items once they arrive.';
+          ? 'The items are reserved for pickup at the PROWARE office.'
+          : 'The buyer gets the items once they arrive.';
 
     return (
         <>
-            <div className="flex items-center justify-between gap-4 rounded-2xl bg-emerald-50 px-4 py-3">
-                <div>
-                    <p className="text-xs font-black tracking-wide text-emerald-700 uppercase">
-                        Paid
-                    </p>
-                    <p
-                        data-test="paid-amount"
-                        className="text-3xl font-black tracking-tight text-slate-900"
-                    >
-                        {formatPeso(
-                            payment?.amount_centavos ??
-                                result.slip.total_centavos,
-                        )}
-                    </p>
-                </div>
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-                    <ReceiptText size={20} />
-                </span>
+            <div className="flex flex-col items-center text-center">
+                <PaidCheck />
+                <p className="mt-2 text-base font-black text-green-700">
+                    Payment Successful
+                </p>
+                <p
+                    data-test="paid-amount"
+                    className="text-[32px] leading-tight font-black tracking-tight text-slate-900"
+                >
+                    {formatPeso(
+                        payment?.amount_centavos ?? result.slip.total_centavos,
+                    )}
+                </p>
             </div>
 
             {payment ? (
-                <dl className="divide-y divide-slate-100 rounded-2xl border border-slate-100 text-sm">
-                    <div className="flex items-center justify-between gap-4 px-4 py-2.5">
-                        {/* Payments from before OR#s were typed keep their old receipt number. */}
-                        <dt className="text-slate-500">
-                            {payment.or_number ? 'OR#' : 'Receipt'}
-                        </dt>
-                        <dd
+                <dl className="text-sm">
+                    {/* Payments from before OR#s were typed keep their old receipt number. */}
+                    <PaidRow label={payment.or_number ? 'OR#' : 'Receipt'}>
+                        <span
                             data-test="recorded-or-number"
-                            className="font-mono font-black tracking-wider text-slate-900"
+                            className="text-[17px]"
                         >
                             {payment.or_number ?? payment.receipt_number ?? '—'}
-                        </dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-4 px-4 py-2.5">
-                        <dt className="text-slate-500">Method</dt>
-                        <dd className="text-right font-black text-slate-900">
-                            {payment.method === 'cash'
-                                ? `Cash · ${formatPeso(payment.amount_received_centavos)} received, ${formatPeso(payment.change_centavos)} change`
-                                : `GCash · reference ${payment.gcash_reference ?? '—'}`}
-                        </dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-4 px-4 py-2.5">
-                        <dt className="text-slate-500">Recorded by</dt>
-                        <dd className="text-right font-black text-slate-900">
-                            {payment.cashier ?? '—'} ·{' '}
-                            {formatDateTime(payment.paid_at)}
-                        </dd>
-                    </div>
+                        </span>
+                    </PaidRow>
+                    <PaidRow label="Method">{payment.method_label}</PaidRow>
+                    {payment.method === 'cash' ? (
+                        <>
+                            <PaidRow label="Amount received">
+                                {formatPeso(payment.amount_received_centavos)}
+                            </PaidRow>
+                            <PaidRow label="Change">
+                                {formatPeso(payment.change_centavos)}
+                            </PaidRow>
+                        </>
+                    ) : (
+                        <PaidRow label="GCash reference number">
+                            {payment.gcash_reference ?? '—'}
+                        </PaidRow>
+                    )}
+                    <PaidRow label="Recorded by">
+                        {payment.cashier ?? '—'} ·{' '}
+                        {formatDateTime(payment.paid_at)}
+                    </PaidRow>
                 </dl>
             ) : (
                 result.refusal && (
-                    <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm leading-6 font-semibold text-slate-700">
+                    <p className="rounded-[14px] bg-white px-4 py-3 text-sm leading-6 font-semibold text-slate-700">
                         {result.refusal}
                     </p>
                 )
             )}
 
-            <p className="text-sm text-slate-600">{note}</p>
+            <p className="mt-auto rounded-[14px] bg-green-100 px-4 py-2.5 text-center text-sm font-bold text-green-800">
+                {note}
+            </p>
         </>
     );
 }
+
+function PaidRow({ label, children }: { label: string; children: ReactNode }) {
+    return (
+        <div className="flex min-h-10 items-center justify-between gap-4 border-t border-slate-200 py-1.5">
+            <dt className="text-slate-500">{label}</dt>
+            <dd className="text-right font-black text-slate-900">{children}</dd>
+        </div>
+    );
+}
+
+/** The boxes to type in on the payment side. */
+const FIELD =
+    'h-11.5 w-full rounded-[14px] border border-slate-200 bg-white px-4 text-[17px] font-black text-slate-900 transition outline-none placeholder:text-[15px] placeholder:font-normal placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-100';
 
 function PaymentForm({
     result,
@@ -590,7 +601,7 @@ function PaymentForm({
         <>
             {unsaved.prompt}
             <form
-                className="space-y-4"
+                className="flex flex-1 flex-col gap-3"
                 onSubmit={(event) => {
                     event.preventDefault();
 
@@ -599,34 +610,30 @@ function PaymentForm({
                     }
                 }}
             >
-                <div className="flex items-center justify-between gap-4 rounded-2xl bg-amber-50 px-4 py-3">
-                    <div>
-                        <p className="text-xs font-black tracking-wide text-amber-700 uppercase">
-                            Amount Due
-                        </p>
-                        <p
-                            data-test="amount-to-collect"
-                            className="text-3xl font-black tracking-tight text-slate-900"
-                        >
-                            {formatPeso(amount)}
-                        </p>
-                    </div>
-                    <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
-                        <Banknote size={20} />
-                    </span>
+                <div className="flex items-end justify-between gap-4">
+                    <p className="pb-1 text-[15px] font-black text-slate-700">
+                        Amount due
+                    </p>
+                    <p
+                        data-test="amount-to-collect"
+                        className="text-[34px] leading-tight font-black tracking-tight whitespace-nowrap text-slate-900"
+                    >
+                        {formatPeso(amount)}
+                    </p>
                 </div>
                 {result.short.length > 0 && (
-                    <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm leading-6 font-semibold text-amber-900">
+                    <p className="rounded-[14px] bg-amber-100 px-4 py-2 text-sm leading-6 font-semibold text-amber-900">
                         Not charged (sold out before payment):{' '}
                         {result.short.join(', ')}.
                     </p>
                 )}
 
-                <fieldset>
-                    <legend className="text-sm font-black text-slate-700">
-                        Payment method <span className="text-red-600">*</span>
-                    </legend>
-                    <div className="mt-2 grid grid-cols-2 gap-2">
+                <div>
+                    <div
+                        role="group"
+                        aria-label="Payment method"
+                        className="flex rounded-full bg-slate-200/70 p-1"
+                    >
                         {(
                             [
                                 ['cash', 'Cash', Banknote],
@@ -643,13 +650,13 @@ function PaymentForm({
                                 aria-pressed={form.data.method === value}
                                 data-test={`method-${value}`}
                                 className={cn(
-                                    'inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-black transition',
+                                    'inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-full text-[15px] font-black transition active:scale-[0.98]',
                                     form.data.method === value
-                                        ? 'border-blue-600 bg-blue-600 text-white'
-                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+                                        ? 'bg-[#16397f] text-white shadow-[0_6px_14px_-6px_rgba(15,42,99,0.6)]'
+                                        : 'text-slate-600 hover:bg-white hover:text-slate-900',
                                 )}
                             >
-                                <Icon size={17} />
+                                <Icon size={18} />
                                 {label}
                             </button>
                         ))}
@@ -658,83 +665,99 @@ function PaymentForm({
                         message={form.errors.method}
                         className="mt-1 font-semibold"
                     />
-                </fieldset>
+                </div>
 
                 {form.data.method === 'cash' && (
-                    <div className="space-y-1.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <label
-                                htmlFor="amount-received"
-                                className="text-sm font-black text-slate-700"
-                            >
-                                Amount received{' '}
-                                <span className="text-red-600">*</span>
-                            </label>
-                            {/* The buyer handed over exactly the amount due: no typing, no change. */}
-                            <button
-                                type="button"
-                                data-test="exact-amount"
-                                onClick={() => {
-                                    form.setData(
-                                        'amount_received',
-                                        (amount / 100).toFixed(2),
-                                    );
-                                    form.clearErrors('amount_received');
-                                }}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-sm font-black text-emerald-800 transition hover:bg-emerald-100"
-                            >
-                                <Banknote size={15} />
-                                Exact amount · {formatPeso(amount)}
-                            </button>
-                        </div>
-                        <div className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100">
-                            <span className="font-black text-slate-500">₱</span>
-                            <input
-                                id="amount-received"
-                                inputMode="decimal"
-                                autoFocus
-                                value={form.data.amount_received}
-                                onChange={(event) => {
-                                    form.setData(
-                                        'amount_received',
-                                        event.target.value,
-                                    );
-                                    // A refusal is about what was typed before.
-                                    form.clearErrors('amount_received');
-                                }}
-                                maxLength={12}
-                                placeholder={(amount / 100).toFixed(2)}
-                                className="h-11 w-full bg-transparent text-lg font-black text-slate-900 outline-none placeholder:font-semibold placeholder:text-slate-300"
-                            />
+                    <div>
+                        <div className="grid grid-cols-[1.5fr_1fr] gap-3.5">
+                            <div>
+                                <div className="flex min-h-7.5 flex-wrap items-center justify-between gap-x-2 pb-1">
+                                    <FieldLabel htmlFor="amount-received">
+                                        Amount received
+                                    </FieldLabel>
+                                    {/* The buyer handed over exactly the amount due: no typing, no change. */}
+                                    <button
+                                        type="button"
+                                        data-test="exact-amount"
+                                        onClick={() => {
+                                            form.setData(
+                                                'amount_received',
+                                                (amount / 100).toFixed(2),
+                                            );
+                                            form.clearErrors('amount_received');
+                                        }}
+                                        className="rounded-full bg-green-100 px-3 py-1 text-[13px] font-black whitespace-nowrap text-green-800 transition hover:bg-green-200 active:scale-[0.98]"
+                                    >
+                                        Exact amount
+                                    </button>
+                                </div>
+                                <div className="relative">
+                                    <span className="absolute inset-y-0 left-4 flex items-center text-[17px] font-black text-slate-400">
+                                        ₱
+                                    </span>
+                                    <input
+                                        id="amount-received"
+                                        inputMode="decimal"
+                                        autoFocus
+                                        autoComplete="off"
+                                        value={form.data.amount_received}
+                                        onChange={(event) => {
+                                            form.setData(
+                                                'amount_received',
+                                                event.target.value,
+                                            );
+                                            // A refusal is about what was typed before.
+                                            form.clearErrors('amount_received');
+                                        }}
+                                        maxLength={12}
+                                        placeholder={(amount / 100).toFixed(2)}
+                                        className={cn(FIELD, 'pl-9')}
+                                    />
+                                </div>
+                            </div>
+                            <div className="flex flex-col">
+                                <p className="flex min-h-7.5 items-center pb-1 text-sm font-black text-slate-700">
+                                    Change
+                                </p>
+                                <p
+                                    data-test="change"
+                                    className={cn(
+                                        'mt-auto flex h-11.5 items-center overflow-hidden rounded-[14px] px-4 text-lg font-black whitespace-nowrap',
+                                        received !== null &&
+                                            cashProblem === null
+                                            ? 'bg-green-100 text-green-800'
+                                            : 'bg-slate-200/60 text-slate-400',
+                                    )}
+                                >
+                                    {received !== null && cashProblem === null
+                                        ? formatPeso(change)
+                                        : '—'}
+                                </p>
+                            </div>
                         </div>
                         <InputError
                             message={cashProblem ?? form.errors.amount_received}
-                            className="font-semibold"
+                            className="mt-1 font-semibold"
                         />
-                        {received !== null && cashProblem === null && (
-                            <p className="flex items-center justify-between rounded-xl bg-emerald-50 px-3 py-2 text-sm font-black text-emerald-800">
-                                Change
-                                <span data-test="change" className="text-lg">
-                                    {formatPeso(change)}
-                                </span>
-                            </p>
-                        )}
                     </div>
                 )}
 
                 {form.data.method === 'gcash' && (
-                    <div className="space-y-1.5">
-                        <label
-                            htmlFor="gcash-reference"
-                            className="text-sm font-black text-slate-700"
-                        >
-                            GCash reference number{' '}
-                            <span className="text-red-600">*</span>
-                        </label>
+                    <div>
+                        <div className="flex min-h-7.5 flex-wrap items-center justify-between gap-x-2 pb-1">
+                            <FieldLabel htmlFor="gcash-reference">
+                                GCash reference number
+                            </FieldLabel>
+                            <p className="text-[13px] text-slate-500">
+                                {reference.replace(/\D/g, '').length} of 13
+                                digits
+                            </p>
+                        </div>
                         <input
                             id="gcash-reference"
                             inputMode="numeric"
                             autoFocus
+                            autoComplete="off"
                             value={form.data.gcash_reference}
                             onChange={(event) => {
                                 form.setData(
@@ -745,30 +768,26 @@ function PaymentForm({
                                 form.clearErrors('gcash_reference');
                             }}
                             maxLength={17}
-                            placeholder="13 digits, e.g. 1004 123 456789"
-                            className="h-11 w-full rounded-xl border border-slate-200 px-3 font-mono text-base font-bold tracking-wider text-slate-900 shadow-sm outline-none placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                            placeholder="Copy it from the buyer's GCash receipt"
+                            className={FIELD}
                         />
-                        <p className="text-xs text-slate-500">
-                            {reference.replace(/\D/g, '').length} of 13 digits.
-                            Copy it from the buyer's GCash receipt.
-                        </p>
                         <InputError
                             message={
                                 gcashProblem ?? form.errors.gcash_reference
                             }
-                            className="font-semibold"
+                            className="mt-1 font-semibold"
                         />
                     </div>
                 )}
 
                 {form.data.method !== '' && (
-                    <div className="space-y-1.5">
-                        <label
-                            htmlFor="or-number"
-                            className="text-sm font-black text-slate-700"
-                        >
-                            OR# <span className="text-red-600">*</span>
-                        </label>
+                    <div>
+                        <div className="flex min-h-7.5 flex-wrap items-center justify-between gap-x-2 pb-1">
+                            <FieldLabel htmlFor="or-number">OR#</FieldLabel>
+                            <p className="text-[13px] text-slate-500">
+                                From the official receipt you give the buyer
+                            </p>
+                        </div>
                         <input
                             id="or-number"
                             data-test="or-number"
@@ -784,39 +803,47 @@ function PaymentForm({
                             maxLength={20}
                             autoComplete="off"
                             placeholder="e.g. 0012345"
-                            className="h-11 w-full rounded-xl border border-slate-200 px-3 font-mono text-base font-bold tracking-wider text-slate-900 shadow-sm outline-none placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                            className={FIELD}
                         />
-                        <p className="text-xs text-slate-500">
-                            The number on the official receipt you give the
-                            buyer.
-                        </p>
                         <InputError
                             message={orProblem ?? form.errors.or_number}
-                            className="font-semibold"
+                            className="mt-1 font-semibold"
                         />
                     </div>
                 )}
 
-                <button
-                    type="submit"
-                    disabled={!ready || form.processing}
-                    data-test="mark-paid"
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0D6EFD] px-4 py-3.5 text-base font-black text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                    {form.processing ? (
-                        <LoaderCircle size={18} className="animate-spin" />
-                    ) : (
-                        <Banknote size={18} />
-                    )}
-                    Mark as Paid
-                </button>
-                <p className="text-center text-xs font-semibold text-slate-500">
-                    {form.data.method === ''
-                        ? 'Choose the payment method first.'
-                        : !orReady
-                          ? 'Enter the OR# of the official receipt first.'
-                          : `${result.kind === 'order' ? 'The items will be reserved for the buyer.' : 'The preorder can no longer be changed or cancelled.'}`}
-                </p>
+                <div className="mt-auto pt-1">
+                    <button
+                        type="submit"
+                        disabled={!ready || form.processing}
+                        data-test="mark-paid"
+                        className={cn(
+                            NAVY_BUTTON,
+                            'inline-flex h-12.5 w-full items-center justify-center gap-2 text-base shadow-[0_12px_24px_-12px_rgba(15,42,99,0.8)] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none disabled:active:scale-100',
+                        )}
+                    >
+                        {form.processing && (
+                            <LoaderCircle size={19} className="animate-spin" />
+                        )}
+                        Mark as Paid
+                    </button>
+                    <p
+                        data-test="mark-paid-note"
+                        className="mt-2 text-center text-[13px] font-semibold text-slate-500"
+                    >
+                        {form.data.method === ''
+                            ? 'Choose Cash or GCash first.'
+                            : !paymentReady
+                              ? form.data.method === 'cash'
+                                  ? 'Enter the amount received first.'
+                                  : 'Enter the GCash reference number first.'
+                              : !orReady
+                                ? 'Enter the OR# of the official receipt first.'
+                                : result.kind === 'order'
+                                  ? 'The items will be reserved for the buyer.'
+                                  : 'The preorder can no longer be changed or cancelled.'}
+                    </p>
+                </div>
             </form>
 
             <ConfirmDialog
@@ -834,6 +861,23 @@ function PaymentForm({
                 onClose={() => setConfirming(false)}
             />
         </>
+    );
+}
+
+function FieldLabel({
+    htmlFor,
+    children,
+}: {
+    htmlFor: string;
+    children: ReactNode;
+}) {
+    return (
+        <label
+            htmlFor={htmlFor}
+            className="text-sm font-black whitespace-nowrap text-slate-700"
+        >
+            {children} <span className="text-red-600">*</span>
+        </label>
     );
 }
 
@@ -869,19 +913,21 @@ function UndoPayment({
 
     return (
         <>
-            <button
-                type="button"
-                onClick={() => setOpen(true)}
-                data-test="undo-payment"
-                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-black text-red-700 shadow-sm transition hover:bg-red-100"
-            >
-                <Undo2 size={17} />
-                Undo payment
-            </button>
-            <p className="text-center text-xs font-semibold text-slate-500">
-                Recorded by mistake? It can be undone today, before{' '}
-                {isOrder ? 'release' : 'the items arrive'}.
-            </p>
+            <div className="flex items-center justify-between gap-4">
+                <p className="text-[13px] leading-tight font-semibold text-slate-500">
+                    Recorded by mistake? It can be undone today, before{' '}
+                    {isOrder ? 'release' : 'the items arrive'}.
+                </p>
+                <button
+                    type="button"
+                    onClick={() => setOpen(true)}
+                    data-test="undo-payment"
+                    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full border border-red-300 bg-red-50 px-4 text-sm font-black text-red-700 transition hover:bg-red-100 active:scale-[0.98]"
+                >
+                    <Undo2 size={17} />
+                    Undo payment
+                </button>
+            </div>
 
             <Dialog
                 open={open}
@@ -979,10 +1025,10 @@ function NotFound({ code }: { code: string }) {
     return (
         <section
             data-test="slip-not-found"
-            className="flex items-center gap-4 rounded-3xl border border-slate-200 bg-white px-6 py-5 shadow-sm"
+            className={cn(SOFT_BOX, 'flex items-center gap-4 px-7 py-5.5')}
         >
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-700">
-                <SearchX size={20} />
+            <span className="flex size-13.5 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-rose-400 to-rose-600 text-white">
+                <SearchX size={24} />
             </span>
             <div>
                 <p className="font-black text-red-700">Slip not found</p>

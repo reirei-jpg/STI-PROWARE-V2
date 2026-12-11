@@ -17,25 +17,18 @@ import type { ComponentProps } from 'react';
 import CashierController from '@/actions/App/Http/Controllers/CashierController';
 import CashierRecordsController from '@/actions/App/Http/Controllers/CashierRecordsController';
 import AwaitingListDialog from '@/components/awaiting-list-dialog';
+import BuyerCircle from '@/components/buyer-circle';
 import CollectionsGraph from '@/components/collections-graph';
 import type { CollectionsGraphData } from '@/components/collections-graph';
 import PaymentListDialog from '@/components/payment-list-dialog';
 import type { PaymentListRequest } from '@/components/payment-list-dialog';
 import SlipScanBox from '@/components/slip-scan-box';
 import StaffTag from '@/components/staff-tag';
-import { useInitials } from '@/hooks/use-initials';
-import { todayIso } from '@/lib/dates';
+import { NAVY_BUTTON, SOFT_BOX, SOFT_PRESS } from '@/lib/cashier-look';
+import { daysWaiting, todayIso } from '@/lib/dates';
 import { formatDateOrdered, formatPeso, paymentReference } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Auth, AwaitingRow, PaymentRow, PaymentTotals } from '@/types';
-
-/** Every box on this page: white, round, a soft shadow and no line around it. */
-const BOX =
-    'rounded-[22px] bg-white shadow-[0_1px_2px_rgba(15,42,99,0.04),0_12px_32px_-12px_rgba(15,42,99,0.14)]';
-
-/** A box that can be clicked lifts under the pointer. */
-const PRESS =
-    'transition hover:-translate-y-0.5 hover:shadow-[0_2px_4px_rgba(15,42,99,0.06),0_18px_36px_-12px_rgba(15,42,99,0.24)] active:translate-y-0 focus-visible:ring-4 focus-visible:ring-blue-200 focus-visible:outline-none';
 
 /** "Good morning", "Good afternoon" or "Good evening", by the clock of the computer. */
 function greeting(): string {
@@ -132,7 +125,7 @@ export default function CashierDashboard({
                         </a>
                     </div>
                     <SlipScanBox
-                        onBanner
+                        wide="banner"
                         className="relative mt-3.5"
                         openUrl={CashierController.record().url}
                         openLabel="Open"
@@ -219,7 +212,7 @@ export default function CashierDashboard({
                 <section className="grid gap-4 xl:grid-cols-3">
                     <CollectionsGraph
                         data={collectionsGraph}
-                        className={cn(BOX, 'xl:col-span-2')}
+                        className={cn(SOFT_BOX, 'xl:col-span-2')}
                     />
                     <WaitingForPayment
                         waiting={waiting}
@@ -265,8 +258,8 @@ function NumberBox({
             onClick={onClick}
             data-test={testId}
             className={cn(
-                BOX,
-                PRESS,
+                SOFT_BOX,
+                SOFT_PRESS,
                 'flex min-w-0 items-center gap-4 px-5.5 py-4 text-left',
             )}
         >
@@ -316,8 +309,8 @@ function PageLink({
         <Link
             href={href}
             className={cn(
-                BOX,
-                PRESS,
+                SOFT_BOX,
+                SOFT_PRESS,
                 'group flex min-w-0 items-center gap-4 px-5.5 py-2.5',
             )}
         >
@@ -345,20 +338,6 @@ function PageLink({
     );
 }
 
-/** How long a slip has been waiting: "Today", "1 day", "17 days". */
-function daysWaiting(since: string | null): string | null {
-    if (since === null) {
-        return null;
-    }
-
-    const days = Math.max(
-        0,
-        Math.floor((Date.now() - new Date(since).getTime()) / 86_400_000),
-    );
-
-    return days === 0 ? 'Today' : `${days} ${days === 1 ? 'day' : 'days'}`;
-}
-
 /**
  * The slips waiting the longest (3 at most): the first in full with a wide
  * Record Payment, the next ones on one line each; then the last payment.
@@ -373,7 +352,7 @@ function WaitingForPayment({
     const [first, ...next] = waiting;
 
     return (
-        <section className={cn(BOX, 'flex flex-col px-5.5 py-4')}>
+        <section className={cn(SOFT_BOX, 'flex flex-col px-5.5 py-4')}>
             <div className="flex min-h-10 items-center justify-between gap-3">
                 <h2 className="text-[17px] font-black tracking-tight text-slate-900">
                     Waiting for payment
@@ -414,7 +393,7 @@ function WaitingForPayment({
                                 {formatPeso(first.amount_centavos)}
                             </p>
                             <p className="text-xs font-black text-amber-700">
-                                {daysWaiting(first.since)}
+                                {first.since && daysWaiting(first.since)}
                             </p>
                         </div>
                     </div>
@@ -496,16 +475,6 @@ function WaitingForPayment({
     );
 }
 
-function BuyerCircle({ name }: { name: string }) {
-    const getInitials = useInitials();
-
-    return (
-        <span className="flex size-10.5 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-[#2f5bb7] to-[#0f2a63] text-sm font-black text-white">
-            {getInitials(name)}
-        </span>
-    );
-}
-
 /** Opens the slip on Record Payment. */
 function RecordPayment({
     row,
@@ -521,7 +490,8 @@ function RecordPayment({
             })}
             title={`Record the payment of ${row.number}`}
             className={cn(
-                'inline-flex shrink-0 items-center justify-center rounded-full bg-linear-to-r from-[#16397f] to-[#0f2a63] text-sm font-black whitespace-nowrap text-white transition hover:from-[#2160c9] hover:to-[#16397f] active:scale-[0.98]',
+                NAVY_BUTTON,
+                'inline-flex shrink-0 items-center justify-center text-sm',
                 className,
             )}
         >
