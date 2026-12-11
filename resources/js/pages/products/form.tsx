@@ -2944,7 +2944,7 @@ export default function ProductForm({
 ProductForm.layout = ({ product }: { product: EditableProduct | null }) => ({
     newLook: true,
     // The top bar says Edit Product instead of All Products, its menu item.
-    name: product ? 'Edit Product' : undefined,
+    pageName: product ? 'Edit Product' : undefined,
 });
 
 /** A column's name in the form's tables. */
