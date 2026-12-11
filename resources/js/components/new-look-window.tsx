@@ -25,7 +25,7 @@ export function WindowTop({
     detail,
 }: {
     icon: LucideIcon;
-    title: string;
+    title: ReactNode;
     detail: ReactNode;
 }) {
     return (

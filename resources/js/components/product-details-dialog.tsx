@@ -1,393 +1,410 @@
 import { Link } from '@inertiajs/react';
-import { Boxes, Flame, Package, Pencil } from 'lucide-react';
+import { Flame, History, Package, Pencil } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
 import ProductController from '@/actions/App/Http/Controllers/ProductController';
 import EndSaleButton from '@/components/end-sale-button';
-import ProductStatusBadge from '@/components/product-status-badge';
-import { stockPillStyles } from '@/components/stock-product-cells';
 import {
-    primaryButtonClassName,
-    secondaryButtonClassName,
-    StockDialogFooter,
-    StockDialogLoading,
-    StockDialogTop,
-    stockDialogClassName,
-} from '@/components/stock-dialog';
+    LINE_BUTTON,
+    SOLID_BUTTON,
+    StatusTag,
+    Tabs,
+} from '@/components/new-look';
+import type { StatusTone } from '@/components/new-look';
+import {
+    GroupRow,
+    WINDOW,
+    WindowFailed,
+    WindowLoading,
+    WindowTable,
+    WindowTop,
+} from '@/components/new-look-window';
 import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
 import { formatDateOrdered, formatPeso } from '@/lib/format';
-import { formatUnits } from '@/lib/units';
 import { isOutOfStock } from '@/lib/product-stock';
+import { counted, formatUnits } from '@/lib/units';
 import { cn } from '@/lib/utils';
 import { groupVariants } from '@/lib/variant-groups';
-import type { ProductDetails, ProductListItem } from '@/types';
+import type {
+    ProductDetails,
+    ProductListItem,
+    ProductStatus,
+    ReorderStatus,
+} from '@/types';
 
 type DetailsVariant = ProductDetails['variants'][number];
 
-/** The sizes or colors a list opened the pop-up for. */
+/** The sizes or colors a list opened the window for. */
 type OnlyList = 'draft' | 'low' | 'out';
 
+const statusTones: Record<ProductStatus, StatusTone> = {
+    draft: 'grey',
+    preorder: 'blue',
+    available: 'green',
+    on_sale: 'red',
+};
+
+const stockTones: Record<ReorderStatus, StatusTone> = {
+    out_of_stock: 'red',
+    reorder: 'amber',
+    on_order: 'blue',
+    ok: 'green',
+};
+
+/** The switch between the sizes of the list and all of them. */
+const listLabels: Record<OnlyList, string> = {
+    draft: 'Draft',
+    low: 'To Reorder',
+    out: 'Out of Stock',
+};
+
+const COLUMNS = 7;
+
 /**
- * A product's View pop-up on All Products (6 Dec 2026, the user's approved
- * picture), in the same look as the Stock In pop-ups: the product with its
- * status, 4 key numbers, each size or color with its stock, Reorder Point,
- * suggested order and price (grouped by Program), and the buttons at the
- * bottom. Opened from Reorder now, Out of stock or Draft, it lists those
- * sizes first, with a switch to see all of them.
+ * A product's status. From the Draft list, a product in the store shows the
+ * Draft sizes or colors it is listed for; in the store with nothing left it
+ * is "Out of stock", not "Available".
+ */
+export function ProductTag({
+    product,
+    draftPart,
+}: {
+    product: ProductListItem;
+    draftPart: boolean;
+}) {
+    if (draftPart) {
+        return <StatusTag tone="grey">Draft</StatusTag>;
+    }
+
+    if (isOutOfStock(product)) {
+        return <StatusTag tone="red">Out of stock</StatusTag>;
+    }
+
+    return (
+        <StatusTag tone={statusTones[product.status]}>
+            {product.status_label}
+        </StatusTag>
+    );
+}
+
+/**
+ * A product's View window on All Products (the new look, 11 Dec 2026, from
+ * the approved pictures): the product with its status, 4 key numbers, each
+ * size or color with its stock, Reorder Point, suggested order and price
+ * (grouped by Program), and the buttons at the bottom. Opened from Reorder
+ * now, Out of stock or Draft, it lists those sizes first, with a switch to
+ * see all of them.
  */
 export default function ProductDetailsDialog({
+    open,
     product,
     details,
+    failed,
+    only = null,
+    onRetry,
     onClose,
     onPutOnSale,
     onShowHistory,
-    only = null,
 }: {
-    /** The row that was opened; null when the popup is closed. */
+    open: boolean;
+    /** Kept while the window closes, so it does not go empty first. */
     product: ProductListItem | null;
     /** Undefined while loading, null if it could not be found. */
     details: ProductDetails | null | undefined;
-    onClose: () => void;
-    onPutOnSale: (productId: number) => void;
-    /** Opens the product's Stock History pop-up on this page. */
-    onShowHistory: (productId: number) => void;
+    /** The details could not be loaded, e.g. without internet. */
+    failed: boolean;
     /** Opened from the Draft, Reorder now or Out of stock list. */
     only?: OnlyList | null;
+    onRetry: () => void;
+    onClose: () => void;
+    onPutOnSale: () => void;
+    /** Opens the product's Stock History on this page. */
+    onShowHistory: () => void;
 }) {
-    // The product whose All Sizes is on; any other product opens on its list's sizes.
-    const [allSizesFor, setAllSizesFor] = useState<number | null>(null);
-    const showAll = product !== null && allSizesFor === product.id;
-    const setShowAll = (all: boolean) =>
-        setAllSizesFor(all && product !== null ? product.id : null);
-
-    // From the Draft list, a product in the store shows only its Draft part.
-    const draftPart =
-        only === 'draft' && product !== null && product.status !== 'draft';
-    const canSell =
-        !draftPart &&
-        product !== null &&
-        (product.status === 'on_sale' ||
-            (product.status === 'available' && product.stock_on_hand > 0));
-    const loaded = details !== null && details !== undefined;
-    const variants = loaded ? details.variants : [];
-    const listed =
-        only === null || (only === 'draft' && !draftPart)
-            ? variants
-            : variants.filter((variant) => isInList(variant, only));
-    const shown = showAll ? variants : listed;
-    const canSwitch = loaded && listed.length < variants.length;
-    const hasOptions = variants.some((variant) => variant.label !== null);
-    const watched = loaded && details.watched_for_low_stock;
-    const lowCount = variants.filter((variant) => isLow(variant)).length;
-    const outCount = variants.filter(
-        (variant) => watched && isOut(variant),
-    ).length;
-    const columns = 7;
-
     return (
-        <Dialog
-            open={product !== null}
-            onOpenChange={(open) => !open && onClose()}
-        >
-            <DialogContent className={stockDialogClassName}>
+        <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
+            <DialogContent className={cn(WINDOW, 'sm:max-w-240')}>
                 {product && (
-                    <>
-                        <StockDialogTop
-                            icon={Package}
-                            label="Product"
-                            title={product.name}
-                            badge={
-                                draftPart ? (
-                                    <ProductStatusBadge
-                                        status="draft"
-                                        label="Draft"
-                                    />
-                                ) : isOutOfStock(product) ? (
-                                    <ProductStatusBadge
-                                        status="out_of_stock"
-                                        label="Out of stock"
-                                    />
-                                ) : (
-                                    <ProductStatusBadge
-                                        status={product.status}
-                                        label={product.status_label}
-                                    />
-                                )
-                            }
-                            subtitle={[
-                                product.category_label,
-                                `${formatUnits(draftPart ? product.draft_stock_on_hand : product.stock_on_hand, 'Piece')} on hand`,
-                                `${product.variants_count} ${product.variants_count === 1 ? 'variant' : 'variants'}`,
-                            ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                        />
-
-                        <div className="min-h-0 overflow-y-auto">
-                            <dl className="grid grid-cols-2 border-b border-slate-100 bg-slate-50/60 sm:grid-cols-4 sm:divide-x sm:divide-slate-100">
-                                <Fact label="Student Price">
-                                    <Price product={product} />
-                                </Fact>
-                                <Fact label="Stock on Hand">
-                                    {draftPart ? (
-                                        <span className="text-slate-500">
-                                            {formatUnits(
-                                                product.draft_stock_on_hand,
-                                                'Piece',
-                                            )}
-                                        </span>
-                                    ) : isOutOfStock(product) ? (
-                                        <span className="text-red-600">
-                                            Out of stock
-                                        </span>
-                                    ) : (
-                                        <>
-                                            <span
-                                                className={cn(
-                                                    lowCount > 0 &&
-                                                        'text-amber-700',
-                                                )}
-                                            >
-                                                {formatUnits(
-                                                    product.stock_on_hand,
-                                                    'Piece',
-                                                )}
-                                            </span>
-                                            {outCount > 0 && (
-                                                <span className="text-xs font-bold text-red-600">
-                                                    {' '}
-                                                    · {outCount} out
-                                                </span>
-                                            )}
-                                            {lowCount > 0 && (
-                                                <span className="text-xs font-bold text-amber-700">
-                                                    {' '}
-                                                    · {lowCount} low
-                                                </span>
-                                            )}
-                                        </>
-                                    )}
-                                </Fact>
-                                <Fact label="Safety Stock">
-                                    {!loaded ? (
-                                        '…'
-                                    ) : !details.watched_for_low_stock ? (
-                                        'Not watched'
-                                    ) : (
-                                        <>
-                                            {formatUnits(
-                                                details.low_stock_alert_at,
-                                                'Piece',
-                                            )}
-                                            {hasOptions && (
-                                                <span className="text-xs font-bold text-slate-500">
-                                                    {' '}
-                                                    each
-                                                </span>
-                                            )}
-                                        </>
-                                    )}
-                                </Fact>
-                                <Fact label="Most per Buyer">
-                                    {!loaded
-                                        ? '…'
-                                        : details.most_per_buyer === null
-                                          ? 'No limit'
-                                          : formatUnits(
-                                                details.most_per_buyer,
-                                                'Piece',
-                                            )}
-                                </Fact>
-                            </dl>
-
-                            {product.sale_ends_at && (
-                                <p className="mx-6 mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800">
-                                    <b>On sale until</b>{' '}
-                                    {formatDateOrdered(product.sale_ends_at)}
-                                    {product.price_centavos !== null &&
-                                        product.sale_price_centavos !== null &&
-                                        !product.sale_by_variant && (
-                                            <>
-                                                {' · '}
-                                                {formatPeso(
-                                                    product.price_centavos,
-                                                )}{' '}
-                                                →{' '}
-                                                <b>
-                                                    {formatPeso(
-                                                        product.sale_price_centavos,
-                                                    )}
-                                                </b>
-                                            </>
-                                        )}
-                                </p>
-                            )}
-
-                            <div className="flex flex-wrap items-center justify-between gap-2 px-6 pt-3 pb-2">
-                                <h3 className="text-xs font-black tracking-wide text-slate-500 uppercase">
-                                    {showAll || listed === variants
-                                        ? hasOptions
-                                            ? 'Stock per Size / Color'
-                                            : 'Stock'
-                                        : listTitle(only, draftPart)}
-                                </h3>
-                                {canSwitch && only !== null && (
-                                    <div
-                                        className="flex gap-1 rounded-xl bg-slate-100 p-1"
-                                        role="group"
-                                        aria-label="Sizes shown"
-                                    >
-                                        <SwitchButton
-                                            chosen={!showAll}
-                                            onClick={() => setShowAll(false)}
-                                        >
-                                            {switchLabel(only)} ({listed.length}
-                                            )
-                                        </SwitchButton>
-                                        <SwitchButton
-                                            chosen={showAll}
-                                            onClick={() => setShowAll(true)}
-                                        >
-                                            All Sizes ({variants.length})
-                                        </SwitchButton>
-                                    </div>
-                                )}
-                            </div>
-
-                            {details === undefined ? (
-                                <StockDialogLoading text="Loading the sizes…" />
-                            ) : details === null ? (
-                                <p className="px-6 pb-6 text-sm text-slate-500">
-                                    This product could not be found.
-                                </p>
-                            ) : shown.length === 0 ? (
-                                <p className="flex items-center gap-2 px-6 pb-6 text-sm text-slate-500">
-                                    <Package size={16} />
-                                    No sizes or colors yet.
-                                </p>
-                            ) : (
-                                <table className="w-full text-sm">
-                                    <thead className="sticky top-0 bg-slate-50">
-                                        <tr>
-                                            <Heading>
-                                                {hasOptions
-                                                    ? 'Variant'
-                                                    : 'Item'}
-                                            </Heading>
-                                            <Heading>Item Code</Heading>
-                                            <Heading right>
-                                                Stock on Hand
-                                            </Heading>
-                                            <Heading>Status</Heading>
-                                            <Heading right>
-                                                Reorder Point
-                                            </Heading>
-                                            <Heading right>
-                                                Suggested Order
-                                            </Heading>
-                                            <Heading right>Price</Heading>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {groupVariants(
-                                            shown.map((variant) => ({
-                                                ...variant,
-                                                label:
-                                                    variant.label ??
-                                                    product.name,
-                                            })),
-                                        ).map((group) => (
-                                            <Fragment key={group.name ?? 'all'}>
-                                                {group.name && (
-                                                    <tr className="border-t border-slate-100 bg-blue-50/40">
-                                                        <td
-                                                            colSpan={columns}
-                                                            className="px-5 py-2 text-base font-black text-blue-800"
-                                                        >
-                                                            {group.name}
-                                                        </td>
-                                                    </tr>
-                                                )}
-                                                {group.items.map(
-                                                    ({ variant, label }) => (
-                                                        <VariantRow
-                                                            key={variant.id}
-                                                            variant={variant}
-                                                            label={label}
-                                                            indented={
-                                                                group.name !==
-                                                                null
-                                                            }
-                                                            watched={watched}
-                                                        />
-                                                    ),
-                                                )}
-                                            </Fragment>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            )}
-                        </div>
-
-                        <StockDialogFooter
-                            info={
-                                loaded
-                                    ? [
-                                          `Head Office delivers in ${details.lead_days} ${details.lead_days === 1 ? 'day' : 'days'}`,
-                                          product.updated_at &&
-                                              `Updated ${formatDateOrdered(product.updated_at)}`,
-                                      ]
-                                          .filter(Boolean)
-                                          .join(' · ')
-                                    : ''
-                            }
-                        >
-                            <DialogClose className={secondaryButtonClassName}>
-                                Close
-                            </DialogClose>
-                            {/* Opens the Stock History pop-up here, without leaving Products. */}
-                            <button
-                                type="button"
-                                onClick={() => onShowHistory(product.id)}
-                                className={secondaryButtonClassName}
-                            >
-                                <Boxes size={16} />
-                                Stock History
-                            </button>
-                            {canSell && (
-                                <button
-                                    type="button"
-                                    onClick={() => onPutOnSale(product.id)}
-                                    className="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-black text-red-700 transition hover:bg-red-100"
-                                >
-                                    <Flame size={16} />
-                                    {product.status === 'on_sale'
-                                        ? 'Change Sale'
-                                        : 'Put on Sale'}
-                                </button>
-                            )}
-                            {product.status === 'on_sale' && (
-                                <EndSaleButton
-                                    productId={product.id}
-                                    productName={product.name}
-                                    onEnded={onClose}
-                                    className="h-auto px-4 py-2.5"
-                                />
-                            )}
-                            <Link
-                                href={ProductController.edit(product.id)}
-                                className={primaryButtonClassName}
-                            >
-                                <Pencil size={16} />
-                                Edit
-                            </Link>
-                        </StockDialogFooter>
-                    </>
+                    <ProductBody
+                        // Another product opens on its list's sizes again.
+                        key={product.id}
+                        product={product}
+                        details={details}
+                        failed={failed}
+                        only={only}
+                        onRetry={onRetry}
+                        onClose={onClose}
+                        onPutOnSale={onPutOnSale}
+                        onShowHistory={onShowHistory}
+                    />
                 )}
             </DialogContent>
         </Dialog>
     );
 }
+
+function ProductBody({
+    product,
+    details,
+    failed,
+    only,
+    onRetry,
+    onClose,
+    onPutOnSale,
+    onShowHistory,
+}: {
+    product: ProductListItem;
+    details: ProductDetails | null | undefined;
+    failed: boolean;
+    only: OnlyList | null;
+    onRetry: () => void;
+    onClose: () => void;
+    onPutOnSale: () => void;
+    onShowHistory: () => void;
+}) {
+    const [allSizes, setAllSizes] = useState(false);
+
+    // From the Draft list, a product in the store shows only its Draft part.
+    const draftPart = only === 'draft' && product.status !== 'draft';
+    const canSell =
+        !draftPart &&
+        (product.status === 'on_sale' ||
+            (product.status === 'available' && product.stock_on_hand > 0));
+    const variants = details?.variants ?? [];
+    const listed =
+        only === null || (only === 'draft' && !draftPart)
+            ? variants
+            : variants.filter((variant) => isInList(variant, only));
+    const shown = allSizes ? variants : listed;
+    const hasOptions = variants.some((variant) => variant.label !== null);
+    const watched = details?.watched_for_low_stock ?? false;
+
+    return (
+        <>
+            <WindowTop
+                icon={Package}
+                title={
+                    <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                        {product.name}
+                        <ProductTag product={product} draftPart={draftPart} />
+                    </span>
+                }
+                detail={[
+                    product.category_label,
+                    counted(product.variants_count, 'variant', 'variants'),
+                ]
+                    .filter(Boolean)
+                    .join(' · ')}
+            />
+
+            <div className="min-h-0 flex-1 overflow-y-auto">
+                <dl
+                    data-test="product-facts"
+                    className="grid grid-cols-2 border-b border-slate-200 tabular-nums sm:grid-cols-4 sm:divide-x sm:divide-slate-200"
+                >
+                    <Fact
+                        label="Student Price"
+                        detail={
+                            product.sale_ends_at &&
+                            `On sale until ${formatDateOrdered(product.sale_ends_at)}`
+                        }
+                    >
+                        <Price product={product} />
+                    </Fact>
+                    <Fact
+                        label="Stock on Hand"
+                        detail={
+                            !draftPart &&
+                            !isOutOfStock(product) && (
+                                <StockNotes
+                                    out={
+                                        variants.filter(
+                                            (variant) =>
+                                                watched && isOut(variant),
+                                        ).length
+                                    }
+                                    low={variants.filter(isLow).length}
+                                />
+                            )
+                        }
+                    >
+                        {draftPart ? (
+                            formatUnits(product.draft_stock_on_hand, 'Piece')
+                        ) : isOutOfStock(product) ? (
+                            <span className="text-red-700">Out of stock</span>
+                        ) : (
+                            formatUnits(product.stock_on_hand, 'Piece')
+                        )}
+                    </Fact>
+                    <Fact
+                        label="Safety Stock"
+                        detail={watched && hasOptions && 'for each variant'}
+                    >
+                        {!details
+                            ? '—'
+                            : watched
+                              ? formatUnits(details.low_stock_alert_at, 'Piece')
+                              : 'Not watched'}
+                    </Fact>
+                    <Fact label="Most per Buyer">
+                        {!details
+                            ? '—'
+                            : details.most_per_buyer === null
+                              ? 'No limit'
+                              : formatUnits(details.most_per_buyer, 'Piece')}
+                    </Fact>
+                </dl>
+
+                {failed ? (
+                    <WindowFailed
+                        title="The sizes could not be loaded"
+                        onRetry={onRetry}
+                    />
+                ) : details === undefined ? (
+                    <WindowLoading text="Loading the sizes..." />
+                ) : shown.length === 0 && listed.length === variants.length ? (
+                    <p
+                        data-test="no-sizes"
+                        className="px-6 py-12 text-center text-sm text-slate-500"
+                    >
+                        {details === null
+                            ? 'This product could not be found. It may have been removed.'
+                            : 'No sizes or colors yet.'}
+                    </p>
+                ) : (
+                    <div className="space-y-3 px-6 py-4">
+                        {only !== null && listed.length < variants.length && (
+                            <Tabs
+                                label="Sizes shown"
+                                options={[
+                                    {
+                                        value: 'list',
+                                        label: listLabels[only],
+                                        count: listed.length,
+                                    },
+                                    {
+                                        value: 'all',
+                                        label: 'All Sizes',
+                                        count: variants.length,
+                                    },
+                                ]}
+                                value={allSizes ? 'all' : 'list'}
+                                testId="sizes"
+                                onChange={(value) =>
+                                    setAllSizes(value === 'all')
+                                }
+                            />
+                        )}
+                        <WindowTable
+                            className="min-w-200"
+                            headings={
+                                <>
+                                    <th>{hasOptions ? 'Variant' : 'Item'}</th>
+                                    <th>Item Code</th>
+                                    <th className="text-right">
+                                        Stock on Hand
+                                    </th>
+                                    <th>Status</th>
+                                    <th className="text-right">
+                                        Reorder Point
+                                    </th>
+                                    <th className="text-right">
+                                        Suggested Order
+                                    </th>
+                                    <th className="text-right">Price</th>
+                                </>
+                            }
+                        >
+                            {groupVariants(
+                                shown.map((variant) => ({
+                                    ...variant,
+                                    label: variant.label ?? product.name,
+                                })),
+                            ).map((group) => (
+                                <Fragment key={group.name ?? 'all'}>
+                                    {group.name && (
+                                        <GroupRow
+                                            name={group.name}
+                                            colSpan={COLUMNS}
+                                        />
+                                    )}
+                                    {group.items.map(({ variant, label }) => (
+                                        <VariantRow
+                                            key={variant.id}
+                                            variant={variant}
+                                            label={label}
+                                            watched={watched}
+                                        />
+                                    ))}
+                                </Fragment>
+                            ))}
+                        </WindowTable>
+                    </div>
+                )}
+            </div>
+
+            <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-slate-200 px-6 py-3.5">
+                <p className="text-[13px] text-slate-500">
+                    {details && (
+                        <span className="block">
+                            Head Office delivers in{' '}
+                            {counted(details.lead_days, 'day', 'days')}
+                        </span>
+                    )}
+                    {product.updated_at && (
+                        <span className="block">
+                            Updated {formatDateOrdered(product.updated_at)}
+                        </span>
+                    )}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                    <DialogClose className={FOOT_BUTTON}>Close</DialogClose>
+                    {/* Opens Stock History here, without leaving the page. */}
+                    <button
+                        type="button"
+                        data-test="open-history"
+                        onClick={onShowHistory}
+                        className={FOOT_BUTTON}
+                    >
+                        <History size={16} />
+                        Stock History
+                    </button>
+                    {product.status === 'on_sale' && (
+                        <EndSaleButton
+                            newLook
+                            productId={product.id}
+                            productName={product.name}
+                            onEnded={onClose}
+                        />
+                    )}
+                    {canSell && (
+                        <button
+                            type="button"
+                            data-test="put-on-sale"
+                            onClick={onPutOnSale}
+                            className={FOOT_BUTTON}
+                        >
+                            <Flame size={16} />
+                            {product.status === 'on_sale'
+                                ? 'Change Sale'
+                                : 'Put on Sale'}
+                        </button>
+                    )}
+                    <Link
+                        href={ProductController.edit(product.id)}
+                        data-test="edit-product"
+                        className={cn(SOLID_BUTTON, 'h-9.5 px-4 text-sm')}
+                    >
+                        <Pencil size={16} />
+                        Edit
+                    </Link>
+                </div>
+            </footer>
+        </>
+    );
+}
+
+const FOOT_BUTTON = cn(LINE_BUTTON, 'h-9.5 px-4 text-sm');
 
 /** A Draft is not sold yet, so it is never out of stock or low. */
 function isOut(variant: DetailsVariant): boolean {
@@ -402,7 +419,7 @@ function isLow(variant: DetailsVariant): boolean {
     );
 }
 
-/** Whether a size belongs to the list the pop-up was opened from. */
+/** Whether a size belongs to the list the window was opened from. */
 function isInList(variant: DetailsVariant, only: OnlyList): boolean {
     if (only === 'draft') {
         return variant.is_draft;
@@ -415,251 +432,158 @@ function isInList(variant: DetailsVariant, only: OnlyList): boolean {
     return variant.status === 'available' && variant.free_to_sell === 0;
 }
 
-function listTitle(only: OnlyList | null, draftPart: boolean): string {
-    if (draftPart || only === 'draft') {
-        return 'Draft Sizes / Colors';
-    }
-
-    return only === 'out'
-        ? 'Sizes / Colors Out of Stock'
-        : 'Sizes / Colors to Reorder';
-}
-
-function switchLabel(only: OnlyList): string {
-    return only === 'low'
-        ? 'To Reorder'
-        : only === 'out'
-          ? 'Out of Stock'
-          : 'Draft';
-}
-
-/**
- * One size or color: its stock (red out, amber low), its status (Draft and
- * Preorder as badges; otherwise its stock status in V1's colors), its
- * Reorder Point, the pieces to order and its price.
- */
-function VariantRow({
-    variant,
-    label,
-    indented,
-    watched,
-}: {
-    variant: DetailsVariant;
-    label: string;
-    indented: boolean;
-    watched: boolean;
-}) {
-    const out = watched && isOut(variant);
-    const low = !out && isLow(variant);
-    const stockStatus = out
-        ? 'out_of_stock'
-        : (variant.reorder?.status ?? null);
-
-    return (
-        <tr className="border-t border-slate-100">
-            <td
-                className={cn(
-                    'py-2.5 pr-4 font-bold whitespace-nowrap text-slate-900',
-                    indented ? 'pl-10' : 'pl-5',
-                )}
-            >
-                {label}
-            </td>
-            <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap text-slate-600">
-                {variant.item_code ?? 'Not linked'}
-            </td>
-            <NumberCell
-                className={cn(
-                    'font-black',
-                    out
-                        ? 'text-red-600'
-                        : low
-                          ? 'text-amber-700'
-                          : 'text-slate-900',
-                )}
-            >
-                {formatUnits(variant.stock_on_hand, 'Piece')}
-                {/* Pieces kept for paid preorders are not for sale. */}
-                {variant.held_pieces > 0 && (
-                    <p className="text-xs font-semibold text-slate-500">
-                        {variant.held_pieces.toLocaleString('en-PH')} held ·{' '}
-                        {variant.free_to_sell.toLocaleString('en-PH')} to sell
-                    </p>
-                )}
-            </NumberCell>
-            <td className="px-3 py-2.5">
-                {variant.is_draft || variant.status === 'preorder' ? (
-                    <ProductStatusBadge
-                        status={variant.status}
-                        label={variant.status_label}
-                    />
-                ) : stockStatus === null ? (
-                    <span className="text-xs text-slate-400">Not watched</span>
-                ) : (
-                    <span
-                        className={cn(
-                            'inline-flex rounded-full px-2.5 py-1 text-xs font-black whitespace-nowrap',
-                            stockPillStyles[stockStatus],
-                        )}
-                    >
-                        {stockStatus === 'out_of_stock'
-                            ? 'Out of stock'
-                            : variant.reorder?.status_label}
-                    </span>
-                )}
-            </td>
-            <NumberCell className="text-slate-600">
-                {variant.reorder
-                    ? formatUnits(variant.reorder.reorder_point, 'Piece')
-                    : '—'}
-            </NumberCell>
-            <NumberCell>
-                {variant.reorder && variant.reorder.suggested > 0 ? (
-                    <>
-                        <span className="font-black text-slate-900">
-                            {formatUnits(variant.reorder.suggested, 'Piece')}
-                        </span>
-                        {variant.reorder.on_order > 0 && (
-                            <p className="text-xs font-bold text-blue-700">
-                                {formatUnits(variant.reorder.on_order, 'Piece')}{' '}
-                                on order
-                            </p>
-                        )}
-                    </>
-                ) : (
-                    <span className="text-slate-400">—</span>
-                )}
-            </NumberCell>
-            <NumberCell>
-                {variant.price_centavos === null ? (
-                    '—'
-                ) : variant.sale_price_centavos !== null ? (
-                    <>
-                        <span className="mr-1.5 text-xs text-red-600 line-through">
-                            {formatPeso(variant.price_centavos)}
-                        </span>
-                        <span className="font-black text-slate-900">
-                            {formatPeso(variant.sale_price_centavos)}
-                        </span>
-                    </>
-                ) : (
-                    formatPeso(variant.price_centavos)
-                )}
-            </NumberCell>
-        </tr>
-    );
-}
-
-/** The price per piece, with the sale price when On Sale. */
-function Price({ product }: { product: ProductListItem }) {
-    if (product.price_centavos === null) {
-        return <>{product.packs_for_sale.length > 0 ? 'By the pack' : '—'}</>;
-    }
-
-    if (product.sale_price_centavos !== null) {
-        return (
-            <>
-                {product.sale_by_variant ? (
-                    <span className="mr-1 text-xs font-semibold text-slate-500">
-                        from
-                    </span>
-                ) : (
-                    <span className="mr-1.5 text-xs text-red-600 line-through">
-                        {formatPeso(product.price_centavos)}
-                    </span>
-                )}
-                <span className="text-slate-900">
-                    {formatPeso(product.sale_price_centavos)}
-                </span>
-                <span className="text-xs font-semibold text-slate-500">
-                    {' '}
-                    / pc
-                </span>
-            </>
-        );
-    }
-
+/** "1 out of stock · 2 low", for the sizes of the product. */
+function StockNotes({ out, low }: { out: number; low: number }) {
     return (
         <>
-            {formatPeso(product.price_centavos)}
-            <span className="text-xs font-semibold text-slate-500"> / pc</span>
+            {out > 0 && (
+                <span className="text-red-700">{out} out of stock</span>
+            )}
+            {out > 0 && low > 0 && ' · '}
+            {low > 0 && <span className="text-amber-700">{low} low</span>}
         </>
     );
 }
 
-function SwitchButton({
-    chosen,
-    onClick,
-    children,
+/**
+ * One size or color: its stock, its status (Draft or Preorder; otherwise how
+ * its stock is), its Reorder Point, the pieces to order and its price.
+ */
+function VariantRow({
+    variant,
+    label,
+    watched,
 }: {
-    chosen: boolean;
-    onClick: () => void;
-    children: ReactNode;
+    variant: DetailsVariant;
+    label: string;
+    watched: boolean;
 }) {
+    const { reorder } = variant;
+    const out = watched && isOut(variant);
+
     return (
-        <button
-            type="button"
-            onClick={onClick}
-            aria-pressed={chosen}
-            className={cn(
-                'rounded-lg px-3 py-1 text-xs font-black transition',
-                chosen
-                    ? 'bg-white text-blue-700 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700',
-            )}
+        <tr
+            data-test="variant-row"
+            className="border-t border-slate-100 [&>td]:px-3.5 [&>td]:py-2.25"
         >
-            {children}
-        </button>
+            <td className="font-semibold whitespace-nowrap">{label}</td>
+            <td className="whitespace-nowrap">
+                {variant.item_code ?? (
+                    <span className="text-slate-500">Not linked</span>
+                )}
+            </td>
+            <td className="text-right whitespace-nowrap">
+                <span className="font-semibold">
+                    {formatUnits(variant.stock_on_hand, 'Piece')}
+                </span>
+                {/* Pieces kept for paid preorders are not for sale. */}
+                {variant.held_pieces > 0 && (
+                    <span className="block text-[13px] text-slate-500">
+                        {variant.held_pieces.toLocaleString('en-PH')} held ·{' '}
+                        {variant.free_to_sell.toLocaleString('en-PH')} to sell
+                    </span>
+                )}
+            </td>
+            <td>
+                {variant.is_draft || variant.status === 'preorder' ? (
+                    <StatusTag tone={statusTones[variant.status]}>
+                        {variant.status_label}
+                    </StatusTag>
+                ) : out ? (
+                    <StatusTag tone="red">Out of stock</StatusTag>
+                ) : reorder ? (
+                    <StatusTag tone={stockTones[reorder.status]}>
+                        {reorder.status_label}
+                    </StatusTag>
+                ) : (
+                    <span className="text-slate-500">Not watched</span>
+                )}
+            </td>
+            <td className="text-right whitespace-nowrap">
+                {reorder ? formatUnits(reorder.reorder_point, 'Piece') : '—'}
+            </td>
+            <td className="text-right whitespace-nowrap">
+                {reorder && reorder.suggested > 0 ? (
+                    <span className="font-semibold">
+                        {formatUnits(reorder.suggested, 'Piece')}
+                    </span>
+                ) : (
+                    <span className="text-slate-400">—</span>
+                )}
+                {reorder && reorder.suggested > 0 && reorder.on_order > 0 && (
+                    <span className="block text-[13px] text-blue-700">
+                        {formatUnits(reorder.on_order, 'Piece')} on order
+                    </span>
+                )}
+            </td>
+            <td className="text-right whitespace-nowrap">
+                {variant.sale_price_centavos !== null && (
+                    <span className="mr-1.75 text-slate-400 line-through">
+                        {formatPeso(variant.price_centavos)}
+                    </span>
+                )}
+                <span className="font-semibold">
+                    {formatPeso(
+                        variant.sale_price_centavos ?? variant.price_centavos,
+                    )}
+                </span>
+            </td>
+        </tr>
     );
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+/** The price per piece, after the crossed-out normal price when On Sale. */
+function Price({ product }: { product: ProductListItem }) {
+    const { price_centavos: normal, sale_price_centavos: sale } = product;
+
+    if (normal === null) {
+        return <>{product.packs_for_sale.length > 0 ? 'By the pack' : '—'}</>;
+    }
+
     return (
-        <div className="px-6 py-3">
-            <dt className="text-[11px] font-black tracking-wide text-slate-400 uppercase">
-                {label}
-            </dt>
-            <dd className="mt-0.5 text-[15px] font-black text-slate-900">
-                {children}
+        <>
+            {sale !== null &&
+                (product.sale_by_variant ? (
+                    <span className="text-[13px] font-normal text-slate-500">
+                        from{' '}
+                    </span>
+                ) : (
+                    <span className="mr-1.75 font-medium text-slate-400 line-through">
+                        {formatPeso(normal)}
+                    </span>
+                ))}
+            {formatPeso(sale ?? normal)}
+            <span className="text-[13px] font-normal text-slate-500">
+                {' '}
+                / pc
+            </span>
+        </>
+    );
+}
+
+function Fact({
+    label,
+    detail,
+    children,
+}: {
+    label: string;
+    /** A small line under the figure. */
+    detail?: ReactNode;
+    children: ReactNode;
+}) {
+    return (
+        <div className="min-w-0 px-6 py-2.75 sm:px-4.5 sm:first:pl-6">
+            <dt className="text-[13px] text-slate-500">{label}</dt>
+            <dd>
+                <span className="block text-base font-semibold">
+                    {children}
+                </span>
+                {detail && (
+                    <span className="block text-[13px] text-slate-500">
+                        {detail}
+                    </span>
+                )}
             </dd>
         </div>
-    );
-}
-
-function Heading({
-    right = false,
-    children,
-}: {
-    right?: boolean;
-    children: ReactNode;
-}) {
-    return (
-        <th
-            className={cn(
-                'px-3 py-2.5 text-xs font-black tracking-wide whitespace-nowrap text-slate-500 uppercase first:pl-5 last:pr-6',
-                right ? 'text-right' : 'text-left',
-            )}
-        >
-            {children}
-        </th>
-    );
-}
-
-function NumberCell({
-    className,
-    children,
-}: {
-    className?: string;
-    children: ReactNode;
-}) {
-    return (
-        <td
-            className={cn(
-                'px-3 py-2.5 text-right whitespace-nowrap tabular-nums last:pr-6',
-                className,
-            )}
-        >
-            {children}
-        </td>
     );
 }

@@ -2,6 +2,8 @@ import { router } from '@inertiajs/react';
 import { LoaderCircle, Undo2, X } from 'lucide-react';
 import { useState } from 'react';
 import ProductSaleController from '@/actions/App/Http/Controllers/ProductSaleController';
+import ConfirmDialog from '@/components/confirm-dialog';
+import { LINE_BUTTON } from '@/components/new-look';
 import {
     Dialog,
     DialogClose,
@@ -20,12 +22,15 @@ export default function EndSaleButton({
     productId,
     productName,
     onEnded,
+    newLook = false,
     className,
 }: {
     productId: number;
     productName: string;
     /** Called after the sale ended, e.g. to show Available in a form. */
     onEnded?: () => void;
+    /** The button and its question in the new look. */
+    newLook?: boolean;
     className?: string;
 }) {
     const [confirming, setConfirming] = useState(false);
@@ -42,6 +47,33 @@ export default function EndSaleButton({
             onFinish: () => setEnding(false),
         });
     };
+
+    if (newLook) {
+        return (
+            <>
+                <button
+                    type="button"
+                    data-test="end-sale"
+                    onClick={() => setConfirming(true)}
+                    className={cn(LINE_BUTTON, 'h-9.5 px-4 text-sm', className)}
+                >
+                    <Undo2 size={16} />
+                    End Sale
+                </button>
+                <ConfirmDialog
+                    newLook
+                    open={confirming}
+                    title="End the sale now?"
+                    description={`${productName} goes back to Available at its normal price. You can put it on sale again any time.`}
+                    cancelLabel="Keep the sale"
+                    confirmLabel="End Sale"
+                    busy={ending}
+                    onConfirm={endSale}
+                    onClose={() => setConfirming(false)}
+                />
+            </>
+        );
+    }
 
     return (
         <>
