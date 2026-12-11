@@ -1,32 +1,41 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
+    Boxes,
+    CircleAlert,
     ClipboardCheck,
     Eye,
     LoaderCircle,
     Pencil,
-    Search,
+    Save,
     SearchX,
 } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import StockCorrectionController from '@/actions/App/Http/Controllers/StockCorrectionController';
 import ConfirmDialog from '@/components/confirm-dialog';
 import InputError from '@/components/input-error';
-import PageHeader from '@/components/page-header';
 import {
-    primaryButtonClassName,
-    secondaryButtonClassName,
-    StockDialogFooter,
-    StockDialogHeader,
-    StockDialogLoading,
-    stockDialogClassName,
-} from '@/components/stock-dialog';
+    BOX,
+    LINE_BUTTON,
+    NothingHere,
+    PageTop,
+    SearchBar,
+    SOLID_BUTTON,
+    StatusTag,
+} from '@/components/new-look';
+import type { StatusTone } from '@/components/new-look';
 import {
-    StockPill,
-    StockProductCells,
-    stockTone,
-} from '@/components/stock-product-cells';
+    GroupRow,
+    WINDOW,
+    WindowFailed,
+    WindowLoading,
+    WindowTable,
+    WindowTop,
+} from '@/components/new-look-window';
 import Pagination from '@/components/pagination';
-import Panel, { TableHeading, TableScroll } from '@/components/panel';
+import { TableScroll } from '@/components/panel';
+import { deliveryInputClasses } from '@/components/record-delivery-parts';
+import RequiredLabel from '@/components/required-label';
 import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
 import { useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 import { confirmLeave } from '@/lib/back-guard';
@@ -36,6 +45,8 @@ import { cn, isSameSearch } from '@/lib/utils';
 import { groupVariants } from '@/lib/variant-groups';
 import type {
     Paginated,
+    ProductStatus,
+    ReorderView,
     StockCorrectionReasonOption,
     StockProduct,
     StockProductRow,
@@ -54,30 +65,71 @@ type ProductStockDetails = {
 
 type Opened = { product: StockProductRow; mode: 'view' | 'edit' };
 
-const inputClasses =
-    'h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50';
+/**
+ * The sizes of the product opened. They are kept here, since the page's own
+ * `product_stock` is gone once an adjustment is sent: a refused one would
+ * otherwise lose what was typed.
+ */
+type Loaded = {
+    productId: number;
+    details: ProductStockDetails | null;
+    failed: boolean;
+};
+
+const SEARCH_LABEL = 'Search product or item code';
+
+const productTones: Record<ProductStatus, StatusTone> = {
+    draft: 'grey',
+    preorder: 'amber',
+    available: 'green',
+    on_sale: 'red',
+};
+
+const reorderTones: Record<ReorderView['status'], StatusTone> = {
+    out_of_stock: 'red',
+    reorder: 'amber',
+    on_order: 'blue',
+    ok: 'green',
+};
+
+const counted = (count: number, one: string, many: string) =>
+    `${count.toLocaleString('en-PH')} ${count === 1 ? one : many}`;
 
 /**
- * Stock In > Stock Adjustments (redone 1 Dec 2026): the products with their
- * stock. View shows a product's sizes or colors and their pieces; Edit
- * adjusts several of them at once with one Reason (Other: what happened, typed). Every
- * adjustment shows in the Stock History and in Stock Movements.
+ * Stock In > Stock Adjustments (the new look, 11 Dec 2026, from the approved
+ * pictures): the products with their stock. View shows a product's sizes or
+ * colors and their pieces; Edit adjusts several of them at once with one
+ * Reason (Other: what happened, typed). Every adjustment shows in the Stock
+ * History and in Stock Movements.
  */
 export default function StockAdjustments({
     products,
     filters,
     reasons,
-    product_stock,
 }: {
     products: Paginated<StockProductRow>;
     filters: { search: string | null };
     reasons: StockCorrectionReasonOption[];
-    product_stock?: ProductStockDetails | null;
 }) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const [search, setSearch] = useState(filters.search ?? '');
+    const [searching, setSearching] = useState(false);
     const [opened, setOpened] = useState<Opened | null>(null);
+    const [loaded, setLoaded] = useState<Loaded | null>(null);
     const firstRender = useRef(true);
+
+    const show = (typed: string) =>
+        router.get(
+            StockCorrectionController.index().url,
+            typed.trim() === '' ? {} : { search: typed.trim() },
+            {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+                onStart: () => setSearching(true),
+                onFinish: () => setSearching(false),
+            },
+        );
 
     // Search as the user types, after a short pause.
     useEffect(() => {
@@ -91,178 +143,288 @@ export default function StockAdjustments({
             return;
         }
 
-        const timer = window.setTimeout(
-            () =>
-                router.get(
-                    StockCorrectionController.index().url,
-                    search.trim() === '' ? {} : { search: search.trim() },
-                    {
-                        preserveState: true,
-                        preserveScroll: true,
-                        replace: true,
-                    },
-                ),
-            400,
-        );
+        const timer = window.setTimeout(() => show(search), 400);
 
         return () => window.clearTimeout(timer);
         // Only the typed search starts a new search.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search]);
 
-    const open = (product: StockProductRow, mode: Opened['mode']) => {
-        setOpened({ product, mode });
+    const load = (productId: number) => {
+        const finished = (details: ProductStockDetails | null) =>
+            setLoaded((current) =>
+                // Another product may have been opened meanwhile.
+                current?.productId === productId
+                    ? {
+                          productId,
+                          details: details ?? current.details,
+                          failed: details === null && current.details === null,
+                      }
+                    : current,
+            );
+        const failed = () => {
+            finished(null);
+
+            return false;
+        };
+
         router.reload({
-            data: { product: product.id },
+            data: { product: productId },
             only: ['product_stock'],
+            onSuccess: (page) =>
+                finished(
+                    (page.props.product_stock ??
+                        null) as ProductStockDetails | null,
+                ),
+            onHttpException: failed,
+            onNetworkError: failed,
         });
     };
 
-    // Another product's sizes (from before) count as loading.
-    const details =
-        opened && product_stock?.product.id === opened.product.id
-            ? product_stock
-            : null;
+    const loadNew = (productId: number) => {
+        setLoaded({ productId, details: null, failed: false });
+        load(productId);
+    };
+
+    const open = (product: StockProductRow, mode: Opened['mode']) => {
+        setOpened({ product, mode });
+        loadNew(product.id);
+    };
+
+    const details = loaded?.details ?? null;
+    const failed = loaded?.failed ?? false;
+    const retry = () => opened && loadNew(opened.product.id);
 
     return (
         <>
             <Head title="Stock Adjustments" />
 
-            <div className="space-y-6">
-                <PageHeader
-                    title="Stock Adjustments"
-                    description="Correct a product's stock when something goes wrong: damaged, lost or returned pieces, or a shelf count. Every adjustment is kept in the Stock History."
-                />
+            <div className="space-y-3.5">
+                <PageTop title="Stock Adjustments" />
 
-                <Panel>
-                    <div className="border-b border-slate-100 px-6 py-4">
-                        <label className="flex h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 sm:w-80">
-                            <Search size={18} className="shrink-0" />
-                            <input
-                                type="search"
-                                maxLength={120}
-                                value={search}
-                                onChange={(event) =>
-                                    setSearch(event.target.value)
-                                }
-                                placeholder="Search product or item code"
-                                className="w-full min-w-0 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
-                                aria-label="Search product or item code"
-                            />
-                        </label>
-                        <InputError className="mt-2" message={errors.search} />
+                <section className={BOX}>
+                    <div className="space-y-3 px-4.5 py-3">
+                        <SearchBar
+                            value={search}
+                            onChange={setSearch}
+                            loading={searching}
+                            found={
+                                isSameSearch(search, filters.search)
+                                    ? products.total
+                                    : null
+                            }
+                            maxLength={120}
+                            placeholder={SEARCH_LABEL}
+                            label={SEARCH_LABEL}
+                        />
+                        <InputError message={errors.search} />
                     </div>
 
-                    {products.data.length === 0 ? (
-                        <div className="px-6 py-16 text-center">
-                            <SearchX
-                                size={44}
-                                className="mx-auto text-slate-300"
-                            />
-                            <p className="mt-4 text-lg font-black text-slate-800">
-                                {filters.search
-                                    ? 'No product matches the search'
-                                    : 'No product yet'}
-                            </p>
-                        </div>
-                    ) : (
-                        <TableScroll
-                            stickyActions
-                            className="max-h-none [&_th]:px-4 [&_th:first-child]:px-2.5"
-                        >
-                            <table className="w-full min-w-180">
-                                <thead className="bg-slate-50">
-                                    <tr>
-                                        <TableHeading>Product</TableHeading>
-                                        <TableHeading>Status</TableHeading>
-                                        <TableHeading align="right">
-                                            Variants
-                                        </TableHeading>
-                                        <TableHeading align="right">
-                                            Stock on Hand
-                                        </TableHeading>
-                                        <TableHeading align="right">
-                                            Actions
-                                        </TableHeading>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {products.data.map((product) => (
-                                        <tr
-                                            key={product.id}
-                                            className="border-t border-slate-100 text-sm transition hover:bg-blue-50/40"
-                                        >
-                                            <StockProductCells
-                                                product={product}
-                                            />
-                                            <td className="px-2.5 py-4 text-right">
-                                                <div className="flex justify-end gap-2">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            open(
-                                                                product,
-                                                                'view',
-                                                            )
-                                                        }
-                                                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
-                                                    >
-                                                        <Eye size={15} />
-                                                        View
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            open(
-                                                                product,
-                                                                'edit',
-                                                            )
-                                                        }
-                                                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0D6EFD] px-3 text-sm font-black whitespace-nowrap text-white transition hover:bg-blue-700"
-                                                    >
-                                                        <Pencil size={15} />
-                                                        Edit
-                                                    </button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </TableScroll>
-                    )}
-                    <Pagination pagination={products} itemName="products" />
-                </Panel>
+                    <div
+                        aria-busy={searching}
+                        className={cn(
+                            'overflow-hidden rounded-b-[21px] border-t border-slate-200 transition-opacity',
+                            searching && 'pointer-events-none opacity-50',
+                        )}
+                    >
+                        {products.data.length === 0 ? (
+                            filters.search ? (
+                                <NothingHere
+                                    icon={SearchX}
+                                    title={`No products match "${filters.search}"`}
+                                    detail="Check the product name or item code typed."
+                                >
+                                    <button
+                                        type="button"
+                                        data-test="clear-search"
+                                        onClick={() => {
+                                            setSearch('');
+                                            show('');
+                                        }}
+                                        className={cn(
+                                            SOLID_BUTTON,
+                                            'mt-4 h-9 px-3.75 text-sm',
+                                        )}
+                                    >
+                                        Clear search
+                                    </button>
+                                </NothingHere>
+                            ) : (
+                                <NothingHere
+                                    icon={Boxes}
+                                    title="No products yet"
+                                    detail="A product appears here once it is added in All Products."
+                                />
+                            )
+                        ) : (
+                            <ProductList products={products} onOpen={open} />
+                        )}
+                    </div>
+                </section>
             </div>
 
             <ViewDialog
                 opened={opened?.mode === 'view' ? opened : null}
                 details={details}
+                failed={failed}
+                onRetry={retry}
                 onEdit={() => opened && setOpened({ ...opened, mode: 'edit' })}
                 onClose={() => setOpened(null)}
             />
             <EditDialog
                 opened={opened?.mode === 'edit' ? opened : null}
                 details={details}
+                failed={failed}
                 reasons={reasons}
+                onRetry={retry}
+                onRefused={() => opened && load(opened.product.id)}
                 onClose={() => setOpened(null)}
             />
         </>
     );
 }
 
-/** A group's heading row in the View and Edit tables, e.g. "Grade 12 (Senior High)". */
-function GroupHeading({ name, colSpan }: { name: string; colSpan: number }) {
+StockAdjustments.layout = { newLook: true };
+
+/** The products with their stock; the buttons stay in view on a small screen. */
+function ProductList({
+    products,
+    onOpen,
+}: {
+    products: Paginated<StockProductRow>;
+    onOpen: (product: StockProductRow, mode: Opened['mode']) => void;
+}) {
     return (
-        <tr className="border-t-2 border-blue-100 bg-blue-50">
-            <td
-                colSpan={colSpan}
-                className="px-5 py-3 text-base font-black text-blue-800"
+        <>
+            <TableScroll
+                stickyActions
+                className="max-h-none [&_tbody_td:last-child]:shadow-none [&_tbody_tr:hover_td:last-child]:bg-slate-50 [&_thead_th]:shadow-none"
             >
-                {name}
+                <table className="w-full min-w-180 text-sm tabular-nums">
+                    <thead>
+                        <tr className="text-left text-[13px] text-slate-500 [&>th]:px-3.5 [&>th]:py-2.25 [&>th]:font-medium [&>th]:whitespace-nowrap [&>th:first-child]:pl-4.5 [&>th:last-child]:pr-4.5">
+                            <th>Product</th>
+                            <th>Status</th>
+                            <th>Variants</th>
+                            <th className="text-right">Stock on Hand</th>
+                            <th>
+                                <span className="sr-only">Actions</span>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {products.data.map((product) => (
+                            <ProductLine
+                                key={product.id}
+                                product={product}
+                                onOpen={(mode) => onOpen(product, mode)}
+                            />
+                        ))}
+                    </tbody>
+                </table>
+            </TableScroll>
+            <Pagination pagination={products} itemName="products" />
+        </>
+    );
+}
+
+/** One product: its name and code, status, variants, pieces, and its buttons. */
+function ProductLine({
+    product,
+    onOpen,
+}: {
+    product: StockProductRow;
+    onOpen: (mode: Opened['mode']) => void;
+}) {
+    const isOut = product.stock <= 0;
+
+    return (
+        <tr
+            data-test="product-row"
+            className="border-t border-slate-200 transition hover:bg-slate-50 [&>td]:px-3.5 [&>td]:py-2.25 [&>td:first-child]:pl-4.5 [&>td:last-child]:pr-4.5"
+        >
+            <td>
+                <span className="block font-semibold">{product.name}</span>
+                {product.item_code && (
+                    <span className="block text-[13px] whitespace-nowrap text-slate-500">
+                        {product.item_code}
+                    </span>
+                )}
+            </td>
+            <td>
+                <StatusTag tone={isOut ? 'red' : productTones[product.status]}>
+                    {isOut ? 'Out of stock' : product.status_label}
+                </StatusTag>
+            </td>
+            <td className="whitespace-nowrap">
+                {counted(product.variants_count, 'variant', 'variants')}
+            </td>
+            <td className="text-right whitespace-nowrap">
+                <span
+                    className={cn(
+                        'block font-semibold',
+                        isOut && 'text-red-700',
+                    )}
+                >
+                    {formatUnits(product.stock, 'Piece')}
+                </span>
+                {!isOut &&
+                    (product.out_of_stock > 0 || product.reorder > 0) && (
+                        <span className="block text-[13px] font-medium">
+                            {product.out_of_stock > 0 && (
+                                <span className="text-red-700">
+                                    {product.out_of_stock} out
+                                </span>
+                            )}
+                            {product.out_of_stock > 0 &&
+                                product.reorder > 0 && (
+                                    <span className="text-slate-400"> · </span>
+                                )}
+                            {product.reorder > 0 && (
+                                <span className="text-amber-700">
+                                    {product.reorder} low
+                                </span>
+                            )}
+                        </span>
+                    )}
+            </td>
+            <td>
+                <div className="flex justify-end gap-2">
+                    <button
+                        type="button"
+                        data-test="edit"
+                        onClick={() => onOpen('edit')}
+                        aria-label={`Edit the stock of ${product.name}`}
+                        className={cn(SOLID_BUTTON, 'h-8 px-3 text-[13px]')}
+                    >
+                        <Pencil size={14} />
+                        Edit
+                    </button>
+                    <button
+                        type="button"
+                        data-test="view"
+                        onClick={() => onOpen('view')}
+                        aria-label={`View the stock of ${product.name}`}
+                        className={cn(LINE_BUTTON, 'h-8 px-3 text-[13px]')}
+                    >
+                        <Eye size={14} />
+                        <span className="hidden sm:inline">View</span>
+                    </button>
+                </div>
             </td>
         </tr>
     );
+}
+
+/** "PR43S01-01 · 11 pcs on hand · 3 variants", under a window's title. */
+function productSummary(product: StockProductRow): string {
+    return [
+        product.item_code,
+        `${formatUnits(product.stock, 'Piece')} on hand`,
+        counted(product.variants_count, 'variant', 'variants'),
+    ]
+        .filter(Boolean)
+        .join(' · ');
 }
 
 /** A size or color's name; the product's name when it has none. */
@@ -270,15 +432,36 @@ function variantName(details: ProductStockDetails, variant: StockVariant) {
     return details.product.has_options ? variant.label : details.product.name;
 }
 
+/** A size's stock status: red out of stock, amber to reorder, blue on order, green fine. */
+function VariantStatus({ variant }: { variant: StockVariant }) {
+    if (variant.stock_on_hand <= 0) {
+        return <StatusTag tone="red">Out of stock</StatusTag>;
+    }
+
+    if (variant.reorder === null) {
+        return <span className="text-slate-400">—</span>;
+    }
+
+    return (
+        <StatusTag tone={reorderTones[variant.reorder.status]}>
+            {variant.reorder.status_label}
+        </StatusTag>
+    );
+}
+
 /** View: the product's sizes or colors with their pieces. */
 function ViewDialog({
     opened,
     details,
+    failed,
+    onRetry,
     onEdit,
     onClose,
 }: {
     opened: Opened | null;
     details: ProductStockDetails | null;
+    failed: boolean;
+    onRetry: () => void;
     onEdit: () => void;
     onClose: () => void;
 }) {
@@ -287,108 +470,111 @@ function ViewDialog({
             open={opened !== null}
             onOpenChange={(isOpen) => !isOpen && onClose()}
         >
-            <DialogContent className={stockDialogClassName}>
+            <DialogContent className={cn(WINDOW, 'sm:max-w-205')}>
                 {opened && (
-                    <StockDialogHeader
-                        icon={Eye}
-                        label="Stock on Hand"
-                        product={opened.product}
+                    <WindowTop
+                        icon={Boxes}
+                        title={`Stock on Hand · ${opened.product.name}`}
+                        detail={productSummary(opened.product)}
                     />
                 )}
-                {details === null ? (
-                    <StockDialogLoading text="Loading the variants…" />
+                {failed ? (
+                    <WindowFailed
+                        title="The variants could not be loaded"
+                        onRetry={onRetry}
+                    />
+                ) : details === null ? (
+                    <WindowLoading text="Loading the variants..." />
                 ) : (
-                    <div className="min-h-0 overflow-y-auto">
-                        <table className="w-full text-sm">
-                            <thead className="sticky top-0 bg-slate-50">
-                                <tr>
-                                    <TableHeading>Variant</TableHeading>
-                                    <TableHeading>Item Code</TableHeading>
-                                    <TableHeading align="right">
+                    <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4.5">
+                        <WindowTable
+                            headings={
+                                <>
+                                    <th>Variant</th>
+                                    <th>Item Code</th>
+                                    <th className="text-right">
                                         Stock on Hand
-                                    </TableHeading>
-                                    <TableHeading>Status</TableHeading>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {groupVariants(details.variants).map(
-                                    (group) => (
-                                        <Fragment key={group.name ?? 'all'}>
-                                            {group.name && (
-                                                <GroupHeading
-                                                    name={group.name}
-                                                    colSpan={4}
+                                    </th>
+                                    <th>Status</th>
+                                </>
+                            }
+                        >
+                            {groupVariants(details.variants).map((group) => (
+                                <Fragment key={group.name ?? 'all'}>
+                                    {group.name && (
+                                        <GroupRow
+                                            name={group.name}
+                                            colSpan={4}
+                                        />
+                                    )}
+                                    {group.items.map(({ variant, label }) => (
+                                        <tr
+                                            key={variant.id}
+                                            data-test="variant-row"
+                                            className="border-t border-slate-100 [&>td]:px-3.5 [&>td]:py-2.25"
+                                        >
+                                            <td
+                                                className={cn(
+                                                    'font-semibold',
+                                                    group.name && 'pl-7!',
+                                                )}
+                                            >
+                                                {details.product.has_options
+                                                    ? label
+                                                    : details.product.name}
+                                            </td>
+                                            <td className="whitespace-nowrap text-slate-500">
+                                                {variant.estore_item_code ??
+                                                    '—'}
+                                            </td>
+                                            <td
+                                                className={cn(
+                                                    'text-right font-semibold whitespace-nowrap',
+                                                    variant.stock_on_hand <= 0
+                                                        ? 'text-red-700'
+                                                        : variant.reorder
+                                                              ?.status ===
+                                                              'reorder' &&
+                                                              'text-amber-700',
+                                                )}
+                                            >
+                                                {formatUnits(
+                                                    variant.stock_on_hand,
+                                                    'Piece',
+                                                )}
+                                            </td>
+                                            <td>
+                                                <VariantStatus
+                                                    variant={variant}
                                                 />
-                                            )}
-                                            {group.items.map(
-                                                ({ variant, label }) => (
-                                                    <tr
-                                                        key={variant.id}
-                                                        className="border-t border-slate-100"
-                                                    >
-                                                        <td
-                                                            className={cn(
-                                                                'py-3 pr-5 font-bold text-slate-900',
-                                                                group.name
-                                                                    ? 'pl-10'
-                                                                    : 'pl-5',
-                                                            )}
-                                                        >
-                                                            {details.product
-                                                                .has_options
-                                                                ? label
-                                                                : details
-                                                                      .product
-                                                                      .name}
-                                                        </td>
-                                                        <td className="px-5 py-3 font-mono text-xs text-slate-600">
-                                                            {variant.estore_item_code ??
-                                                                '—'}
-                                                        </td>
-                                                        <td
-                                                            className={cn(
-                                                                'px-5 py-3 text-right font-black whitespace-nowrap',
-                                                                stockTone(
-                                                                    variant,
-                                                                ),
-                                                            )}
-                                                        >
-                                                            {formatUnits(
-                                                                variant.stock_on_hand,
-                                                                'Piece',
-                                                            )}
-                                                        </td>
-                                                        <td className="px-5 py-3">
-                                                            <StockPill
-                                                                variant={
-                                                                    variant
-                                                                }
-                                                            />
-                                                        </td>
-                                                    </tr>
-                                                ),
-                                            )}
-                                        </Fragment>
-                                    ),
-                                )}
-                            </tbody>
-                        </table>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </Fragment>
+                            ))}
+                        </WindowTable>
                     </div>
                 )}
-                <StockDialogFooter info="Each variant's stock and reorder status">
-                    <DialogClose className={secondaryButtonClassName}>
-                        Close
-                    </DialogClose>
+                <footer className="flex justify-end gap-2 border-t border-slate-200 px-6 py-3.5">
                     <button
                         type="button"
+                        data-test="view-edit"
                         disabled={details === null}
                         onClick={onEdit}
-                        className={primaryButtonClassName}
+                        className={cn(
+                            SOLID_BUTTON,
+                            'h-9.5 px-4 text-sm disabled:pointer-events-none disabled:opacity-45',
+                        )}
                     >
                         <Pencil size={16} />
                         Edit
                     </button>
-                </StockDialogFooter>
+                    <DialogClose
+                        className={cn(LINE_BUTTON, 'h-9.5 px-4 text-sm')}
+                    >
+                        Close
+                    </DialogClose>
+                </footer>
             </DialogContent>
         </Dialog>
     );
@@ -398,12 +584,18 @@ function ViewDialog({
 function EditDialog({
     opened,
     details,
+    failed,
     reasons,
+    onRetry,
+    onRefused,
     onClose,
 }: {
     opened: Opened | null;
     details: ProductStockDetails | null;
+    failed: boolean;
     reasons: StockCorrectionReasonOption[];
+    onRetry: () => void;
+    onRefused: () => void;
     onClose: () => void;
 }) {
     return (
@@ -411,23 +603,27 @@ function EditDialog({
             open={opened !== null}
             onOpenChange={(isOpen) => !isOpen && confirmLeave(onClose)}
         >
-            <DialogContent className={stockDialogClassName}>
-                {opened && details === null && (
-                    <>
-                        <StockDialogHeader
-                            icon={ClipboardCheck}
-                            label="Adjust Stock"
-                            product={opened.product}
-                        />
-                        <StockDialogLoading text="Loading the variants…" />
-                    </>
+            <DialogContent className={cn(WINDOW, 'sm:max-w-4xl')}>
+                {opened && (
+                    <WindowTop
+                        icon={ClipboardCheck}
+                        title={`Adjust Stock · ${opened.product.name}`}
+                        detail={productSummary(opened.product)}
+                    />
                 )}
-                {opened && details && (
+                {failed ? (
+                    <WindowFailed
+                        title="The variants could not be loaded"
+                        onRetry={onRetry}
+                    />
+                ) : details === null ? (
+                    <WindowLoading text="Loading the variants..." />
+                ) : (
                     <AdjustForm
                         key={details.product.id}
-                        row={opened.product}
                         details={details}
                         reasons={reasons}
+                        onRefused={onRefused}
                         onClose={onClose}
                     />
                 )}
@@ -445,16 +641,19 @@ type AdjustFormData = {
     costs: Record<number, string>;
 };
 
+/** What the server refused of a size, until its box is changed. */
+type Refused = Record<number, { amount?: string; cost?: string }>;
+
 function AdjustForm({
-    row,
     details,
     reasons,
+    onRefused,
     onClose,
 }: {
-    /** The product's row in the list, for the pop-up's top. */
-    row: StockProductRow;
     details: ProductStockDetails;
     reasons: StockCorrectionReasonOption[];
+    /** Not saved: the pieces may have changed meanwhile, so they are read again. */
+    onRefused: () => void;
     onClose: () => void;
 }) {
     const form = useForm<AdjustFormData>({
@@ -466,8 +665,11 @@ function AdjustForm({
     const { data, setData, processing } = form;
     const errors = form.errors as Record<string, string | undefined>;
     const reason = reasons.find((option) => option.value === data.reason);
+    const [refused, setRefused] = useState<Refused>({});
     const [confirming, setConfirming] = useState(false);
-    const unsaved = useUnsavedChanges(form.isDirty && !processing);
+    const unsaved = useUnsavedChanges(form.isDirty && !processing, {
+        newLook: true,
+    });
 
     // The sizes with a number, in the order they are sent (errors come back by that order).
     const typed = details.variants.filter(
@@ -476,7 +678,6 @@ function AdjustForm({
 
     const rows = details.variants.map((variant) => {
         const text = data.amounts[variant.id] ?? '';
-        const index = typed.indexOf(variant);
         let after: number | null = null;
         let problem: string | null = null;
 
@@ -507,33 +708,50 @@ function AdjustForm({
             variant,
             text,
             after,
+            addsPieces,
             asksCost,
             costMissing,
-            problem:
-                problem ??
-                (index >= 0 ? errors[`items.${index}.amount`] : undefined) ??
-                null,
-            costError:
-                index >= 0 ? errors[`items.${index}.unit_cost`] : undefined,
+            problem,
         };
     });
 
     const toAdjust = rows.filter((row) => row.after !== null);
+    const hasProblems = rows.some((row) => row.problem !== null);
     // Other asks what happened; a count that goes up asks why there are more
     // pieces (at least 5 characters either way).
-    const isOther = data.reason === 'other';
-    const goesUp = toAdjust.some(
-        (row) => (row.after ?? 0) > row.variant.stock_on_hand,
-    );
-    const asksNote = isOther || goesUp;
-    const noteTooShort =
-        asksNote && data.note.trim() !== '' && data.note.trim().length < 5;
-    const canSave =
-        reason !== undefined &&
-        (!asksNote || data.note.trim().length >= 5) &&
-        typed.length > 0 &&
-        rows.every((row) => row.text === '' || row.after !== null) &&
-        rows.every((row) => !row.costMissing);
+    const goesUp = toAdjust.some((row) => row.addsPieces);
+    const asksNote = data.reason === 'other' || goesUp;
+    const note = data.note.trim();
+    const noteTooShort = asksNote && note !== '' && note.length < 5;
+    const takesOut = reason?.removes_pieces !== false;
+
+    // Why Save is off, as one short line; null once it can be saved.
+    const missing =
+        reason === undefined
+            ? 'Choose the reason first.'
+            : hasProblems || noteTooShort
+              ? 'Fix the boxes marked in red first.'
+              : toAdjust.length === 0
+                ? takesOut
+                    ? 'Type how many pieces to take out.'
+                    : 'Type the count on the shelf.'
+                : rows.some((row) => row.costMissing)
+                  ? 'Enter the eStore price per piece.'
+                  : asksNote && note === ''
+                    ? goesUp
+                        ? 'Write why there are more pieces.'
+                        : 'Describe what happened.'
+                    : null;
+
+    /** A changed box is no longer what the server refused. */
+    const accept = (variantId: number) =>
+        setRefused((current) => {
+            const rest = { ...current };
+
+            delete rest[variantId];
+
+            return rest;
+        });
 
     const save = () => {
         form.transform((values) => ({
@@ -548,305 +766,351 @@ function AdjustForm({
         form.post(StockCorrectionController.store(details.product.id).url, {
             preserveScroll: true,
             onSuccess: onClose,
+            onError: (refusals: Record<string, string>) => {
+                setRefused(
+                    Object.fromEntries(
+                        typed.map((variant, index) => [
+                            variant.id,
+                            {
+                                amount: refusals[`items.${index}.amount`],
+                                cost: refusals[`items.${index}.unit_cost`],
+                            },
+                        ]),
+                    ),
+                );
+                onRefused();
+            },
             onFinish: () => setConfirming(false),
         });
     };
-
-    const summary = toAdjust
-        .map(
-            (row) =>
-                `${variantName(details, row.variant)}: ${formatUnits(row.variant.stock_on_hand, 'Piece')} → ${formatUnits(row.after ?? 0, 'Piece')}`,
-        )
-        .join('; ');
 
     return (
         <form
             onSubmit={(event) => {
                 event.preventDefault();
-                setConfirming(true);
+
+                if (missing === null && !processing) {
+                    setConfirming(true);
+                }
             }}
-            className="flex min-h-0 flex-col"
+            className="flex min-h-0 flex-1 flex-col"
         >
             {unsaved.prompt}
             {reason && (
                 <ConfirmDialog
+                    newLook
                     open={confirming}
                     title={`Adjust the stock of ${details.product.name}?`}
-                    description={`${summary}. Reason: ${reason.label}${asksNote ? ` (${data.note.trim()})` : ''}. It is kept in the Stock History with your name. This cannot be undone.`}
+                    description={`Reason: ${reason.label}${asksNote ? ` (${note})` : ''}. It is kept in the Stock History with your name. This cannot be undone.`}
                     cancelLabel="Check again"
                     confirmLabel="Save Adjustment"
                     busy={processing}
                     onConfirm={save}
                     onClose={() => setConfirming(false)}
-                />
+                >
+                    <ul className="mt-2.5 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-[14px] border border-slate-200 text-sm tabular-nums">
+                        {toAdjust.map((row) => (
+                            <li
+                                key={row.variant.id}
+                                className="flex justify-between gap-4 px-3.5 py-2.25"
+                            >
+                                <span className="min-w-0 break-words">
+                                    {variantName(details, row.variant)}
+                                </span>
+                                <span className="shrink-0">
+                                    {formatUnits(
+                                        row.variant.stock_on_hand,
+                                        'Piece',
+                                    )}{' '}
+                                    →{' '}
+                                    <span className={afterClasses(row)}>
+                                        {formatUnits(row.after ?? 0, 'Piece')}
+                                    </span>
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </ConfirmDialog>
             )}
-            <StockDialogHeader
-                icon={ClipboardCheck}
-                label="Adjust Stock"
-                product={row}
-            />
 
-            <div className="space-y-5 overflow-y-auto px-6 py-5">
-                <div className="grid gap-4">
-                    <fieldset className="grid gap-2">
-                        <legend className="mb-2 text-sm font-black text-slate-700">
-                            Reason <span className="text-red-600">*</span>
-                        </legend>
-                        <div className="grid gap-2 sm:grid-cols-3">
-                            {reasons.map((option) => (
-                                <label
-                                    key={option.value}
-                                    className={cn(
-                                        'flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-bold transition',
-                                        data.reason === option.value
-                                            ? 'border-[#0D6EFD] bg-blue-50 text-blue-800'
-                                            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300',
-                                    )}
-                                >
-                                    <input
-                                        type="radio"
-                                        name="reason"
-                                        checked={data.reason === option.value}
-                                        onChange={() =>
-                                            setData('reason', option.value)
-                                        }
-                                        className="h-4 w-4 shrink-0 accent-[#0D6EFD]"
-                                    />
-                                    {option.label}
-                                </label>
-                            ))}
-                        </div>
-                        <InputError message={errors.reason} />
-                    </fieldset>
-                </div>
+            <div className="min-h-0 flex-1 space-y-4.5 overflow-y-auto px-6 py-4.5">
+                <fieldset>
+                    <legend className="mb-1.75 text-sm font-medium">
+                        <RequiredLabel starOnly required={reason === undefined}>
+                            Reason
+                        </RequiredLabel>
+                    </legend>
+                    <div className="flex flex-wrap gap-2">
+                        {reasons.map((option) => (
+                            <ReasonChoice
+                                key={option.value}
+                                label={option.label}
+                                value={option.value}
+                                chosen={data.reason === option.value}
+                                onChoose={() => {
+                                    setData('reason', option.value);
+                                    setRefused({});
+                                    form.clearErrors();
+                                }}
+                            />
+                        ))}
+                    </div>
+                    <InputError className="mt-1.5" message={errors.reason} />
+                </fieldset>
 
-                <section className="space-y-2">
-                    <p className="text-sm font-black text-slate-700">
+                <section>
+                    <h3 className="text-base font-semibold">
+                        Variants to adjust
+                    </h3>
+                    <p className="mb-2.5 text-sm text-slate-500">
                         {reason === undefined
-                            ? 'Variants (choose the reason first)'
-                            : reason.removes_pieces
-                              ? 'Pieces to take out, only for the variants to adjust'
-                              : 'The count on the shelf, only for the variants to adjust'}
+                            ? 'Choose the reason first.'
+                            : takesOut
+                              ? 'Type how many pieces to take out, only for the variants to adjust.'
+                              : 'Type the count on the shelf, only for the variants to adjust.'}
                     </p>
-                    <div className="overflow-hidden rounded-2xl border border-slate-200">
-                        <table className="w-full text-sm">
-                            <thead className="bg-slate-50">
-                                <tr>
-                                    <TableHeading>Variant</TableHeading>
-                                    <TableHeading align="right">
-                                        Stock on Hand
-                                    </TableHeading>
-                                    <TableHeading align="right">
-                                        {reason?.removes_pieces === false
-                                            ? 'Count on Shelf'
-                                            : 'Take Out'}
-                                    </TableHeading>
-                                    <TableHeading align="right">
-                                        After
-                                    </TableHeading>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {groupVariants(
-                                    rows.map((row) => ({
-                                        label: row.variant.label,
-                                        choices: row.variant.choices,
-                                        row,
-                                    })),
-                                ).map((group) => (
-                                    <Fragment key={group.name ?? 'all'}>
-                                        {group.name && (
-                                            <GroupHeading
-                                                name={group.name}
-                                                colSpan={4}
-                                            />
-                                        )}
-                                        {group.items.map(
-                                            ({ variant: { row }, label }) => (
-                                                <tr
-                                                    key={row.variant.id}
-                                                    className="border-t border-slate-100 align-top"
+                    <WindowTable
+                        headings={
+                            <>
+                                <th>Variant</th>
+                                <th className="text-right">Stock on Hand</th>
+                                <th className="text-right">
+                                    {/* The star stays until one box is filled in correctly. */}
+                                    <RequiredLabel
+                                        starOnly
+                                        required={
+                                            toAdjust.length === 0 || hasProblems
+                                        }
+                                    >
+                                        {takesOut
+                                            ? 'Take Out'
+                                            : 'Count on Shelf'}
+                                    </RequiredLabel>
+                                </th>
+                                <th className="text-right">After</th>
+                            </>
+                        }
+                    >
+                        {groupVariants(
+                            rows.map((row) => ({
+                                label: row.variant.label,
+                                choices: row.variant.choices,
+                                row,
+                            })),
+                        ).map((group) => (
+                            <Fragment key={group.name ?? 'all'}>
+                                {group.name && (
+                                    <GroupRow name={group.name} colSpan={4} />
+                                )}
+                                {group.items.map(
+                                    ({ variant: { row }, label }) => {
+                                        const { id } = row.variant;
+                                        const name = variantName(
+                                            details,
+                                            row.variant,
+                                        );
+                                        const amountProblem =
+                                            row.problem ?? refused[id]?.amount;
+
+                                        return (
+                                            <tr
+                                                key={id}
+                                                data-test="variant-row"
+                                                className="border-t border-slate-100 align-top [&>td]:px-3.5 [&>td]:py-2.25"
+                                            >
+                                                <td
+                                                    className={cn(
+                                                        group.name && 'pl-7!',
+                                                    )}
                                                 >
-                                                    <td
-                                                        className={cn(
-                                                            'py-3 pr-5',
-                                                            group.name
-                                                                ? 'pl-10'
-                                                                : 'pl-5',
-                                                        )}
-                                                    >
-                                                        <p className="font-bold text-slate-900">
-                                                            {details.product
-                                                                .has_options
-                                                                ? label
-                                                                : details
-                                                                      .product
-                                                                      .name}
-                                                        </p>
-                                                        {row.variant
-                                                            .estore_item_code && (
-                                                            <p className="font-mono text-xs text-slate-500">
-                                                                {
-                                                                    row.variant
-                                                                        .estore_item_code
-                                                                }
-                                                            </p>
-                                                        )}
-                                                    </td>
-                                                    <td className="px-5 py-3 text-right font-bold whitespace-nowrap text-slate-700">
-                                                        {formatUnits(
-                                                            row.variant
-                                                                .stock_on_hand,
-                                                            'Piece',
-                                                        )}
-                                                    </td>
-                                                    <td className="w-40 px-5 py-2">
-                                                        <input
-                                                            value={row.text}
-                                                            disabled={
-                                                                reason ===
-                                                                undefined
+                                                    <p className="font-semibold">
+                                                        {details.product
+                                                            .has_options
+                                                            ? label
+                                                            : details.product
+                                                                  .name}
+                                                    </p>
+                                                    {row.variant
+                                                        .estore_item_code && (
+                                                        <p className="text-[13px] text-slate-500">
+                                                            {
+                                                                row.variant
+                                                                    .estore_item_code
                                                             }
-                                                            onChange={(event) =>
-                                                                setData(
-                                                                    'amounts',
-                                                                    {
-                                                                        ...data.amounts,
-                                                                        [row
-                                                                            .variant
-                                                                            .id]:
-                                                                            wholeNumberInput(
+                                                        </p>
+                                                    )}
+                                                </td>
+                                                <td className="text-right leading-9.5 whitespace-nowrap">
+                                                    {formatUnits(
+                                                        row.variant
+                                                            .stock_on_hand,
+                                                        'Piece',
+                                                    )}
+                                                </td>
+                                                <td className="w-56">
+                                                    <input
+                                                        value={row.text}
+                                                        disabled={
+                                                            reason === undefined
+                                                        }
+                                                        title={
+                                                            reason === undefined
+                                                                ? 'Choose the reason first.'
+                                                                : undefined
+                                                        }
+                                                        onChange={(event) => {
+                                                            accept(id);
+                                                            setData('amounts', {
+                                                                ...data.amounts,
+                                                                [id]: wholeNumberInput(
+                                                                    event.target
+                                                                        .value,
+                                                                    1000000,
+                                                                ),
+                                                            });
+                                                        }}
+                                                        inputMode="numeric"
+                                                        placeholder={
+                                                            reason === undefined
+                                                                ? ''
+                                                                : '—'
+                                                        }
+                                                        data-test="amount"
+                                                        aria-label={`${takesOut ? 'Pieces to take out' : 'Count on shelf'} of ${name}`}
+                                                        aria-invalid={
+                                                            amountProblem
+                                                                ? true
+                                                                : undefined
+                                                        }
+                                                        className={cn(
+                                                            deliveryInputClasses,
+                                                            'ml-auto block w-28 text-right disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:shadow-none',
+                                                        )}
+                                                    />
+                                                    <InputError
+                                                        className="mt-1 text-right text-[13px]"
+                                                        message={amountProblem}
+                                                    />
+                                                    {row.asksCost && (
+                                                        <label className="mt-2 block text-right">
+                                                            <span className="block text-[13px] font-medium">
+                                                                <RequiredLabel
+                                                                    starOnly
+                                                                    required={
+                                                                        row.costMissing
+                                                                    }
+                                                                >
+                                                                    eStore price
+                                                                    per piece
+                                                                </RequiredLabel>
+                                                            </span>
+                                                            <span className="block text-[13px] text-slate-500">
+                                                                It was never
+                                                                delivered.
+                                                            </span>
+                                                            <input
+                                                                value={
+                                                                    data.costs[
+                                                                        id
+                                                                    ] ?? ''
+                                                                }
+                                                                onChange={(
+                                                                    event,
+                                                                ) => {
+                                                                    accept(id);
+                                                                    setData(
+                                                                        'costs',
+                                                                        {
+                                                                            ...data.costs,
+                                                                            [id]: priceInput(
                                                                                 event
                                                                                     .target
                                                                                     .value,
-                                                                                1000000,
                                                                             ),
-                                                                    },
-                                                                )
-                                                            }
-                                                            inputMode="numeric"
-                                                            placeholder="—"
-                                                            aria-label={`${reason?.removes_pieces === false ? 'Count on shelf' : 'Pieces to take out'} of ${variantName(details, row.variant)}`}
-                                                            className={cn(
-                                                                inputClasses,
-                                                                'h-10 text-right',
-                                                                row.problem &&
-                                                                    'border-red-300',
-                                                            )}
-                                                        />
-                                                        {row.asksCost && (
-                                                            <label className="mt-2 grid gap-1">
-                                                                <span className="text-xs font-bold text-slate-600">
-                                                                    Never
-                                                                    delivered:
-                                                                    eStore price
-                                                                    per piece
-                                                                </span>
-                                                                <input
-                                                                    value={
-                                                                        data
-                                                                            .costs[
-                                                                            row
-                                                                                .variant
-                                                                                .id
-                                                                        ] ?? ''
-                                                                    }
-                                                                    onChange={(
-                                                                        event,
-                                                                    ) =>
-                                                                        setData(
-                                                                            'costs',
-                                                                            {
-                                                                                ...data.costs,
-                                                                                [row
-                                                                                    .variant
-                                                                                    .id]:
-                                                                                    priceInput(
-                                                                                        event
-                                                                                            .target
-                                                                                            .value,
-                                                                                    ),
-                                                                            },
-                                                                        )
-                                                                    }
-                                                                    inputMode="decimal"
-                                                                    placeholder="₱0.00"
-                                                                    className={cn(
-                                                                        inputClasses,
-                                                                        'h-10 text-right',
-                                                                        row.costError &&
-                                                                            'border-red-300',
-                                                                    )}
-                                                                />
-                                                            </label>
-                                                        )}
-                                                        <InputError
-                                                            className="mt-1 text-right"
-                                                            message={
-                                                                row.problem ??
-                                                                row.costError
-                                                            }
-                                                        />
-                                                    </td>
-                                                    <td className="px-5 py-3 text-right font-black whitespace-nowrap">
-                                                        {row.after === null ? (
-                                                            <span className="text-slate-300">
-                                                                —
-                                                            </span>
-                                                        ) : (
-                                                            <span
-                                                                className={
-                                                                    row.after >
-                                                                    row.variant
-                                                                        .stock_on_hand
-                                                                        ? 'text-emerald-700'
-                                                                        : 'text-red-600'
+                                                                        },
+                                                                    );
+                                                                }}
+                                                                inputMode="decimal"
+                                                                placeholder="₱0.00"
+                                                                data-test="cost"
+                                                                aria-invalid={
+                                                                    refused[id]
+                                                                        ?.cost
+                                                                        ? true
+                                                                        : undefined
                                                                 }
-                                                            >
-                                                                {formatUnits(
-                                                                    row.after,
-                                                                    'Piece',
+                                                                className={cn(
+                                                                    deliveryInputClasses,
+                                                                    'mt-1 ml-auto block w-28 text-right',
                                                                 )}
-                                                            </span>
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            ),
-                                        )}
-                                    </Fragment>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                    <InputError message={errors.items} />
+                                                            />
+                                                            <InputError
+                                                                className="mt-1 text-[13px]"
+                                                                message={
+                                                                    refused[id]
+                                                                        ?.cost
+                                                                }
+                                                            />
+                                                        </label>
+                                                    )}
+                                                </td>
+                                                <td className="w-32 text-right leading-9.5 whitespace-nowrap">
+                                                    {row.after === null ? (
+                                                        <span className="text-slate-400">
+                                                            —
+                                                        </span>
+                                                    ) : (
+                                                        <span
+                                                            className={afterClasses(
+                                                                row,
+                                                            )}
+                                                        >
+                                                            {formatUnits(
+                                                                row.after,
+                                                                'Piece',
+                                                            )}
+                                                        </span>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        );
+                                    },
+                                )}
+                            </Fragment>
+                        ))}
+                    </WindowTable>
+                    <InputError className="mt-1.5" message={errors.items} />
                 </section>
 
                 {asksNote && (
                     <label className="grid gap-1.5">
-                        <span className="text-sm font-black text-slate-700">
-                            {goesUp
-                                ? 'Why are there more pieces?'
-                                : 'Describe what happened'}{' '}
-                            <span className="text-red-600">*</span>
+                        <span className="text-sm font-medium">
+                            <RequiredLabel starOnly required={note.length < 5}>
+                                {goesUp
+                                    ? 'Why are there more pieces?'
+                                    : 'Describe what happened'}
+                            </RequiredLabel>
                         </span>
                         <input
                             value={data.note}
-                            onChange={(event) =>
-                                setData('note', event.target.value)
-                            }
+                            onChange={(event) => {
+                                setData('note', event.target.value);
+                                form.clearErrors('note');
+                            }}
                             maxLength={200}
+                            data-test="note"
                             placeholder={
                                 goesUp
                                     ? 'e.g. Found 1 in the back room'
                                     : 'e.g. Found 2 mixed up with another size'
                             }
-                            className={cn(
-                                inputClasses,
-                                (noteTooShort || errors.note) &&
-                                    'border-red-300',
-                            )}
+                            aria-invalid={
+                                noteTooShort || errors.note ? true : undefined
+                            }
+                            className={deliveryInputClasses}
                         />
                         <InputError
+                            className="text-[13px]"
                             message={
                                 noteTooShort
                                     ? 'Write at least 5 characters.'
@@ -857,29 +1121,103 @@ function AdjustForm({
                 )}
             </div>
 
-            <StockDialogFooter
-                info={
-                    toAdjust.length === 0
-                        ? 'Nothing to adjust yet'
-                        : `${toAdjust.length} ${toAdjust.length === 1 ? 'variant' : 'variants'} to adjust`
-                }
-            >
-                <DialogClose className={secondaryButtonClassName}>
-                    Cancel
-                </DialogClose>
-                <button
-                    type="submit"
-                    disabled={processing || !canSave}
-                    className={primaryButtonClassName}
-                >
-                    {processing ? (
-                        <LoaderCircle size={16} className="animate-spin" />
-                    ) : (
-                        <ClipboardCheck size={16} />
+            <footer className="flex flex-col gap-3 border-t border-slate-200 px-6 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                <p
+                    role="status"
+                    data-test="adjust-status"
+                    className={cn(
+                        'flex min-w-0 items-center gap-1.75 text-sm leading-5.25 font-medium',
+                        missing !== null &&
+                            (reason && (hasProblems || noteTooShort)
+                                ? 'text-red-600'
+                                : 'text-amber-700'),
                     )}
-                    Save Adjustment
-                </button>
-            </StockDialogFooter>
+                >
+                    {missing === null ? (
+                        `${counted(toAdjust.length, 'variant', 'variants')} to adjust`
+                    ) : (
+                        <>
+                            <CircleAlert size={15} className="shrink-0" />
+                            {missing}
+                        </>
+                    )}
+                </p>
+                <div className="flex shrink-0 justify-end gap-2">
+                    <button
+                        type="button"
+                        onClick={() => unsaved.confirmDiscard(onClose)}
+                        className={cn(LINE_BUTTON, 'h-9.5 px-4 text-sm')}
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        data-test="save-adjustment"
+                        disabled={processing || missing !== null}
+                        className={cn(
+                            SOLID_BUTTON,
+                            'h-9.5 px-4 text-sm disabled:pointer-events-none disabled:opacity-45',
+                        )}
+                    >
+                        {processing ? (
+                            <LoaderCircle size={16} className="animate-spin" />
+                        ) : (
+                            <Save size={16} />
+                        )}
+                        {processing ? 'Saving...' : 'Save Adjustment'}
+                    </button>
+                </div>
+            </footer>
         </form>
+    );
+}
+
+/** The pieces after the adjustment: green when more, red when fewer. */
+function afterClasses(row: { addsPieces: boolean }): string {
+    return cn(
+        'font-semibold',
+        row.addsPieces ? 'text-green-700' : 'text-red-700',
+    );
+}
+
+/** One reason to choose; the chosen one is navy with a yellow dot. */
+function ReasonChoice({
+    label,
+    value,
+    chosen,
+    onChoose,
+}: {
+    label: ReactNode;
+    value: string;
+    chosen: boolean;
+    onChoose: () => void;
+}) {
+    return (
+        <label
+            data-test={`reason-${value}`}
+            className={cn(
+                'flex h-10 flex-auto cursor-pointer items-center justify-center gap-2 rounded-[10px] border px-3.5 text-sm font-medium whitespace-nowrap transition active:scale-[0.98] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-slate-400 has-[:focus-visible]:ring-offset-1',
+                chosen
+                    ? 'border-[#16397f] bg-[#16397f] text-white'
+                    : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-100',
+            )}
+        >
+            <input
+                type="radio"
+                name="reason"
+                checked={chosen}
+                onChange={onChoose}
+                className="sr-only"
+            />
+            <span
+                className={cn(
+                    'size-3.5 shrink-0 rounded-full',
+                    chosen
+                        ? 'border-4 border-[#FFD400]'
+                        : 'border-[1.5px] border-slate-300',
+                )}
+            />
+            {label}
+        </label>
     );
 }
