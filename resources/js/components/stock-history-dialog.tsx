@@ -522,7 +522,7 @@ function VariantChoice({
 }
 
 /** The day, with the time under it. */
-function When({ at }: { at: string | null }) {
+export function When({ at }: { at: string | null }) {
     if (at === null) {
         return <>—</>;
     }
