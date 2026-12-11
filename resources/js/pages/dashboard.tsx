@@ -10,9 +10,11 @@ import {
     Plus,
     Scale,
     ShoppingBag,
+    ShoppingCart,
     Truck,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { useState } from 'react';
 import DeliveryController from '@/actions/App/Http/Controllers/DeliveryController';
 import FreeUniformController from '@/actions/App/Http/Controllers/FreeUniformController';
 import OrderController from '@/actions/App/Http/Controllers/OrderController';
@@ -22,11 +24,15 @@ import SalesReportController from '@/actions/App/Http/Controllers/SalesReportCon
 import StockCorrectionController from '@/actions/App/Http/Controllers/StockCorrectionController';
 import DashboardSalesGraph from '@/components/dashboard-sales-graph';
 import type { SalesGraphData } from '@/components/dashboard-sales-graph';
-import PageHeader from '@/components/page-header';
-import StatusCard from '@/components/status-card';
-import type { StatusCardTone } from '@/components/status-card';
-import StockCards from '@/components/stock-cards';
-import type { StockCardsData } from '@/components/stock-cards';
+import {
+    Cards,
+    FigureCard,
+    LINE_BUTTON,
+    PageTop,
+    SOLID_BUTTON,
+} from '@/components/new-look';
+import Highlights, { StockWindow } from '@/components/stock-cards';
+import type { StockCardsData, StockWindowKey } from '@/components/stock-cards';
 import { greeting } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import type { Auth } from '@/types';
@@ -42,14 +48,15 @@ type QuickAction = {
     href: NonNullable<InertiaLinkProps['href']>;
     icon: LucideIcon;
     badge?: number;
-    /** The main job of the day: a blue tile. */
+    /** The main job of the day: the dark button. */
     main?: boolean;
 };
 
 /**
- * The Specialist's dashboard (6 Dec 2026, the user's approved picture):
- * Quick Actions, Today, the Sales graph and the Highlights. The School Admin
- * has their own (school-admin/dashboard).
+ * The Specialist's dashboard (6 Dec 2026; the new look from the approved
+ * picture, 11 Dec 2026): the quick actions in one row, four cards (Reorder
+ * now opens its window), the Sales graph and the Highlights. All of it fits
+ * 1536x730. The School Admin has their own (school-admin/dashboard).
  */
 export default function Dashboard({
     today: todayCounts,
@@ -59,14 +66,15 @@ export default function Dashboard({
     /** The order counts for today. */
     today: TodayCounts;
     salesGraph: SalesGraphData;
-    /** The Highlights (reorder, best seller, top buyer, preorders). */
+    /** Reorder now and the Highlights (best seller, top buyer, preorders). */
     stockCards: StockCardsData;
 }) {
     const { auth, menu_counts: counts } = usePage<{
         auth: Auth;
         menu_counts: Record<string, number> | null;
     }>().props;
-    const firstName = auth.user.name.split(' ')[0];
+    const [open, setOpen] = useState<StockWindowKey | null>(null);
+    const reorder = stockCards.low_stock.count;
 
     // Checks every 30 seconds for new orders, sales, the badges and notices
     // (the bell), without reloading the page.
@@ -79,13 +87,6 @@ export default function Dashboard({
             'notifications',
         ],
     });
-
-    const todayText = new Intl.DateTimeFormat('en-PH', {
-        weekday: 'long',
-        month: 'long',
-        day: 'numeric',
-        year: 'numeric',
-    }).format(new Date());
 
     const actions: QuickAction[] = [
         {
@@ -124,115 +125,116 @@ export default function Dashboard({
         },
     ];
 
-    const todayCards: {
-        label: string;
-        value: number;
-        icon: LucideIcon;
-        tone: StatusCardTone;
-    }[] = [
-        {
-            label: 'Orders Today',
-            value: todayCounts.orders_today,
-            icon: ShoppingBag,
-            tone: 'slate',
-        },
-        {
-            label: 'Pending Payment',
-            value: todayCounts.waiting_for_payment,
-            icon: Hourglass,
-            tone: 'amber',
-        },
-        {
-            label: 'Ready for Release',
-            value: todayCounts.ready_for_release,
-            icon: Package,
-            tone: 'blue',
-        },
-    ];
-
     return (
         <>
             <Head title="Dashboard" />
 
-            <div className="space-y-5">
-                <PageHeader
-                    title={`${greeting()}, ${firstName}`}
-                    description={`${todayText} · Orders, sales and stock`}
+            <div className="space-y-3.5">
+                <PageTop
+                    title={`${greeting()}, ${auth.user.name.split(' ')[0]}`}
                 />
 
-                <section className="space-y-2.5">
-                    <h2 className="text-sm font-black tracking-wide text-slate-700 uppercase">
-                        Quick Actions
-                    </h2>
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-                        {actions.map((action) => (
-                            <QuickActionTile
-                                key={action.label}
-                                action={action}
-                            />
-                        ))}
-                    </div>
-                </section>
+                <nav
+                    aria-label="Quick actions"
+                    className="grid grid-cols-2 gap-2.5 lg:grid-cols-3 xl:grid-cols-4 min-[93.75rem]:flex"
+                >
+                    {actions.map((action) => (
+                        <QuickActionButton key={action.label} action={action} />
+                    ))}
+                </nav>
 
-                <section className="space-y-2.5">
-                    <h2 className="text-sm font-black tracking-wide text-slate-700 uppercase">
-                        Today
-                    </h2>
-                    <div className="grid gap-4 sm:grid-cols-3">
-                        {todayCards.map((card) => (
-                            <StatusCard
-                                key={card.label}
-                                label={card.label}
-                                value={card.value.toLocaleString('en-PH')}
-                                icon={card.icon}
-                                tone={card.tone}
-                            />
-                        ))}
-                    </div>
-                </section>
+                <Cards>
+                    <FigureCard
+                        label="Orders today"
+                        value={todayCounts.orders_today.toLocaleString('en-PH')}
+                        detail={
+                            todayCounts.orders_today === 0
+                                ? 'no orders placed yet'
+                                : 'placed today'
+                        }
+                        icon={ShoppingBag}
+                        testId="card-today"
+                    />
+                    <FigureCard
+                        label="Pending payment"
+                        value={todayCounts.waiting_for_payment.toLocaleString(
+                            'en-PH',
+                        )}
+                        detail={
+                            todayCounts.waiting_for_payment === 0
+                                ? 'no orders to be paid'
+                                : 'not paid yet'
+                        }
+                        icon={Hourglass}
+                        testId="card-pending"
+                    />
+                    <FigureCard
+                        label="Ready for release"
+                        value={todayCounts.ready_for_release.toLocaleString(
+                            'en-PH',
+                        )}
+                        detail={
+                            todayCounts.ready_for_release === 0
+                                ? 'no orders to release'
+                                : 'paid, not picked up yet'
+                        }
+                        icon={Package}
+                        testId="card-release"
+                    />
+                    <FigureCard
+                        label="Reorder now"
+                        value={`${reorder.toLocaleString('en-PH')} ${reorder === 1 ? 'item' : 'items'}`}
+                        detail={
+                            reorder === 0
+                                ? 'all items above the reorder point'
+                                : 'at or below the reorder point'
+                        }
+                        icon={ShoppingCart}
+                        testId="card-reorder"
+                        onClick={() => setOpen('low_stock')}
+                    />
+                </Cards>
 
-                <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+                <div className="grid gap-3.5 xl:grid-cols-[minmax(0,1fr)_22.5rem]">
                     <DashboardSalesGraph data={salesGraph} />
-                    <StockCards data={stockCards} />
+                    <Highlights data={stockCards} onOpen={setOpen} />
                 </div>
             </div>
+
+            <StockWindow
+                open={open}
+                data={stockCards}
+                onClose={() => setOpen(null)}
+            />
         </>
     );
 }
 
-/** A Quick Actions tile: a big link with an icon, and a red count when there is work. */
-function QuickActionTile({ action }: { action: QuickAction }) {
+Dashboard.layout = { newLook: true };
+
+/** One quick action: a wide button to its page, with how many are waiting in yellow. */
+function QuickActionButton({ action }: { action: QuickAction }) {
     const Icon = action.icon;
 
     return (
         <Link
             href={action.href}
             className={cn(
-                'relative flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-3 text-center text-sm font-black shadow-sm transition hover:-translate-y-0.5 hover:shadow-md',
-                action.main
-                    ? 'border-[#0D6EFD] bg-[#0D6EFD] text-white hover:bg-blue-700'
-                    : 'border-slate-200 bg-white text-slate-900 hover:border-blue-200',
+                action.main ? SOLID_BUTTON : LINE_BUTTON,
+                // In one row, each as wide as its name needs.
+                'h-12 gap-1.5 rounded-xl px-1.5 text-sm sm:gap-2 min-[93.75rem]:flex-auto',
             )}
         >
+            <Icon size={17} className="shrink-0" />
+            <span className="truncate">{action.label}</span>
             {action.badge !== undefined && action.badge > 0 && (
                 <span
-                    className="absolute top-2 right-2.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-black text-white"
+                    className="flex h-5.25 min-w-5.25 shrink-0 items-center justify-center rounded-full bg-[#FFD400] px-1 text-xs font-bold text-[#0b1f4d] tabular-nums"
                     aria-label={`${action.badge} waiting`}
                 >
                     {action.badge > 99 ? '99+' : action.badge}
                 </span>
             )}
-            <span
-                className={cn(
-                    'flex size-10 items-center justify-center rounded-xl',
-                    action.main
-                        ? 'bg-white/20 text-white'
-                        : 'bg-blue-50 text-[#0D6EFD]',
-                )}
-            >
-                <Icon size={21} />
-            </span>
-            {action.label}
         </Link>
     );
 }

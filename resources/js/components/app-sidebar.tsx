@@ -781,7 +781,7 @@ export function StaffSidebarContent({
         return (
             <div className="flex h-full flex-col gap-6 bg-[#0b1f4d] px-4 py-5.5 text-white">
                 <SidebarBrand subtitle={workspaceName} newLook />
-                <div className="min-h-0 flex-1 overflow-y-auto">
+                <div className="min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:rgb(255_255_255/0.28)_transparent] overflow-y-auto">
                     <StaffMenu onNavigate={onNavigate} newLook />
                 </div>
             </div>

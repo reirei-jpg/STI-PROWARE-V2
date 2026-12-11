@@ -1,13 +1,13 @@
 import { Link, useForm, useHttp } from '@inertiajs/react';
 import {
     ArrowRight,
-    ChevronRight,
     FileText,
     LoaderCircle,
     Megaphone,
+    RotateCw,
+    ShoppingCart,
     Star,
     Timer,
-    TriangleAlert,
     UserRound,
     X,
 } from 'lucide-react';
@@ -20,6 +20,14 @@ import ProductAnnouncementController from '@/actions/App/Http/Controllers/Produc
 import ProductStockController from '@/actions/App/Http/Controllers/ProductStockController';
 import SalesReportController from '@/actions/App/Http/Controllers/SalesReportController';
 import InputError from '@/components/input-error';
+import {
+    BOX,
+    LINE_BUTTON,
+    SearchBar,
+    SOLID_BUTTON,
+    StatusTag,
+    Tabs,
+} from '@/components/new-look';
 import StaffTag from '@/components/staff-tag';
 import {
     Dialog,
@@ -94,152 +102,164 @@ export type StockCardsData = {
     };
 };
 
-type CardKey = 'low_stock' | 'best_sellers' | 'top_buyers' | 'preorder_slips';
+/** The window that is open: the Reorder now card's, or a Highlights row's. */
+export type StockWindowKey =
+    | 'low_stock'
+    | 'best_sellers'
+    | 'top_buyers'
+    | 'preorder_slips';
+
+const WINDOW_BUTTON = 'h-9.5 px-4 text-sm';
+
+const LIST_BUTTON = cn(LINE_BUTTON, 'h-8.5 shrink-0 px-3 text-[13.5px]');
+
+const FIELD =
+    'h-11 w-full rounded-[9px] border border-slate-300 bg-white px-3.5 text-[15px] font-medium text-slate-950 transition outline-none placeholder:font-normal placeholder:text-slate-400 hover:border-slate-400 focus:border-[#16397f] focus:ring-4 focus:ring-blue-100';
+
+const EMPTY = 'px-6 py-12 text-center text-sm text-slate-500';
+
+/** The place of a best seller or a top buyer. */
+const PLACE =
+    'flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold';
 
 /**
- * The Highlights on the Specialist's dashboard (6 Dec 2026, the user's
- * approved picture): Reorder Now, Best Seller This Month, Top Buyer and
- * Preorders as rows, each with View All, which opens its list; on Top buyers
- * the Specialist can tell the top buyers about a product in stock, and on
- * Preorders check which preorder slips are paid.
+ * The Highlights on the Specialist's dashboard (the new look from the
+ * approved picture, 11 Dec 2026): Best seller this month, Top buyer and
+ * Preorders as rows, each with View all, which opens its window
+ * (StockWindow). Reorder now is a card above.
  */
-export default function StockCards({ data }: { data: StockCardsData }) {
-    const [open, setOpen] = useState<CardKey | null>(null);
+export default function Highlights({
+    data,
+    onOpen,
+}: {
+    data: StockCardsData;
+    onOpen: (window: StockWindowKey) => void;
+}) {
     const top = data.best_sellers.items[0];
     const topBuyer = data.top_buyers.items[0];
-    const reorder = data.low_stock.count;
     const waiting = data.preorder_slips.all;
 
     return (
-        <>
-            <section className="flex flex-col rounded-3xl border border-slate-200 bg-white shadow-sm">
-                <h2 className="px-5 pt-4 pb-1 text-sm font-black tracking-wide text-slate-700 uppercase">
-                    Highlights
-                </h2>
-                <Row
-                    icon={TriangleAlert}
-                    iconClassName="bg-red-50 text-red-600"
-                    title="Reorder Now"
-                    value={`${reorder.toLocaleString('en-PH')} ${reorder === 1 ? 'Item' : 'Items'}`}
-                    valueClassName={reorder > 0 ? 'text-red-700' : undefined}
-                    empty={reorder === 0}
-                    detail={
-                        reorder === 0
-                            ? 'All items above Reorder Point'
-                            : 'At or below Reorder Point'
-                    }
-                    onOpen={() => setOpen('low_stock')}
-                />
-                <Row
-                    icon={Star}
-                    iconClassName="bg-blue-50 text-blue-600"
-                    title="Best Seller This Month"
-                    value={top ? top.product_name : 'None'}
-                    empty={!top}
-                    detail={
-                        top
-                            ? `${formatUnits(top.pieces, 'Piece')} sold`
-                            : 'No sales this month'
-                    }
-                    onOpen={() => setOpen('best_sellers')}
-                />
-                <Row
-                    icon={UserRound}
-                    iconClassName="bg-emerald-50 text-emerald-600"
-                    title="Top Buyer"
-                    value={topBuyer ? topBuyer.name : 'None'}
-                    empty={!topBuyer}
-                    detail={
-                        topBuyer
-                            ? `${formatPeso(topBuyer.spent_centavos)} spent · last 3 months`
-                            : 'No sales in the last 3 months'
-                    }
-                    onOpen={() => setOpen('top_buyers')}
-                />
-                <Row
-                    icon={Timer}
-                    iconClassName="bg-amber-50 text-amber-600"
-                    title="Preorders"
-                    value={`${waiting.toLocaleString('en-PH')} Pending`}
-                    empty={waiting === 0}
-                    detail={
-                        waiting === 0
-                            ? 'No preorders awaiting stock'
-                            : 'Awaiting stock'
-                    }
-                    onOpen={() => setOpen('preorder_slips')}
-                />
-            </section>
-
-            <Dialog
-                open={open !== null}
-                onOpenChange={(isOpen) =>
-                    !isOpen && confirmLeave(() => setOpen(null))
+        <section
+            data-test="highlights"
+            className={cn(BOX, 'flex min-w-0 flex-col px-5.5 pt-3.25 pb-1.5')}
+        >
+            <h2 className="text-base leading-5.5 font-semibold">Highlights</h2>
+            <Row
+                icon={Star}
+                title="Best seller this month"
+                value={top ? top.product_name : 'None'}
+                empty={!top}
+                detail={
+                    top
+                        ? `${formatUnits(top.pieces, 'Piece')} sold`
+                        : 'no sales this month'
                 }
-            >
-                <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden rounded-3xl border-slate-200 p-0 sm:max-w-2xl [&>button:last-child]:hidden">
-                    {open === 'low_stock' && <LowStockList data={data} />}
-                    {open === 'best_sellers' && <BestSellerList data={data} />}
-                    {open === 'preorder_slips' && (
-                        <PreorderSlipsList counts={data.preorder_slips} />
-                    )}
-                    {open === 'top_buyers' && (
-                        <TopBuyersList
-                            data={data}
-                            onSent={() => setOpen(null)}
-                        />
-                    )}
-                </DialogContent>
-            </Dialog>
-        </>
+                testId="open-best-sellers"
+                onOpen={() => onOpen('best_sellers')}
+            />
+            <Row
+                icon={UserRound}
+                title="Top buyer, last 3 months"
+                value={topBuyer ? topBuyer.name : 'None'}
+                empty={!topBuyer}
+                detail={
+                    topBuyer
+                        ? `${formatPeso(topBuyer.spent_centavos)} spent`
+                        : 'no sales yet'
+                }
+                testId="open-top-buyers"
+                onOpen={() => onOpen('top_buyers')}
+            />
+            <Row
+                icon={Timer}
+                title="Preorders"
+                value={`${waiting.toLocaleString('en-PH')} pending`}
+                empty={waiting === 0}
+                detail={
+                    waiting === 0
+                        ? 'no preorders awaiting stock'
+                        : 'awaiting stock'
+                }
+                testId="open-preorders"
+                onOpen={() => onOpen('preorder_slips')}
+            />
+        </section>
     );
 }
 
-/** One Highlights row: icon, small label, bold value, one line and View All. */
+/**
+ * The window of the Reorder now card or of a Highlights row: on Top Buyers
+ * the Specialist can tell the top buyers about a product in stock, and on
+ * Preorders check which preorder slips are paid.
+ */
+export function StockWindow({
+    open,
+    data,
+    onClose,
+}: {
+    open: StockWindowKey | null;
+    data: StockCardsData;
+    onClose: () => void;
+}) {
+    return (
+        <Dialog
+            open={open !== null}
+            onOpenChange={(isOpen) => !isOpen && confirmLeave(onClose)}
+        >
+            <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden rounded-[22px] border-slate-200 p-0 sm:max-w-2xl [&>button:last-child]:hidden">
+                {open === 'low_stock' && <LowStockList data={data} />}
+                {open === 'best_sellers' && <BestSellerList data={data} />}
+                {open === 'preorder_slips' && (
+                    <PreorderSlipsList counts={data.preorder_slips} />
+                )}
+                {open === 'top_buyers' && (
+                    <TopBuyersList data={data} onSent={onClose} />
+                )}
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** One Highlights row: icon, small label, bold value, one line and View all. */
 function Row({
     icon: Icon,
-    iconClassName,
     title,
     value,
-    valueClassName,
     empty,
     detail,
+    testId,
     onOpen,
 }: {
     icon: LucideIcon;
-    iconClassName: string;
     title: string;
     value: string;
-    valueClassName?: string;
     /** Nothing to show yet: the value is grey. */
     empty: boolean;
     detail: string;
+    testId: string;
     onOpen: () => void;
 }) {
     return (
-        <div className="flex flex-1 items-center gap-2.5 border-t border-slate-100 px-5 py-1.5 first-of-type:border-t-0">
-            <span
-                className={cn(
-                    'flex size-9 shrink-0 items-center justify-center rounded-xl',
-                    iconClassName,
-                )}
-            >
+        <div className="flex flex-1 items-center gap-3 border-t border-slate-100 py-2.5 first-of-type:border-t-0">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-slate-100">
                 <Icon size={18} />
             </span>
             <div className="min-w-0 flex-1">
-                <p className="text-[11px] leading-4 font-black tracking-wide text-slate-500 uppercase">
+                <p className="truncate text-[13px] leading-4.25 text-slate-500">
                     {title}
                 </p>
                 <p
                     className={cn(
-                        'truncate text-base leading-5 font-black text-slate-900',
-                        empty ? 'text-slate-400' : valueClassName,
+                        'truncate text-[15.5px] leading-5.25 font-semibold',
+                        empty && 'text-slate-400',
                     )}
+                    title={value}
                 >
                     {value}
                 </p>
                 <p
-                    className="truncate text-xs leading-4 text-slate-500"
+                    className="truncate text-[13px] leading-4.25 text-slate-500"
                     title={detail}
                 >
                     {detail}
@@ -248,34 +268,42 @@ function Row({
             <button
                 type="button"
                 onClick={onOpen}
-                aria-label={`View All: ${title}`}
-                className="inline-flex shrink-0 items-center rounded-lg border border-blue-200 bg-blue-50 py-1 pr-1.5 pl-2.5 text-xs font-black text-blue-700 transition hover:bg-blue-100"
+                aria-label={`View all: ${title}`}
+                data-test={testId}
+                className={cn(LINE_BUTTON, 'h-8 shrink-0 px-3 text-[13.5px]')}
             >
-                View All
-                <ChevronRight size={14} />
+                View all
+                <ArrowRight size={14} />
             </button>
         </div>
     );
 }
 
 function ListHeader({
+    icon: Icon,
     title,
     description,
 }: {
+    icon: LucideIcon;
     title: string;
     description: string;
 }) {
     return (
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
-            <div>
-                <DialogTitle className="text-lg font-black text-slate-900">
-                    {title}
-                </DialogTitle>
-                <DialogDescription className="text-sm text-slate-500">
-                    {description}
-                </DialogDescription>
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4.5">
+            <div className="flex items-start gap-3">
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-slate-100">
+                    <Icon size={21} />
+                </span>
+                <div>
+                    <DialogTitle className="text-lg font-semibold">
+                        {title}
+                    </DialogTitle>
+                    <DialogDescription className="text-sm text-slate-500">
+                        {description}
+                    </DialogDescription>
+                </div>
             </div>
-            <DialogClose className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
+            <DialogClose className="flex size-10 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
                 <X size={20} />
                 <span className="sr-only">Close</span>
             </DialogClose>
@@ -285,17 +313,14 @@ function ListHeader({
 
 function ListFooter({ children }: { children: ReactNode }) {
     return (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/60 px-6 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-6 py-3.5">
             {children}
-            <DialogClose className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50">
+            <DialogClose className={cn(LINE_BUTTON, WINDOW_BUTTON)}>
                 Close
             </DialogClose>
         </div>
     );
 }
-
-const footerLink =
-    'inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-blue-700 shadow-sm transition hover:bg-blue-50';
 
 function LowStockList({ data }: { data: StockCardsData }) {
     const { count, items } = data.low_stock;
@@ -303,14 +328,13 @@ function LowStockList({ data }: { data: StockCardsData }) {
     return (
         <>
             <ListHeader
+                icon={ShoppingCart}
                 title="Reorder Now"
                 description={`${count} ${count === 1 ? 'item' : 'items'} at or below the Reorder Point, the emptiest first. Order more in the eStore; See stock shows how many to order.`}
             />
             <div className="min-h-0 flex-1 overflow-y-auto">
                 {items.length === 0 ? (
-                    <p className="px-6 py-12 text-center text-sm text-slate-500">
-                        Nothing needs reordering.
-                    </p>
+                    <p className={EMPTY}>Nothing needs reordering.</p>
                 ) : (
                     <ul className="divide-y divide-slate-100">
                         {items.map((item) => (
@@ -319,14 +343,14 @@ function LowStockList({ data }: { data: StockCardsData }) {
                                 className="flex items-center justify-between gap-3 px-6 py-3.5"
                             >
                                 <div className="min-w-0">
-                                    <p className="truncate font-black text-slate-900">
+                                    <p className="truncate font-semibold">
                                         {item.product_name}
                                     </p>
                                     <p
                                         className={cn(
                                             'text-sm',
                                             item.out_of_stock
-                                                ? 'font-bold text-red-600'
+                                                ? 'font-medium text-red-700'
                                                 : 'text-amber-700',
                                         )}
                                     >
@@ -340,7 +364,7 @@ function LowStockList({ data }: { data: StockCardsData }) {
                                     href={ProductStockController.choose({
                                         query: { product: item.product_id },
                                     })}
-                                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-sm font-black text-blue-700 transition hover:bg-blue-100"
+                                    className={LIST_BUTTON}
                                 >
                                     See stock
                                 </Link>
@@ -366,12 +390,13 @@ function BestSellerList({ data }: { data: StockCardsData }) {
     return (
         <>
             <ListHeader
+                icon={Star}
                 title="Best Sellers This Month"
                 description={`By pieces released since ${formatDateOrdered(from)}.`}
             />
             <div className="min-h-0 flex-1 overflow-y-auto">
                 {items.length === 0 ? (
-                    <p className="px-6 py-12 text-center text-sm text-slate-500">
+                    <p className={EMPTY}>
                         Nothing has been released this month yet.
                     </p>
                 ) : (
@@ -381,13 +406,11 @@ function BestSellerList({ data }: { data: StockCardsData }) {
                                 key={item.product_id}
                                 className="flex items-center gap-4 px-6 py-3.5"
                             >
-                                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-sm font-black text-emerald-700">
-                                    {index + 1}
-                                </span>
-                                <span className="min-w-0 flex-1 truncate font-black text-slate-900">
+                                <span className={PLACE}>{index + 1}</span>
+                                <span className="min-w-0 flex-1 truncate font-semibold">
                                     {item.product_name}
                                 </span>
-                                <span className="shrink-0 text-sm font-bold text-slate-600">
+                                <span className="shrink-0 text-sm text-slate-500 tabular-nums">
                                     {formatUnits(item.pieces, 'Piece')}
                                 </span>
                             </li>
@@ -400,7 +423,7 @@ function BestSellerList({ data }: { data: StockCardsData }) {
                     href={SalesReportController.index({
                         query: { tab: 'sold' },
                     })}
-                    className={footerLink}
+                    className={cn(SOLID_BUTTON, WINDOW_BUTTON)}
                 >
                     See Sales Report
                     <ArrowRight size={15} />
@@ -466,20 +489,22 @@ function TopBuyersList({
             <>
                 {unsaved.prompt}
                 <ListHeader
+                    icon={Megaphone}
                     title="Tell top buyers about a product"
                     description="They get a notice in PROWARE and a notification on their phone. A product can be announced once a day."
                 />
                 <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
                     <label className="grid gap-1.5">
-                        <span className="text-sm font-black text-slate-700">
+                        <span className="text-sm font-medium">
                             Product in stock
                         </span>
                         <select
                             value={form.data.product_id}
-                            onChange={(event) =>
-                                form.setData('product_id', event.target.value)
-                            }
-                            className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                            onChange={(event) => {
+                                form.setData('product_id', event.target.value);
+                                form.clearErrors('product_id');
+                            }}
+                            className={FIELD}
                         >
                             <option value="">Choose a product…</option>
                             {products.map((product) => (
@@ -503,27 +528,20 @@ function TopBuyersList({
                         <InputError message={form.errors.product_id} />
                     </label>
 
-                    <div className="grid gap-1.5">
-                        <span className="text-sm font-black text-slate-700">
-                            Tell
-                        </span>
-                        <div className="flex flex-wrap gap-2">
-                            {sizes.map((size) => (
-                                <button
-                                    key={size}
-                                    type="button"
-                                    onClick={() => form.setData('top', size)}
-                                    className={cn(
-                                        'rounded-xl border px-4 py-2 text-sm font-black transition',
-                                        form.data.top === size
-                                            ? 'border-blue-300 bg-blue-50 text-blue-700'
-                                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
-                                    )}
-                                >
-                                    Top {size} buyers
-                                </button>
-                            ))}
-                        </div>
+                    <div className="grid justify-items-start gap-1.5">
+                        <span className="text-sm font-medium">Tell</span>
+                        <Tabs
+                            label="How many of the top buyers"
+                            options={sizes.map((size) => ({
+                                value: String(size),
+                                label: `Top ${size} buyers`,
+                            }))}
+                            value={String(form.data.top)}
+                            testId="tell-top"
+                            onChange={(size) =>
+                                form.setData('top', Number(size))
+                            }
+                        />
                         <span className="text-xs text-slate-500">
                             {buyers_count < form.data.top
                                 ? `Only ${buyers_count} ${buyers_count === 1 ? 'buyer has' : 'buyers have'} bought in the last 3 months, so ${buyers_count === 1 ? 'that one gets' : 'they all get'} it.`
@@ -533,7 +551,7 @@ function TopBuyersList({
                     </div>
 
                     <label className="grid gap-1.5">
-                        <span className="text-sm font-black text-slate-700">
+                        <span className="text-sm font-medium">
                             Note (optional)
                         </span>
                         <input
@@ -544,16 +562,16 @@ function TopBuyersList({
                                 form.setData('note', event.target.value)
                             }
                             placeholder="e.g. Limited stock."
-                            className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm outline-none placeholder:font-normal placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                            className={FIELD}
                         />
                         <InputError message={form.errors.note} />
                     </label>
 
-                    <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-4">
-                        <p className="text-xs font-black tracking-wide text-blue-700 uppercase">
+                    <div className="rounded-[14px] border border-slate-200 bg-slate-50 p-4">
+                        <p className="text-[13px] text-slate-500">
                             What they will see
                         </p>
-                        <p className="mt-1.5 font-black text-slate-900">
+                        <p className="mt-1 font-semibold">
                             New in the store:{' '}
                             {chosen ? chosen.product_name : '…'}
                         </p>
@@ -564,12 +582,16 @@ function TopBuyersList({
                         </p>
                     </div>
                 </div>
-                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-6 py-3">
+                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 px-6 py-3.5">
                     <button
                         type="button"
                         onClick={() => setTelling(false)}
                         disabled={form.processing}
-                        className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-60"
+                        className={cn(
+                            LINE_BUTTON,
+                            WINDOW_BUTTON,
+                            'disabled:opacity-60',
+                        )}
                     >
                         Back
                     </button>
@@ -577,7 +599,12 @@ function TopBuyersList({
                         type="button"
                         onClick={send}
                         disabled={form.processing}
-                        className="inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-60"
+                        data-test="send-to-buyers"
+                        className={cn(
+                            SOLID_BUTTON,
+                            WINDOW_BUTTON,
+                            'disabled:opacity-60',
+                        )}
                     >
                         {form.processing ? (
                             <LoaderCircle size={15} className="animate-spin" />
@@ -595,12 +622,13 @@ function TopBuyersList({
     return (
         <>
             <ListHeader
+                icon={UserRound}
                 title="Top Buyers"
                 description={`Who spent the most on released orders since ${formatDateOrdered(from)} (${buyers_count} ${buyers_count === 1 ? 'buyer' : 'buyers'} in all).`}
             />
             <div className="min-h-0 flex-1 overflow-y-auto">
                 {items.length === 0 ? (
-                    <p className="px-6 py-12 text-center text-sm text-slate-500">
+                    <p className={EMPTY}>
                         No orders were released in the last 3 months.
                     </p>
                 ) : (
@@ -610,11 +638,9 @@ function TopBuyersList({
                                 key={buyer.user_id}
                                 className="flex items-center gap-4 px-6 py-3.5"
                             >
-                                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-sm font-black text-blue-700">
-                                    {index + 1}
-                                </span>
+                                <span className={PLACE}>{index + 1}</span>
                                 <div className="min-w-0 flex-1">
-                                    <p className="truncate font-black text-slate-900">
+                                    <p className="truncate font-semibold">
                                         {buyer.name}
                                     </p>
                                     <p className="truncate text-xs text-slate-500">
@@ -622,7 +648,7 @@ function TopBuyersList({
                                     </p>
                                 </div>
                                 <div className="shrink-0 text-right">
-                                    <p className="font-black text-slate-900">
+                                    <p className="font-semibold tabular-nums">
                                         {formatPeso(buyer.spent_centavos)}
                                     </p>
                                     <p className="text-xs text-slate-500">
@@ -638,21 +664,28 @@ function TopBuyersList({
                     </ol>
                 )}
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/60 px-6 py-3">
-                <span className="text-xs text-slate-500">
-                    {last
-                        ? `Last sent: ${last.product_name} to ${last.recipients} ${last.recipients === 1 ? 'buyer' : 'buyers'}, ${formatDateTime(last.sent_at)}${last.sent_by ? ` by ${last.sent_by}` : ''}.`
-                        : 'Nothing announced yet.'}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-6 py-3.5">
+                <span className="min-w-50 flex-1 text-xs text-slate-500">
+                    {items.length > 0 && products.length === 0
+                        ? 'No product is in stock, so there is nothing to tell them about.'
+                        : last
+                          ? `Last sent: ${last.product_name} to ${last.recipients} ${last.recipients === 1 ? 'buyer' : 'buyers'}, ${formatDateTime(last.sent_at)}${last.sent_by ? ` by ${last.sent_by}` : ''}.`
+                          : 'Nothing announced yet.'}
                 </span>
                 <div className="flex gap-2">
-                    <DialogClose className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50">
+                    <DialogClose className={cn(LINE_BUTTON, WINDOW_BUTTON)}>
                         Close
                     </DialogClose>
                     <button
                         type="button"
                         disabled={items.length === 0 || products.length === 0}
                         onClick={() => setTelling(true)}
-                        className="inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-60"
+                        data-test="tell-top-buyers"
+                        className={cn(
+                            SOLID_BUTTON,
+                            WINDOW_BUTTON,
+                            'disabled:pointer-events-none disabled:opacity-40',
+                        )}
                     >
                         <Megaphone size={15} />
                         Tell top buyers
@@ -726,6 +759,7 @@ function PreorderSlipsList({
     const [page, setPage] = useState(1);
     const [result, setResult] = useState<PreorderSlipPage | null>(null);
     const [failed, setFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
     const latest = useRef(0);
     const counts = result?.counts ?? initialCounts;
 
@@ -755,68 +789,75 @@ function PreorderSlipsList({
         return () => window.clearTimeout(timer);
         // `http` changes on every render; only these should reload.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [tab, search, page]);
+    }, [tab, search, page, attempt]);
 
     const buyers = result?.data ?? [];
 
     return (
         <>
             <ListHeader
+                icon={Timer}
                 title="Preorders"
                 description="Preorders waiting for their items, by buyer, unpaid first. The cashier records the payments; View slip opens the slip."
             />
             <div className="space-y-3 border-b border-slate-100 px-6 py-4">
-                <div className="flex flex-wrap gap-2">
-                    {slipTabs.map((item) => (
-                        <button
-                            key={item.key}
-                            type="button"
-                            onClick={() => {
-                                setTab(item.key);
-                                setPage(1);
-                            }}
-                            className={cn(
-                                'rounded-xl border px-3.5 py-2 text-sm font-black transition',
-                                tab === item.key
-                                    ? 'border-[#0D6EFD] bg-[#0D6EFD] text-white'
-                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-                            )}
-                        >
-                            {item.label} (
-                            {counts[item.key].toLocaleString('en-PH')})
-                        </button>
-                    ))}
-                </div>
-                <input
-                    type="search"
-                    value={search}
-                    onChange={(event) => {
-                        setSearch(event.target.value);
+                <Tabs
+                    label="Preorder slips"
+                    options={slipTabs.map((item) => ({
+                        value: item.key,
+                        label: item.label,
+                        count: counts[item.key],
+                    }))}
+                    value={tab}
+                    testId="slips"
+                    onChange={(key) => {
+                        setTab(key);
                         setPage(1);
                     }}
-                    maxLength={120}
+                />
+                <SearchBar
+                    value={search}
+                    onChange={(value) => {
+                        setSearch(value);
+                        setPage(1);
+                    }}
+                    loading={search !== '' && http.processing}
+                    found={failed || result === null ? null : result.total}
                     placeholder="Search slip number, OR# or buyer name"
-                    aria-label="Search slip number, OR# or buyer name"
-                    className="h-10 w-full rounded-xl border border-slate-200 px-3.5 text-sm text-slate-900 outline-none focus:border-[#0D6EFD] focus:ring-2 focus:ring-blue-100"
+                    label="Search slip number, OR# or buyer name"
                 />
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto">
                 {failed ? (
-                    <p className="px-6 py-12 text-center text-sm text-red-600">
+                    <div
+                        role="alert"
+                        className="flex flex-col items-center gap-3 px-6 py-12 text-center text-sm font-medium text-red-700"
+                    >
                         The slips could not be loaded. Check the connection,
                         then try again.
-                    </p>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setFailed(false);
+                                setAttempt(attempt + 1);
+                            }}
+                            className={LIST_BUTTON}
+                        >
+                            <RotateCw size={14} />
+                            Try again
+                        </button>
+                    </div>
                 ) : result === null ? (
                     <div className="space-y-3 px-6 py-5">
                         {[0, 1, 2].map((key) => (
                             <div
                                 key={key}
-                                className="h-16 animate-pulse rounded-2xl bg-slate-100"
+                                className="h-16 animate-pulse rounded-[14px] bg-slate-100"
                             />
                         ))}
                     </div>
                 ) : buyers.length === 0 ? (
-                    <p className="px-6 py-12 text-center text-sm text-slate-500">
+                    <p className={EMPTY}>
                         {search.trim() !== ''
                             ? `No slip, OR# or buyer in ${slipTabs.find((item) => item.key === tab)?.label} matches "${search.trim()}".`
                             : tab === 'to_verify'
@@ -835,10 +876,10 @@ function PreorderSlipsList({
                         {buyers.map((buyer) => (
                             <li
                                 key={buyer.buyer_id}
-                                className="overflow-hidden rounded-2xl border border-slate-200"
+                                className="overflow-hidden rounded-[14px] border border-slate-200"
                             >
                                 <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-4 py-3">
-                                    <p className="flex flex-wrap items-center gap-1.5 font-black text-slate-900">
+                                    <p className="flex flex-wrap items-center gap-1.5 font-semibold">
                                         {buyer.buyer_name}
                                         {buyer.is_staff && <StaffTag />}
                                         {buyer.buyer_id_number && (
@@ -847,18 +888,17 @@ function PreorderSlipsList({
                                             </span>
                                         )}
                                     </p>
-                                    <span
-                                        className={cn(
-                                            'rounded-full px-2.5 py-0.5 text-xs font-black ring-1',
+                                    <StatusTag
+                                        tone={
                                             buyer.unpaid_slips > 0
-                                                ? 'bg-amber-50 text-amber-700 ring-amber-200'
-                                                : 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-                                        )}
+                                                ? 'amber'
+                                                : 'green'
+                                        }
                                     >
                                         {buyer.unpaid_slips > 0
                                             ? `Not paid: ${formatPeso(buyer.unpaid_centavos)}`
                                             : 'All paid'}
-                                    </span>
+                                    </StatusTag>
                                 </div>
                                 <ul className="divide-y divide-slate-100">
                                     {buyer.slips.map((row) => (
@@ -867,13 +907,13 @@ function PreorderSlipsList({
                                             className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
                                         >
                                             <div className="min-w-0 space-y-0.5">
-                                                <p className="text-sm font-bold text-slate-800">
+                                                <p className="text-sm font-medium">
                                                     {row.product_name}:{' '}
                                                     {row.items}
                                                 </p>
                                                 <p className="text-sm text-slate-500">
                                                     {row.number} ·{' '}
-                                                    <span className="font-black text-slate-900">
+                                                    <span className="font-semibold text-slate-950">
                                                         {formatPeso(
                                                             row.amount_centavos,
                                                         )}
@@ -881,14 +921,14 @@ function PreorderSlipsList({
                                                     ·{' '}
                                                     {row.paid ? (
                                                         <>
-                                                            <span className="font-bold text-emerald-700">
+                                                            <span className="font-medium text-green-700">
                                                                 Paid{' '}
                                                                 {formatDateOrdered(
                                                                     row.paid_on,
                                                                 )}
                                                             </span>
                                                             {row.or_number && (
-                                                                <span className="font-mono font-bold text-slate-800">
+                                                                <span className="font-medium text-slate-950">
                                                                     {' '}
                                                                     · OR#{' '}
                                                                     {
@@ -898,7 +938,7 @@ function PreorderSlipsList({
                                                             )}
                                                         </>
                                                     ) : (
-                                                        <span className="font-bold text-amber-700">
+                                                        <span className="font-medium text-amber-700">
                                                             {row.pay_until ===
                                                             null
                                                                 ? 'Pending payment'
@@ -917,7 +957,10 @@ function PreorderSlipsList({
                                                         },
                                                     }).url
                                                 }
-                                                className="inline-flex h-9 shrink-0 items-center gap-1.5 self-start rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-black text-blue-700 transition hover:bg-blue-50 sm:self-auto"
+                                                className={cn(
+                                                    LIST_BUTTON,
+                                                    'self-start sm:self-auto',
+                                                )}
                                             >
                                                 <FileText size={14} />
                                                 View slip
@@ -937,7 +980,7 @@ function PreorderSlipsList({
                             type="button"
                             disabled={page <= 1 || http.processing}
                             onClick={() => setPage(page - 1)}
-                            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-black text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"
+                            className={cn(LIST_BUTTON, 'disabled:opacity-40')}
                         >
                             Previous
                         </button>
@@ -950,7 +993,7 @@ function PreorderSlipsList({
                                 page >= result.last_page || http.processing
                             }
                             onClick={() => setPage(page + 1)}
-                            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-black text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"
+                            className={cn(LIST_BUTTON, 'disabled:opacity-40')}
                         >
                             Next
                         </button>

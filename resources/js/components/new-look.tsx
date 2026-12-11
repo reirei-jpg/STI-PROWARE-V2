@@ -173,6 +173,18 @@ export function FigureCard({
     );
 }
 
+/** The grey row of Tabs, and one choice in it. */
+export const TAB_ROW =
+    'inline-flex max-w-full flex-wrap rounded-[10px] bg-slate-100 p-0.75';
+
+export const tabClassName = (active: boolean) =>
+    cn(
+        'inline-flex h-7.5 items-center gap-1.5 rounded-lg px-2.75 text-sm font-medium whitespace-nowrap transition outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-wait',
+        active
+            ? 'bg-white text-slate-950 shadow-[0_1px_2px_rgba(15,23,42,0.14)]'
+            : 'text-slate-500 hover:text-slate-950',
+    );
+
 /** A few choices in one grey row; the chosen one is white. */
 export function Tabs<Value extends string>({
     label,
@@ -195,11 +207,7 @@ export function Tabs<Value extends string>({
     onChange: (value: Value) => void;
 }) {
     return (
-        <div
-            role="group"
-            aria-label={label}
-            className="inline-flex max-w-full flex-wrap rounded-[10px] bg-slate-100 p-0.75"
-        >
+        <div role="group" aria-label={label} className={TAB_ROW}>
             {options.map((option) => {
                 const active = option.value === value;
 
@@ -211,12 +219,7 @@ export function Tabs<Value extends string>({
                         aria-pressed={active}
                         disabled={busy !== null}
                         onClick={() => !active && onChange(option.value)}
-                        className={cn(
-                            'inline-flex h-7.5 items-center gap-1.5 rounded-lg px-2.75 text-sm font-medium whitespace-nowrap transition outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-wait',
-                            active
-                                ? 'bg-white text-slate-950 shadow-[0_1px_2px_rgba(15,23,42,0.14)]'
-                                : 'text-slate-500 hover:text-slate-950',
-                        )}
+                        className={tabClassName(active)}
                     >
                         {busy === option.value && (
                             <LoaderCircle size={14} className="animate-spin" />
