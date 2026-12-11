@@ -1,17 +1,16 @@
 import { Head, Link, router } from '@inertiajs/react';
-import {
-    Banknote,
-    ClipboardCheck,
-    LoaderCircle,
-    Search,
-    SearchX,
-} from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { Banknote, ClipboardCheck, SearchX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
 import CashierController from '@/actions/App/Http/Controllers/CashierController';
 import CashierRecordsController from '@/actions/App/Http/Controllers/CashierRecordsController';
 import BuyerCircle from '@/components/buyer-circle';
+import {
+    ListFigure,
+    ListTop,
+    NothingHere,
+    PillGroup,
+    RoundSearch,
+} from '@/components/cashier-list';
 import Pagination from '@/components/pagination';
 import StaffTag from '@/components/staff-tag';
 import { NAVY_BUTTON, SOFT_BOX } from '@/lib/cashier-look';
@@ -115,98 +114,44 @@ export default function PendingPayment({
         <>
             <Head title="Pending Payment" />
 
-            <section className={cn(SOFT_BOX, '-mt-3.5 overflow-hidden')}>
-                <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 bg-[linear-gradient(115deg,#0b1f4d_0%,#16397f_55%,#2160c9_100%)] px-5 py-3.5 text-white sm:px-7">
-                    <div>
-                        <h1 className="text-[21px] leading-snug font-black">
-                            Pending Payment
-                        </h1>
-                        <p
-                            data-test="pending-summary"
-                            className="text-[13.5px] font-semibold text-white/80"
-                        >
-                            {count === 0
-                                ? `No ${tab.many} are waiting.`
-                                : currentSearch !== ''
-                                  ? `${pending.total.toLocaleString('en-PH')} of ${waiting} found.`
-                                  : `${waiting} waiting.${count > 1 ? ' The longest waiting is first.' : ''}`}
-                        </p>
-                    </div>
-                    <div className="sm:text-right">
-                        <p className="text-[13px] font-bold text-white/80">
-                            Total
-                        </p>
-                        <p
-                            data-test="pending-total"
-                            className="text-[26px] leading-tight font-black whitespace-nowrap text-[#FFD400]"
-                        >
-                            {formatPeso(centavos)}
-                        </p>
-                    </div>
-                </header>
+            <section className={cn(SOFT_BOX, '-mt-3.5')}>
+                <ListTop
+                    title="Pending Payment"
+                    detail={
+                        count === 0
+                            ? `No ${tab.many} are waiting.`
+                            : currentSearch !== ''
+                              ? `${pending.total.toLocaleString('en-PH')} of ${waiting} found.`
+                              : `${waiting} waiting.${count > 1 ? ' The longest waiting is first.' : ''}`
+                    }
+                >
+                    <ListFigure label="Total" main>
+                        {formatPeso(centavos)}
+                    </ListFigure>
+                </ListTop>
 
                 <div className="space-y-3 px-5 pt-4 pb-3 sm:px-7">
-                    <div
-                        role="group"
-                        aria-label="Show"
-                        className="inline-flex max-w-full overflow-x-auto rounded-full bg-slate-200/70 p-1"
-                    >
-                        {tabs.map(({ value, label }) => {
-                            const active = value === currentShow;
+                    <PillGroup
+                        label="Slips shown"
+                        testId="tab"
+                        value={currentShow}
+                        onChange={(value) => visit(value, search)}
+                        options={tabs.map(({ value, label }) => ({
+                            value,
+                            label,
+                            count: counts[value].count,
+                        }))}
+                    />
 
-                            return (
-                                <button
-                                    key={value}
-                                    type="button"
-                                    data-test={`tab-${value}`}
-                                    aria-pressed={active}
-                                    onClick={() =>
-                                        !active && visit(value, search)
-                                    }
-                                    className={cn(
-                                        'inline-flex h-9.5 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-black whitespace-nowrap transition outline-none focus-visible:ring-4 focus-visible:ring-blue-200 active:scale-[0.98] sm:gap-2 sm:px-4.5 sm:text-sm',
-                                        active
-                                            ? 'bg-[#16397f] text-white shadow-[0_6px_14px_-6px_rgba(15,42,99,0.6)]'
-                                            : 'text-slate-600 hover:bg-white hover:text-slate-900',
-                                    )}
-                                >
-                                    {label}
-                                    <span
-                                        className={cn(
-                                            'rounded-full px-2 py-px text-[12.5px]',
-                                            active
-                                                ? 'bg-white/20'
-                                                : 'bg-white text-slate-700',
-                                        )}
-                                    >
-                                        {counts[value].count.toLocaleString(
-                                            'en-PH',
-                                        )}
-                                    </span>
-                                </button>
-                            );
-                        })}
-                    </div>
-
-                    <label className="flex h-11 max-w-110 items-center gap-2.5 rounded-full bg-slate-100 px-4.5 text-slate-500 transition focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-400 hover:bg-slate-200/60 focus-within:hover:bg-white">
-                        {loading ? (
-                            <LoaderCircle
-                                size={18}
-                                className="shrink-0 animate-spin"
-                            />
-                        ) : (
-                            <Search size={18} className="shrink-0" />
-                        )}
-                        <input
-                            value={search}
-                            onChange={(event) => setSearch(event.target.value)}
-                            maxLength={100}
-                            autoFocus
-                            placeholder="Search a slip number, buyer name or ID"
-                            className="w-full min-w-0 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-500"
-                            aria-label="Search pending payment"
-                        />
-                    </label>
+                    <RoundSearch
+                        value={search}
+                        onChange={setSearch}
+                        loading={loading}
+                        placeholder="Search a slip number, buyer name or ID"
+                        label="Search pending payment"
+                        autoFocus
+                        className="max-w-110"
+                    />
                 </div>
 
                 <div
@@ -248,7 +193,7 @@ export default function PendingPayment({
                             </table>
                         </div>
                     ) : currentSearch !== '' ? (
-                        <Nothing
+                        <NothingHere
                             icon={SearchX}
                             title={`No ${tab.many} match "${currentSearch}"`}
                             detail="Check the slip number, buyer name or ID. A paid slip is in Payment History."
@@ -267,15 +212,15 @@ export default function PendingPayment({
                             >
                                 Clear search
                             </button>
-                        </Nothing>
+                        </NothingHere>
                     ) : counts.all.count === 0 ? (
-                        <Nothing
+                        <NothingHere
                             icon={ClipboardCheck}
                             title="Everything is paid"
                             detail="New orders and preorder slips will appear here until they are paid."
                         />
                     ) : (
-                        <Nothing
+                        <NothingHere
                             icon={ClipboardCheck}
                             title={`No ${tab.many} are waiting`}
                             detail={`New ${tab.many} will appear here until they are paid.`}
@@ -363,34 +308,5 @@ function PendingRow({ row }: { row: AwaitingRow }) {
                 </Link>
             </td>
         </tr>
-    );
-}
-
-/** What is shown in place of an empty list. */
-function Nothing({
-    icon: Icon,
-    title,
-    detail,
-    children,
-}: {
-    icon: LucideIcon;
-    title: string;
-    detail: string;
-    children?: ReactNode;
-}) {
-    return (
-        <div
-            data-test="nothing-pending"
-            className="flex flex-col items-center px-6 pt-10 pb-14 text-center"
-        >
-            <span className="flex size-18 items-center justify-center rounded-full bg-blue-50 text-[#16397f]">
-                <Icon size={32} />
-            </span>
-            <p className="mt-3.5 max-w-full text-lg font-black break-words text-slate-900">
-                {title}
-            </p>
-            <p className="mt-1 text-[14.5px] text-slate-500">{detail}</p>
-            {children}
-        </div>
     );
 }
