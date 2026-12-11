@@ -25,8 +25,8 @@ import { cn } from '@/lib/utils';
  * title (the Specialist's Orders pages; the user found the title useless).
  * No coloured edge (the user finds it weird, 6 Dec 2026). The Orders list
  * gives its own value and onOpen, so the one box also searches the list.
- * OnBanner: one wide white box for the navy banner of the cashier's
- * Dashboard (11 Dec 2026); its open button is there once something is typed.
+ * Wide: one round white box across the cashier's Dashboard banner and Record
+ * Payment (11 Dec 2026); its open button is there once something is typed.
  */
 export default function SlipScanBox({
     initialCode = '',
@@ -37,7 +37,7 @@ export default function SlipScanBox({
     description = "Scan the QR on the buyer's slip, or type the order number (PW-0042), the preorder slip number (PR-0007) or the OR# on the official receipt.",
     openLabel = 'Open slip',
     compact = false,
-    onBanner = false,
+    wide,
     openIcon: OpenIcon = FileText,
     value,
     onValueChange,
@@ -54,8 +54,8 @@ export default function SlipScanBox({
     openLabel?: string;
     /** One row, without the title and the description. */
     compact?: boolean;
-    /** The wide white box on a dark banner (the cashier's Dashboard). */
-    onBanner?: boolean;
+    /** The round white box across the page: on the navy banner, or on the page itself. */
+    wide?: 'banner' | 'page';
     openIcon?: LucideIcon;
     /** The typed text, when the page keeps it (e.g. to search a list as it is typed). */
     value?: string;
@@ -95,7 +95,7 @@ export default function SlipScanBox({
         />
     );
 
-    if (onBanner) {
+    if (wide) {
         return (
             <div className={className}>
                 <form
@@ -103,7 +103,12 @@ export default function SlipScanBox({
                         event.preventDefault();
                         open(code);
                     }}
-                    className="flex items-center gap-2 rounded-full bg-white p-1.5 pl-5 shadow-[0_14px_30px_-14px_rgba(0,0,0,0.5)] ring-blue-300/70 transition focus-within:ring-4"
+                    className={cn(
+                        'flex items-center gap-2 rounded-full bg-white p-1.5 pl-5 transition focus-within:ring-4',
+                        wide === 'banner'
+                            ? 'shadow-[0_14px_30px_-14px_rgba(0,0,0,0.5)] ring-blue-300/70'
+                            : 'shadow-[0_1px_2px_rgba(15,42,99,0.04),0_12px_32px_-12px_rgba(15,42,99,0.16)] ring-blue-200',
+                    )}
                 >
                     <label className="flex h-11 min-w-0 flex-1 cursor-text items-center gap-3">
                         <ScanLine

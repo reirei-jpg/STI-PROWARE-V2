@@ -14,6 +14,7 @@ import PageHeader from '@/components/page-header';
 import Pagination from '@/components/pagination';
 import Panel, { TableHeading, TableScroll } from '@/components/panel';
 import StaffTag from '@/components/staff-tag';
+import { daysWaiting } from '@/lib/dates';
 import { formatDateOrdered, formatDateTime, formatPeso } from '@/lib/format';
 import { cn, isSameSearch } from '@/lib/utils';
 import type { AwaitingRow, Paginated } from '@/types';
@@ -270,15 +271,7 @@ export default function PendingPayment({
 
 /** One slip not paid yet: number and kind, buyer and ID, what for, how long, amount, Record Payment. */
 function PendingRow({ row }: { row: AwaitingRow }) {
-    const days =
-        row.since === null
-            ? null
-            : Math.max(
-                  0,
-                  Math.floor(
-                      (Date.now() - new Date(row.since).getTime()) / 86_400_000,
-                  ),
-              );
+    const days = row.since === null ? null : daysWaiting(row.since);
 
     return (
         <tr className="border-t border-slate-100 transition hover:bg-slate-50/70">
@@ -319,9 +312,7 @@ function PendingRow({ row }: { row: AwaitingRow }) {
             <td className="px-5 py-3 text-sm whitespace-nowrap">
                 {days !== null && (
                     <span className="block font-black text-amber-700">
-                        {days === 0
-                            ? 'Today'
-                            : `${days} ${days === 1 ? 'day' : 'days'}`}
+                        {days}
                     </span>
                 )}
                 <span className="block text-xs text-slate-500">

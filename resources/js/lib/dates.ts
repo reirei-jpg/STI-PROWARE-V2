@@ -6,6 +6,21 @@ export function monthBefore(day: string): string {
     return date.toLocaleDateString('en-CA');
 }
 
+/**
+ * How long ago a day or a moment was, in calendar days: "Today", "1 day",
+ * "17 days". The same on every cashier page, whatever the hour.
+ */
+export function daysWaiting(since: string): string {
+    const day =
+        since.length > 10 ? new Date(since).toLocaleDateString('en-CA') : since;
+    const days = Math.max(
+        0,
+        Math.round((Date.parse(todayIso()) - Date.parse(day)) / 86_400_000),
+    );
+
+    return days === 0 ? 'Today' : `${days} ${days === 1 ? 'day' : 'days'}`;
+}
+
 /** Today as "YYYY-MM-DD" in the viewer's time zone (Manila). */
 export function todayIso(): string {
     return new Date().toLocaleDateString('en-CA');
