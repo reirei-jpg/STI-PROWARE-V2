@@ -249,6 +249,7 @@ export function SearchBar({
     found,
     placeholder,
     label,
+    maxLength = 100,
     autoFocus = false,
 }: {
     value: string;
@@ -258,6 +259,8 @@ export function SearchBar({
     found: number | null;
     placeholder: string;
     label: string;
+    /** The longest search the server takes. */
+    maxLength?: number;
     autoFocus?: boolean;
 }) {
     const input = useRef<HTMLInputElement>(null);
@@ -284,7 +287,7 @@ export function SearchBar({
                     ref={input}
                     value={value}
                     onChange={(event) => onChange(event.target.value)}
-                    maxLength={100}
+                    maxLength={maxLength}
                     autoFocus={autoFocus}
                     placeholder={placeholder}
                     className="w-full min-w-0 bg-transparent text-[15px] font-medium text-ellipsis text-slate-950 outline-none placeholder:font-normal placeholder:text-slate-500"
