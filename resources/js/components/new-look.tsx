@@ -441,7 +441,7 @@ export function NothingHere({
             <p className="mt-3 max-w-full text-base font-semibold break-words">
                 {title}
             </p>
-            <p className="mt-1 text-sm text-slate-500">{detail}</p>
+            <p className="mt-1 max-w-150 text-sm text-slate-500">{detail}</p>
             {children}
         </div>
     );
