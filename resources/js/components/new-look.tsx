@@ -101,7 +101,7 @@ export function FigureCard({
     href,
 }: {
     label: string;
-    value: string;
+    value: ReactNode;
     detail: string;
     icon: LucideIcon;
     /** Only for cards that choose the list: whether this one is chosen. */

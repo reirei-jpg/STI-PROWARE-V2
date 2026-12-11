@@ -32,6 +32,7 @@ import {
 import Pagination from '@/components/pagination';
 import { TableScroll } from '@/components/panel';
 import PurchaseOrderDetailsDialog from '@/components/purchase-order-details-dialog';
+import { reportPeriods } from '@/components/report-period-bar';
 import { formatDateOrdered, formatDateTime, formatPeso } from '@/lib/format';
 import { managesStock } from '@/lib/roles';
 import { formatUnits } from '@/lib/units';
@@ -44,7 +45,6 @@ import type {
     PurchaseOrderFilters,
     PurchaseOrderSummary,
     PurchaseOrderTotals,
-    SalesPeriod,
 } from '@/types';
 
 const cardLabels: {
@@ -56,15 +56,6 @@ const cardLabels: {
     { value: 'awaiting', label: 'Awaiting Delivery', icon: Truck },
     { value: 'delayed', label: 'Delayed Deliveries', icon: AlarmClock },
     { value: 'completed', label: 'Completed', icon: PackageCheck },
-];
-
-const periods: { value: SalesPeriod; label: string }[] = [
-    { value: 'today', label: 'Today' },
-    { value: 'week', label: 'This Week' },
-    { value: 'month', label: 'This Month' },
-    { value: 'semester', label: 'This Semester' },
-    { value: 'school_year', label: 'This School Year' },
-    { value: 'all', label: 'All Time' },
 ];
 
 /**
@@ -270,7 +261,7 @@ export default function PurchaseOrdersIndex({
                         <div className="relative flex max-w-full flex-wrap items-center gap-2">
                             <Tabs
                                 label="Date Ordered"
-                                options={periods}
+                                options={reportPeriods}
                                 value={
                                     filters.period === 'custom'
                                         ? null

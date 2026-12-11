@@ -6,7 +6,8 @@ import { openCalendar } from '@/lib/open-calendar';
 import { cn } from '@/lib/utils';
 import type { SalesPeriod } from '@/types';
 
-const periods: { value: SalesPeriod; label: string }[] = [
+/** The periods of the reports and the stock pages; chosen dates are "custom". */
+export const reportPeriods: { value: SalesPeriod; label: string }[] = [
     { value: 'today', label: 'Today' },
     { value: 'week', label: 'This Week' },
     { value: 'month', label: 'This Month' },
@@ -47,7 +48,7 @@ export default function ReportPeriodBar({
         <>
             <div className="flex flex-col gap-4 border-b border-slate-100 px-6 py-4 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex flex-wrap items-center gap-2">
-                    {periods.map((period) => (
+                    {reportPeriods.map((period) => (
                         <button
                             key={period.value}
                             type="button"

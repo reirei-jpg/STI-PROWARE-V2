@@ -23,6 +23,7 @@ import Pagination from '@/components/pagination';
 import { TableScroll } from '@/components/panel';
 import PurchaseOrderDetailsDialog from '@/components/purchase-order-details-dialog';
 import RecordDeliveryDialog from '@/components/record-delivery-dialog';
+import { reportPeriods } from '@/components/report-period-bar';
 import { formatDateOrdered } from '@/lib/format';
 import { managesStock } from '@/lib/roles';
 import { formatUnits } from '@/lib/units';
@@ -35,18 +36,8 @@ import type {
     DeliveryFilters,
     DeliveryListItem,
     Paginated,
-    SalesPeriod,
     WaitingOrderRow,
 } from '@/types';
-
-const periods: { value: SalesPeriod; label: string }[] = [
-    { value: 'today', label: 'Today' },
-    { value: 'week', label: 'This Week' },
-    { value: 'month', label: 'This Month' },
-    { value: 'semester', label: 'This Semester' },
-    { value: 'school_year', label: 'This School Year' },
-    { value: 'all', label: 'All Time' },
-];
 
 /** "1 order", "6 orders", "61 deliveries". */
 const counted = (count: number, one: string, many: string) =>
@@ -255,7 +246,7 @@ export default function DeliveriesIndex({
                             <div className="relative flex max-w-full flex-wrap items-center gap-2">
                                 <Tabs
                                     label="Date Received"
-                                    options={periods}
+                                    options={reportPeriods}
                                     value={
                                         filters.period === 'custom'
                                             ? null
