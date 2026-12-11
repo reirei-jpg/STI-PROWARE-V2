@@ -1,15 +1,15 @@
 /**
  * The green check of an online payment (11 Dec 2026, at the user's word): the
  * circle pops in, the thick white check draws itself and a ring spreads out
- * twice. It waits for the "Success" pop-up to close, so the cashier sees it.
- * The movement is in app.css (.paid-check); it is still for anyone who asked
- * for less motion.
+ * twice. It plays as soon as the payment is recorded, in place of a success
+ * pop-up. The movement is in app.css (.paid-check); it is still for anyone
+ * who asked for less motion.
  */
 export default function PaidCheck() {
     return (
         <span
             data-test="paid-check"
-            className="paid-check relative flex size-18 shrink-0 items-center justify-center"
+            className="relative flex size-18 shrink-0 items-center justify-center"
         >
             <span className="paid-check-ring absolute inset-0 rounded-full bg-[#22c55e]/20" />
             <span className="paid-check-ring paid-check-ring-late absolute inset-0 rounded-full bg-[#22c55e]/20" />

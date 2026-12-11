@@ -81,20 +81,12 @@ class CashierController extends Controller
 
     public function payOrder(RecordPaymentRequest $request, Order $order, MarkOrderPaid $markPaid): RedirectResponse
     {
-        return $this->paid(function () use ($request, $order, $markPaid): array {
-            $message = $markPaid->handle($order, $request->user(), $request->tender());
-
-            return [$message, $markPaid->payment];
-        });
+        return $this->paid(fn (): string => $markPaid->handle($order, $request->user(), $request->tender()));
     }
 
     public function payPreorderSlip(RecordPaymentRequest $request, PreorderSlip $preorderSlip): RedirectResponse
     {
-        return $this->paid(function () use ($request, $preorderSlip): array {
-            $payment = PreorderPayment::markPaid($preorderSlip, $request->user(), $request->tender());
-
-            return [PreorderPayment::paidMessage($preorderSlip), $payment];
-        });
+        return $this->paid(fn (): Payment => PreorderPayment::markPaid($preorderSlip, $request->user(), $request->tender()));
     }
 
     /**
@@ -114,16 +106,18 @@ class CashierController extends Controller
     }
 
     /**
-     * Recorded: back on Record Payment with what was recorded (and its OR#).
+     * Recorded: back on Record Payment, where the paid slip itself confirms it
+     * (the green check, the amount, the OR# and anything not charged), so
+     * there is no success pop-up (11 Dec 2026, at the user's word).
      * A short amount or a used GCash reference goes back to the form under
      * its field; any other refusal is a toast.
      *
-     * @param  Closure(): array{0: string, 1: Payment|null}  $step
+     * @param  Closure(): (string|Payment)  $step
      */
     private function paid(Closure $step): RedirectResponse
     {
         try {
-            [$message, $payment] = $step();
+            $step();
         } catch (ValidationException $refused) {
             if (array_intersect(array_keys($refused->errors()), ['amount_received', 'gcash_reference']) !== []) {
                 throw $refused;
@@ -133,8 +127,6 @@ class CashierController extends Controller
 
             return back();
         }
-
-        Inertia::flash('toast', ['type' => 'success', 'message' => $payment?->or_number === null ? $message : "{$message} OR# {$payment->or_number}."]);
 
         return back();
     }

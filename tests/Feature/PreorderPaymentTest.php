@@ -104,7 +104,8 @@ test('the cashier scans the slip and marks it paid; the buyer is told and the sl
         ->where('result.can_mark_paid', true));
 
     $this->post(route('cashier.preorder-slips.paid', $slip), [...paidInCash(), 'or_number' => '0012345'])
-        ->assertInertiaFlash('toast.message', "Preorder slip {$slip->number}: payment of ₱2,050.00 from Juan Dela Cruz has been recorded. OR# 0012345.");
+        ->assertSessionHasNoErrors()
+        ->assertInertiaFlashMissing('toast');
 
     expect($slip->refresh())->paid_centavos->toBe(205000)->paid_by->toBe($cashier->id);
     Notification::assertSentTo($this->buyer, PreorderPaid::class, fn (PreorderPaid $notice): bool => $notice->toPush($this->buyer)['body']

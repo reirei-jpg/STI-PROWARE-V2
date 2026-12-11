@@ -286,7 +286,11 @@ function SlipSide({ result }: { result: CashierResult }) {
     const status =
         result.kind === 'order' ? result.order.status : result.slip.status;
     const awaiting = status === 'placed' || status === 'waiting_payment';
-    const pieces = slip.items.reduce((sum, line) => sum + line.quantity, 0);
+    // Once paid, only what was paid for: what had sold out was not charged.
+    const pieces = slip.items.reduce(
+        (sum, line) => sum + line.quantity - (line.short ?? 0),
+        0,
+    );
     const amountDue = result.can_mark_paid
         ? (result.to_collect_centavos ?? 0)
         : null;
@@ -363,9 +367,18 @@ function SlipSide({ result }: { result: CashierResult }) {
                             >
                                 <td className="py-3 pr-3 font-extrabold text-slate-900">
                                     {line.item}
+                                    {(line.short ?? 0) > 0 && (
+                                        <span
+                                            data-test="line-not-charged"
+                                            className="block text-[13px] font-bold text-amber-800"
+                                        >
+                                            Not charged: {line.short} sold out
+                                            before payment
+                                        </span>
+                                    )}
                                 </td>
                                 <td className="text-center text-slate-600">
-                                    {line.quantity}
+                                    {line.quantity - (line.short ?? 0)}
                                 </td>
                                 <td className="text-right whitespace-nowrap text-slate-600">
                                     {formatPeso(line.unit_price_centavos)}
@@ -442,7 +455,10 @@ function PaidSide({ result }: { result: CashierResult }) {
         <>
             <div className="flex flex-col items-center text-center">
                 <PaidCheck />
-                <p className="mt-2 text-base font-black text-green-700">
+                <p
+                    role="status"
+                    className="mt-2 text-base font-black text-green-700"
+                >
                     Payment Successful
                 </p>
                 <p

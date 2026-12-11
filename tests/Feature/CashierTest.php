@@ -90,7 +90,8 @@ test('a cash payment is recorded with the OR# of the official receipt and the ch
     // Back on Record Payment, which now shows how it was paid: the OR#, the cash received and change, who and when.
     $this->from($recordPage)->post(route('cashier.orders.paid', $order), ['method' => 'cash', 'amount_received' => '200', 'or_number' => '0012345'])
         ->assertRedirect($recordPage)
-        ->assertInertiaFlash('toast.message', "Order {$order->number}: payment of ₱160.00 from Juan Dela Cruz has been recorded. The items are reserved for pickup at the PROWARE office. OR# 0012345.");
+        // The paid slip confirms it, not a success pop-up.
+        ->assertInertiaFlashMissing('toast');
     $payment = Payment::sole();
     $this->get($recordPage)->assertInertia(fn (Assert $page) => $page
         ->where('result.can_mark_paid', false)
@@ -234,6 +235,12 @@ test('when fewer are left than ordered, the cashier collects only for what is le
     expect(Payment::query()->where('order_id', $juansOrder->id)->sole())
         ->amount_centavos->toBe(8000)->change_centavos->toBe(2000)
         ->snapshot->lines->toBe([['quantity' => 1, 'item' => 'STI Lanyard', 'unit_price_centavos' => 8000, 'amount_centavos' => 8000]]);
+
+    // The paid slip says what was not charged, as no pop-up does.
+    $this->get(route('cashier.record', ['code' => $juansOrder->number]))->assertInertia(fn (Assert $page) => $page
+        ->where('result.payment.amount_centavos', 8000)
+        ->where('result.slip.items.0.quantity', 2)
+        ->where('result.slip.items.0.short', 1));
 });
 
 test('a paid order can no longer be cancelled by the buyer, and the Specialist releases it without seeing the cashier record', function () {
