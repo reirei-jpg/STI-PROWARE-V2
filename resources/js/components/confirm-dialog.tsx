@@ -1,4 +1,5 @@
 import { LoaderCircle, X } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { LINE_BUTTON, SOLID_BUTTON } from '@/components/new-look';
 import {
@@ -20,6 +21,7 @@ export default function ConfirmDialog({
     title,
     description,
     confirmLabel,
+    confirmIcon: ConfirmIcon,
     cancelLabel,
     tone = 'blue',
     busy = false,
@@ -32,6 +34,8 @@ export default function ConfirmDialog({
     title: string;
     description: ReactNode;
     confirmLabel: string;
+    /** New look only: the icon of the main button. */
+    confirmIcon?: LucideIcon;
     cancelLabel: string;
     /** Dark is the main button of the new look. */
     tone?: 'blue' | 'red' | 'green' | 'dark';
@@ -79,11 +83,13 @@ export default function ConfirmDialog({
                                     'border-red-600 bg-red-600 hover:border-red-700 hover:bg-red-700',
                             )}
                         >
-                            {busy && (
+                            {busy ? (
                                 <LoaderCircle
                                     size={16}
                                     className="animate-spin"
                                 />
+                            ) : (
+                                ConfirmIcon && <ConfirmIcon size={16} />
                             )}
                             {confirmLabel}
                         </button>

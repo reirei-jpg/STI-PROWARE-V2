@@ -2,25 +2,35 @@ import { Head, Link, router, usePoll } from '@inertiajs/react';
 import {
     ArrowLeft,
     Ban,
-    Banknote,
-    CheckCircle2,
+    Hourglass,
     LoaderCircle,
+    Package,
     Printer,
     SearchX,
-    ShieldAlert,
     TriangleAlert,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import OrderController from '@/actions/App/Http/Controllers/OrderController';
 import PreorderSlipController from '@/actions/App/Http/Controllers/PreorderSlipController';
 import ConfirmDialog from '@/components/confirm-dialog';
-import IssuanceSlip from '@/components/issuance-slip';
-import { ConfirmReleaseDialog } from '@/components/order-details-dialog';
-import { OrderStatusBadge } from '@/components/order-items';
-import PageHeader from '@/components/page-header';
+import {
+    BOX,
+    LINE_BUTTON,
+    NothingHere,
+    PageTop,
+    SOLID_BUTTON,
+} from '@/components/new-look';
+import type { StatusTone } from '@/components/new-look';
+import {
+    ConfirmReleaseDialog,
+    ReleaseFacts,
+} from '@/components/order-details-dialog';
+import { orderCardLabels, orderTones } from '@/components/order-items';
 import SlipScanBox from '@/components/slip-scan-box';
-import StaffTag from '@/components/staff-tag';
+import SlipSheet, { SlipFact, SlipRow } from '@/components/slip-sheet';
+import { daysWaiting } from '@/lib/dates';
 import { formatDateOrdered, formatDateTime, formatPeso } from '@/lib/format';
 import { formatUnits } from '@/lib/units';
 import { cn } from '@/lib/utils';
@@ -54,12 +64,13 @@ type SlipResult = {
 };
 
 /**
- * A scanned issuance slip: first a large banner that answers "can I
- * release this?" (green OK, red stop), then the order beside its slip with
- * the student, what was paid at the cashier, and Release (only once the
- * cashier marked it paid; the paid items leave the shelf; a release is
- * final). Print sits
- * below, smaller. Only the buyer can cancel an order. Not a PROWARE slip: says so.
+ * A scanned issuance slip (the new look, 11 Dec 2026, from the approved
+ * pictures; the same sheet as the cashier's Record Payment): the buyer and
+ * the items on the left, and on the right the answer to "can I release
+ * this?" (green yes, amber not paid yet, red stop) with what was paid at the
+ * cashier and Release (only once the cashier marked it paid; the paid items
+ * leave the shelf; a release is final). Print Slip, on top, prints the paper
+ * form. Only the buyer can cancel an order. Not a PROWARE slip: says so.
  */
 export default function OrderSlip({
     code,
@@ -76,7 +87,7 @@ export default function OrderSlip({
 }) {
     // While the order is open the page checks it every 10 seconds, so when
     // it is released, cancelled or expires elsewhere (the phone, another
-    // computer, the buyer) its Release and Cancel buttons are gone by itself.
+    // computer, the buyer) its Release button is gone by itself.
     // Waiting for payment or paid: it may be paid or released elsewhere.
     const isOpen =
         result?.order.status === 'placed' || result?.order.status === 'paid';
@@ -108,314 +119,189 @@ export default function OrderSlip({
                 }
             />
 
-            <div className="space-y-6">
-                <PageHeader
-                    title="Issuance Slip"
-                    description="Release the items once the cashier has recorded the payment."
-                    actions={
+            <div className="space-y-3.5">
+                <PageTop title="Issuance Slip">
+                    <div className="flex flex-wrap gap-2">
+                        {result !== null &&
+                            result.order.status !== 'cancelled' && (
+                                <a
+                                    href={
+                                        OrderController.printSlip(
+                                            result.order.id,
+                                        ).url
+                                    }
+                                    target="_blank"
+                                    rel="noopener"
+                                    data-test="print-slip"
+                                    className={cn(
+                                        LINE_BUTTON,
+                                        'h-9 px-3.75 text-sm',
+                                    )}
+                                >
+                                    <Printer size={16} />
+                                    Print Slip
+                                </a>
+                            )}
                         <Link
                             href={OrderController.index()}
-                            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-700 shadow-sm hover:bg-slate-50"
+                            data-test="back-to-orders"
+                            className={cn(LINE_BUTTON, 'h-9 px-3.75 text-sm')}
                         >
-                            <ArrowLeft size={17} />
+                            <ArrowLeft size={16} />
                             Back to Orders
                         </Link>
-                    }
-                />
+                    </div>
+                </PageTop>
 
-                <SlipScanBox
-                    key={code}
-                    initialCode={code}
-                    compact
-                    openLabel="Open"
-                >
+                <SlipScanBox key={code} initialCode={code} clearable>
                     {foundBy &&
                         (foundBy.undone_on === null ? (
-                            <p className="mt-2 text-sm font-bold text-slate-600">
-                                Found by OR# {foundBy.or_number}
+                            <p
+                                data-test="found-by"
+                                className="mt-2 px-1 text-sm text-slate-500"
+                            >
+                                Found by OR#{' '}
+                                <span className="font-semibold text-slate-950">
+                                    {foundBy.or_number}
+                                </span>
                             </p>
                         ) : (
-                            <p className="mt-2 text-sm font-bold text-red-600">
-                                OR# {foundBy.or_number} was undone by the
-                                cashier on {foundBy.undone_on}. Check the{' '}
-                                {result ? 'order' : 'preorder slip'} below
-                                before releasing anything.
+                            <p
+                                role="alert"
+                                data-test="found-by"
+                                className="mt-2 flex items-center gap-2 rounded-xl bg-red-50 px-3.5 py-2 text-sm font-medium text-red-700"
+                            >
+                                <TriangleAlert size={16} className="shrink-0" />
+                                <span>
+                                    OR# {foundBy.or_number} was undone by the
+                                    cashier on {foundBy.undone_on}. Check the{' '}
+                                    {result ? 'order' : 'preorder slip'} below
+                                    before releasing anything.
+                                </span>
                             </p>
                         ))}
                 </SlipScanBox>
 
-                {result === null && preorderResult !== null ? (
-                    <PreorderPayment result={preorderResult} />
-                ) : result === null ? (
-                    code !== '' && <NotFound code={code} />
+                {result !== null ? (
+                    <OrderSheet result={result} />
+                ) : preorderResult !== null ? (
+                    <PreorderSheet result={preorderResult} />
                 ) : (
-                    <>
-                        <ReleaseVerdict order={result.order} />
-                        <div className="grid items-start gap-6 lg:grid-cols-[1fr_24rem]">
-                            <IssuanceSlip
-                                slip={result.slip}
-                                className="rounded-2xl shadow-sm"
-                            />
-                            <ReleaseCard result={result} />
-                        </div>
-                    </>
+                    code !== '' && <NotFound code={code} />
                 )}
             </div>
         </>
     );
 }
 
-/**
- * A scanned preorder slip (PR-0001): the answer first (not paid yet, or
- * paid), then the slip, and Release for its paid pieces that arrived. The
- * cashier marks slips Paid (panel revision, 20 Nov 2026).
- */
-function PreorderPayment({ result }: { result: PreorderSlipResult }) {
-    const { slip } = result;
-    const released = slip.status === 'released';
-    const paid = slip.status === 'paid' || released;
-    const [busy, setBusy] = useState(false);
-    const [releasing, setReleasing] = useState(false);
-    const readyPieces = result.ready.reduce(
-        (sum, line) => sum + line.pieces,
-        0,
-    );
-    const asSlip: IssuanceSlipData = {
-        ...slip,
-        order_id: slip.slip_id,
-        status: released ? 'picked_up' : 'placed',
-        pick_up_by: null,
-        released_on: null,
-        issued_by: null,
-    };
+OrderSlip.layout = { newLook: true };
 
-    const release = () => {
-        setBusy(true);
-        router.post(
-            PreorderSlipController.release(slip.slip_id).url,
-            {},
-            {
-                preserveScroll: true,
-                onFinish: () => {
-                    setBusy(false);
-                    setReleasing(false);
-                },
-            },
-        );
-    };
+/** Close together, so the slip fits the screen without scrolling. */
+const SIDE = 'gap-3 py-4 [&_dl>div]:min-h-9 [&_dl>div]:py-1';
 
+const tones = {
+    green: {
+        circle: 'bg-green-500 ring-green-100',
+        title: 'text-green-700',
+    },
+    amber: {
+        circle: 'bg-amber-500 ring-amber-100',
+        title: 'text-amber-700',
+    },
+    red: { circle: 'bg-red-600 ring-red-100', title: 'text-red-700' },
+};
+
+/** The answer first: an icon in its colour, two or three words and one line. */
+function Verdict({
+    tone,
+    icon: Icon,
+    title,
+    children,
+}: {
+    tone: keyof typeof tones;
+    icon: LucideIcon;
+    title: string;
+    children: ReactNode;
+}) {
     return (
-        <>
-            <section
+        <div
+            role="status"
+            data-test="verdict"
+            className="flex flex-col items-center text-center"
+        >
+            <span
                 className={cn(
-                    'flex items-start gap-4 rounded-3xl border px-6 py-5 shadow-sm',
-                    paid
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                        : result.can_mark_paid
-                          ? 'border-amber-200 bg-amber-50 text-amber-900'
-                          : 'border-red-200 bg-red-50 text-red-900',
+                    'my-1.75 flex size-14 items-center justify-center rounded-full text-white ring-[7px]',
+                    tones[tone].circle,
                 )}
             >
-                {paid ? null : result.can_mark_paid ? (
-                    <Banknote size={30} className="shrink-0" />
-                ) : (
-                    <ShieldAlert size={30} className="shrink-0" />
+                <Icon size={28} />
+            </span>
+            <p
+                className={cn(
+                    'mt-1.5 text-[21px] leading-7 font-bold tracking-tight',
+                    tones[tone].title,
                 )}
-                <div>
-                    <p className="text-lg font-black">
-                        {paid && result.can_release
-                            ? `Preorder ${slip.number}: ready for release`
-                            : released
-                              ? `Preorder ${slip.number} has been released`
-                              : paid
-                                ? `Preorder ${slip.number} has been paid`
-                                : result.can_mark_paid
-                                  ? `Preorder ${slip.number}: pending payment`
-                                  : `Preorder ${slip.number}: payment cannot be accepted`}
-                    </p>
-                    <p className="text-sm">
-                        {paid
-                            ? result.can_release
-                                ? `${formatUnits(readyPieces, 'Piece')} arrived for ${slip.student_name} and ${readyPieces === 1 ? 'has' : 'have'} been paid${slip.or_number ? ` (OR# ${slip.or_number})` : ''}. Hand ${readyPieces === 1 ? 'it' : 'them'} over, then select Release.`
-                                : `${result.release_refusal ?? ''}${slip.or_number ? ` Paid with OR# ${slip.or_number}.` : ''}`
-                            : !result.can_mark_paid
-                              ? result.refusal
-                              : `${slip.student_name} must pay ${formatPeso(slip.total_centavos)} for ${slip.product_name} at the cashier. The cashier records the payment.`}
-                    </p>
-                </div>
-            </section>
-
-            <div className="grid items-start gap-6 lg:grid-cols-[1fr_24rem]">
-                <IssuanceSlip
-                    slip={asSlip}
-                    title="PREORDER SLIP"
-                    paid={slip.status === 'paid'}
-                    className="rounded-2xl shadow-sm"
-                />
-
-                {result.can_release && (
-                    <section className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-                        <div>
-                            <p className="text-xs font-black tracking-wide text-slate-500 uppercase">
-                                Ready to release
-                            </p>
-                            <ul className="mt-2 space-y-1">
-                                {result.ready.map((line) => (
-                                    <li
-                                        key={line.item}
-                                        className="flex justify-between gap-3 text-sm font-bold text-slate-800"
-                                    >
-                                        <span>{line.item}</span>
-                                        <span>
-                                            {formatUnits(line.pieces, 'Piece')}
-                                        </span>
-                                    </li>
-                                ))}
-                            </ul>
-                            <p className="mt-2 text-sm text-slate-500">
-                                Already paid
-                                {slip.paid_on &&
-                                    ` ${formatDateOrdered(slip.paid_on)}`}
-                                {slip.or_number && (
-                                    <>
-                                        {' · '}
-                                        <span className="font-mono font-bold text-slate-800">
-                                            OR# {slip.or_number}
-                                        </span>
-                                    </>
-                                )}
-                                : nothing to collect.
-                            </p>
-                        </div>
-                        <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => setReleasing(true)}
-                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-black text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
-                        >
-                            {busy && (
-                                <LoaderCircle
-                                    size={16}
-                                    className="animate-spin"
-                                />
-                            )}
-                            Release {formatUnits(readyPieces, 'Piece')}
-                        </button>
-                    </section>
-                )}
-            </div>
-
-            <ConfirmDialog
-                open={releasing}
-                title={`Release ${formatUnits(readyPieces, 'Piece')} to ${slip.student_name}?`}
-                description={`${result.ready.map((line) => `${formatUnits(line.pieces, 'Piece')} of ${line.item}`).join(', ')}, already paid. They leave the shelf and the slip is used for them. This cannot be undone.`}
-                cancelLabel="Not yet"
-                confirmLabel="Release"
-                busy={busy}
-                onConfirm={release}
-                onClose={() => setReleasing(false)}
-            />
-        </>
-    );
-}
-
-function NotFound({ code }: { code: string }) {
-    return (
-        <section className="rounded-3xl border border-l-4 border-slate-200 border-l-red-500 bg-white px-6 py-10 text-center shadow-sm">
-            <SearchX size={40} className="mx-auto text-red-400" />
-            <h2 className="mt-3 text-lg font-black text-slate-900">
-                Not a PROWARE slip
-            </h2>
-            <p className="mx-auto mt-1 max-w-md text-sm text-slate-500">
-                No order, preorder slip or OR# matches{' '}
-                <strong className="break-all text-slate-700">{code}</strong>.
-                Scan the slip again, or type its number (PW-0042, or PR-0007 for
-                a preorder) or the OR# on the official receipt. The buyer can
-                also open the slip from My Orders.
+            >
+                {title}
             </p>
-        </section>
+            <p className="mt-0.5 max-w-sm text-sm leading-5.25 text-slate-500">
+                {children}
+            </p>
+        </div>
     );
 }
 
-/**
- * The answer first, in V1's colors: green once the cashier marked it paid
- * (OK to release), amber while it waits for payment (send the buyer to the
- * cashier), red when it was released already (so it is not handed over
- * twice) or the order was cancelled or expired.
- */
-function ReleaseVerdict({ order }: { order: SpecialistOrderRow }) {
-    const verdict = (() => {
-        switch (order.status) {
-            case 'paid':
-                return {
-                    tone: 'green' as const,
-                    icon: null,
-                    title: 'Ready for release',
-                    text: `Paid at the cashier on ${formatDateTime(order.paid_at)}${order.payment_reference ? ` (${order.payment_reference})` : ''}. Hand over the items, then select Release.`,
-                };
-            case 'placed':
-                return {
-                    tone: 'amber' as const,
-                    icon: <Banknote size={30} />,
-                    title: 'Pending payment',
-                    text: 'Direct the buyer to the cashier. The items can be released once the payment is recorded.',
-                };
-            case 'picked_up':
-                return {
-                    tone: 'red' as const,
-                    icon: <ShieldAlert size={30} />,
-                    title: 'Do not release: already released',
-                    text: `Released ${formatDateTime(order.picked_up_at)}${order.handled_by ? ` by ${order.handled_by}` : ''}. Do not hand the items over again.`,
-                };
-            default:
-                return {
-                    tone: 'red' as const,
-                    icon: <Ban size={30} />,
-                    title: order.expired
-                        ? 'Do not release: expired'
-                        : 'Do not release: cancelled',
-                    text: `${
-                        order.expired
-                            ? `Not released by ${order.pick_up_by ? formatDateOrdered(order.pick_up_by) : 'its pick-up date'}.`
-                            : `Cancelled ${formatDateTime(order.cancelled_at)}.`
-                    } This slip can no longer be used.${!order.expired && order.cancel_reason ? ` ${order.cancel_reason}` : ''}`,
-                };
-        }
-    })();
-
+/** The main button of the right side and the line under it. */
+function ReleaseButton({
+    busy,
+    onClick,
+    children,
+}: {
+    busy: boolean;
+    onClick: () => void;
+    children: ReactNode;
+}) {
     return (
-        <section
-            className={cn(
-                'flex items-center gap-4 rounded-3xl px-6 py-5 shadow-sm',
-                verdict.tone === 'green'
-                    ? 'bg-emerald-600 text-white shadow-emerald-600/20'
-                    : verdict.tone === 'amber'
-                      ? 'bg-amber-500 text-white shadow-amber-500/20'
-                      : 'bg-red-600 text-white shadow-red-600/20',
-            )}
-        >
-            {verdict.icon && (
-                <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-white/20">
-                    {verdict.icon}
-                </span>
-            )}
-            <div>
-                <p className="text-xl font-black tracking-wide uppercase">
-                    {verdict.title}
-                </p>
-                <p className="mt-0.5 text-sm text-white/90">{verdict.text}</p>
-            </div>
-        </section>
+        <div>
+            <button
+                type="button"
+                disabled={busy}
+                onClick={onClick}
+                data-test="release-button"
+                className={cn(
+                    SOLID_BUTTON,
+                    'h-11.5 w-full text-[15px] disabled:pointer-events-none disabled:opacity-40',
+                )}
+            >
+                {busy ? (
+                    <LoaderCircle size={18} className="animate-spin" />
+                ) : (
+                    <Package size={18} />
+                )}
+                {children}
+            </button>
+            <p className="mt-2 text-center text-[13px] text-slate-500">
+                The items leave the stock now. This cannot be undone.
+            </p>
+        </div>
     );
 }
 
-function ReleaseCard({ result }: { result: SlipResult }) {
-    const { order, other_open_orders: otherOpenOrders } = result;
+/** An order's slip: the answer, how it was paid, and Release. */
+function OrderSheet({ result }: { result: SlipResult }) {
+    const { order, slip, other_open_orders: others } = result;
     const [busy, setBusy] = useState(false);
-    const [confirmingRelease, setConfirmingRelease] = useState(false);
-    const waiting = order.status === 'placed';
-    const paid = order.status === 'paid';
-    const shortLines = order.items.filter((item) => item.quantity_short > 0);
+    const [confirming, setConfirming] = useState(false);
+    const short = order.items.filter((item) => item.quantity_short > 0);
+    // What was paid for (a line short at payment is not handed over).
+    const pieces = order.items.reduce(
+        (sum, item) =>
+            sum + (item.quantity - item.quantity_short) * item.pieces_per_unit,
+        0,
+    );
+    // Payments from before OR#s were typed keep their old receipt number.
+    const reference = order.payment_reference?.replace(/^(OR#|Receipt) /, '');
 
     const release = () => {
         setBusy(true);
@@ -426,175 +312,437 @@ function ReleaseCard({ result }: { result: SlipResult }) {
                 preserveScroll: true,
                 onFinish: () => {
                     setBusy(false);
-                    setConfirmingRelease(false);
+                    setConfirming(false);
                 },
             },
         );
     };
 
+    const paidRows = order.paid_at !== null && (
+        <>
+            <SlipRow label="Paid at the cashier">
+                {formatPeso(order.total_centavos)}
+            </SlipRow>
+            {order.payment_method && (
+                <SlipRow label="Method">{order.payment_method}</SlipRow>
+            )}
+            {reference && (
+                <SlipRow label={order.or_number ? 'OR#' : 'Receipt'}>
+                    {reference}
+                </SlipRow>
+            )}
+            <SlipRow label="Paid on">{formatDateTime(order.paid_at)}</SlipRow>
+        </>
+    );
+
     return (
-        <aside className="space-y-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm lg:sticky lg:top-24">
-            <div className="flex items-center gap-3">
-                <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-blue-50 text-base font-black text-blue-700 ring-1 ring-blue-200">
-                    {initials(order.student_name)}
-                </span>
-                <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-2 font-black text-slate-900">
-                        <span className="truncate">{order.student_name}</span>
-                        {order.is_staff && <StaffTag />}
-                    </p>
-                    <p className="text-sm text-slate-500">
-                        <span className="font-bold text-slate-700">
-                            {order.number}
-                        </span>
-                        {order.student_id && ` · ID ${order.student_id}`}
-                        {order.student_section && ` · ${order.student_section}`}
-                    </p>
-                </div>
-                <OrderStatusBadge order={order} />
-            </div>
-
-            {otherOpenOrders.length > 0 && (
-                <ul className="space-y-2 text-sm">
-                    <Check tone="amber">
-                        {order.student_name} has{' '}
-                        {otherOpenOrders.length === 1
-                            ? 'another order'
-                            : `${otherOpenOrders.length} other orders`}{' '}
-                        open:{' '}
-                        {otherOpenOrders.map((other, index) => (
-                            <span key={other.id}>
-                                {index > 0 && ', '}
-                                <Link
-                                    href={OrderController.slip({
-                                        query: { code: other.number ?? '' },
-                                    })}
-                                    className="font-black underline"
-                                >
-                                    {other.number}
-                                </Link>{' '}
-                                ({other.status_label})
-                            </span>
-                        ))}
-                    </Check>
-                </ul>
-            )}
-
-            {waiting && (
-                <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
-                    <p className="font-black">Pending payment</p>
-                    <p>
-                        The buyer must pay {formatPeso(order.total_centavos)} at
-                        the cashier. The items can be released once the payment
-                        is recorded.
-                    </p>
-                </div>
-            )}
-
-            {paid && (
-                <div className="space-y-3">
-                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-                        <p className="text-xs font-black tracking-wide text-emerald-800 uppercase">
-                            Paid at the cashier
-                        </p>
-                        <p className="text-3xl font-black tracking-tight text-emerald-700">
-                            {formatPeso(order.total_centavos)}
-                        </p>
-                        <p className="text-xs font-semibold text-emerald-900">
-                            {formatDateTime(order.paid_at)}
-                            {order.payment_method &&
-                                ` · ${order.payment_method}`}
-                        </p>
-                        {order.payment_reference && (
-                            <p className="mt-0.5 font-mono text-sm font-black text-emerald-900">
-                                {order.payment_reference}
-                            </p>
-                        )}
-                    </div>
-                    {shortLines.length > 0 && (
-                        <Check tone="amber">
+        <SlipSheet
+            testId="order-slip"
+            sideClassName={SIDE}
+            heading="ISSUANCE SLIP"
+            number={order.number}
+            status={{
+                label: order.expired
+                    ? 'Expired'
+                    : orderCardLabels[order.status],
+                tone: orderTones[order.status],
+            }}
+            slip={slip}
+            buyerNote="Order"
+            facts={
+                <>
+                    <SlipFact label="Placed">
+                        {formatDateOrdered(slip.date)}
+                    </SlipFact>
+                    <SlipFact label="Pieces">{pieces}</SlipFact>
+                </>
+            }
+            total={slip.total_centavos}
+            shortNote={(count) =>
+                `Not paid for: ${count} sold out before payment`
+            }
+            noItems="No items."
+            below={
+                <>
+                    {order.status === 'paid' && short.length > 0 && (
+                        <Warning testId="do-not-hand-over">
                             Not paid for (sold out before payment). Do not hand
                             over:{' '}
-                            {shortLines
-                                .map(
-                                    (item) =>
-                                        `${formatUnits(item.quantity_short, item.unit_name)} of ${item.product_name}${item.variant_label ? ` (${item.variant_label})` : ''}`,
-                                )
-                                .join(', ')}
-                        </Check>
+                            <b className="font-semibold">
+                                {short
+                                    .map(
+                                        (item) =>
+                                            `${formatUnits(item.quantity_short, item.unit_name)} of ${item.product_name}${item.variant_label ? ` (${item.variant_label})` : ''}`,
+                                    )
+                                    .join(', ')}
+                            </b>
+                        </Warning>
                     )}
-                    <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => setConfirmingRelease(true)}
-                        data-test="release-button"
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3.5 text-base font-black text-white shadow-lg shadow-emerald-600/25 transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
+                    {others.length > 0 && (
+                        <Warning testId="other-orders">
+                            <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                                <span>
+                                    This buyer has{' '}
+                                    {others.length === 1
+                                        ? 'another open order'
+                                        : `${others.length} other open orders`}
+                                    :{' '}
+                                    {others.map((other, index) => (
+                                        <span key={other.id}>
+                                            {index > 0 && ', '}
+                                            <b className="font-semibold">
+                                                {other.number}
+                                            </b>{' '}
+                                            ({other.status_label})
+                                        </span>
+                                    ))}
+                                </span>
+                                <span className="flex flex-wrap gap-2">
+                                    {others.map((other) => (
+                                        <Link
+                                            key={other.id}
+                                            href={OrderController.slip({
+                                                query: {
+                                                    code: other.number ?? '',
+                                                },
+                                            })}
+                                            className={cn(
+                                                LINE_BUTTON,
+                                                'h-8 px-3 text-[13px]',
+                                            )}
+                                        >
+                                            Open {other.number}
+                                        </Link>
+                                    ))}
+                                </span>
+                            </span>
+                        </Warning>
+                    )}
+                </>
+            }
+        >
+            {order.status === 'paid' ? (
+                <>
+                    <Verdict
+                        tone="green"
+                        icon={Package}
+                        title="Ready to Release"
                     >
-                        {busy && (
-                            <LoaderCircle size={18} className="animate-spin" />
+                        Hand over the items, then select Release.
+                    </Verdict>
+                    <dl className="text-sm">{paidRows}</dl>
+                    <ReleaseButton
+                        busy={busy}
+                        onClick={() => setConfirming(true)}
+                    >
+                        Release the Items
+                    </ReleaseButton>
+                </>
+            ) : order.status === 'placed' ? (
+                <>
+                    <Verdict
+                        tone="amber"
+                        icon={Hourglass}
+                        title="Pending Payment"
+                    >
+                        Direct the buyer to the cashier. The items can be
+                        released once the payment is recorded.
+                    </Verdict>
+                    <dl className="text-sm">
+                        <SlipRow label="To pay at the cashier">
+                            {formatPeso(order.total_centavos)}
+                        </SlipRow>
+                        {order.placed_at && (
+                            <SlipRow label="Waiting">
+                                {daysWaiting(order.placed_at)}
+                            </SlipRow>
                         )}
-                        Release the items
-                    </button>
-                    <p className="text-center text-xs font-semibold text-slate-500">
-                        The paid items leave the shelf at once. This cannot be
-                        undone.
-                    </p>
-                </div>
+                    </dl>
+                </>
+            ) : order.status === 'picked_up' ? (
+                <>
+                    <Verdict tone="red" icon={Ban} title="Do Not Release">
+                        This order was already released.
+                        <br />
+                        Do not hand the items over again.
+                    </Verdict>
+                    <dl className="text-sm">
+                        <SlipRow label="Released on">
+                            {formatDateTime(order.picked_up_at)}
+                        </SlipRow>
+                        {order.handled_by && (
+                            <SlipRow label="Released by">
+                                {order.handled_by}
+                            </SlipRow>
+                        )}
+                        <SlipRow label="Paid at the cashier">
+                            {formatPeso(order.total_centavos)}
+                        </SlipRow>
+                    </dl>
+                </>
+            ) : (
+                <>
+                    <Verdict tone="red" icon={Ban} title="Do Not Release">
+                        {order.expired
+                            ? 'This order has expired.'
+                            : 'This order has been cancelled.'}{' '}
+                        This slip can no longer be used.
+                    </Verdict>
+                    <dl className="text-sm">
+                        {order.expired ? (
+                            <SlipRow label="Not released by">
+                                {order.pick_up_by
+                                    ? formatDateOrdered(order.pick_up_by)
+                                    : 'its pick-up date'}
+                            </SlipRow>
+                        ) : (
+                            <>
+                                <SlipRow label="Cancelled on">
+                                    {formatDateTime(order.cancelled_at)}
+                                </SlipRow>
+                                <SlipRow label="Cancelled by">
+                                    {order.handled_by ?? 'The buyer'}
+                                </SlipRow>
+                                {order.cancel_reason && (
+                                    <SlipRow label="Reason">
+                                        {order.cancel_reason}
+                                    </SlipRow>
+                                )}
+                            </>
+                        )}
+                    </dl>
+                </>
             )}
 
-            <div className="grid gap-2 border-t border-slate-100 pt-4 sm:grid-cols-2">
-                {order.status !== 'cancelled' && (
-                    <a
-                        href={OrderController.printSlip(order.id).url}
-                        target="_blank"
-                        rel="noopener"
-                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-black text-slate-700 transition hover:bg-slate-50"
-                    >
-                        <Printer size={16} />
-                        Print slip
-                    </a>
-                )}
-            </div>
-
             <ConfirmReleaseDialog
-                order={confirmingRelease ? order : null}
+                order={confirming ? order : null}
                 busy={busy}
                 onConfirm={release}
-                onClose={() => setConfirmingRelease(false)}
+                onClose={() => setConfirming(false)}
             />
-        </aside>
+        </SlipSheet>
     );
 }
-/** "Juan Dela Cruz" -> "JC". */
-function initials(name: string): string {
-    const words = name.trim().split(/\s+/);
 
-    return `${words[0]?.[0] ?? ''}${words.length > 1 ? (words[words.length - 1][0] ?? '') : ''}`.toUpperCase();
+const preorderStatuses: Record<
+    PreorderSlipData['status'],
+    { label: string; tone: StatusTone }
+> = {
+    waiting_payment: { label: 'Pending Payment', tone: 'amber' },
+    paid: { label: 'Paid', tone: 'blue' },
+    released: { label: 'Released', tone: 'green' },
+    not_paid: { label: 'Not Paid', tone: 'red' },
+    closed: { label: 'Closed', tone: 'grey' },
+};
+
+/**
+ * A scanned preorder slip (PR-0001): the answer, how it was paid, and
+ * Release for its paid pieces that arrived. The cashier marks slips Paid
+ * (panel revision, 20 Nov 2026).
+ */
+function PreorderSheet({ result }: { result: PreorderSlipResult }) {
+    const { slip } = result;
+    const [busy, setBusy] = useState(false);
+    const [confirming, setConfirming] = useState(false);
+    const released = slip.status === 'released';
+    const paid = slip.status === 'paid' || released;
+    const readyPieces = result.ready.reduce(
+        (sum, line) => sum + line.pieces,
+        0,
+    );
+
+    const release = () => {
+        setBusy(true);
+        router.post(
+            PreorderSlipController.release(slip.slip_id).url,
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => {
+                    setBusy(false);
+                    setConfirming(false);
+                },
+            },
+        );
+    };
+
+    const paidRows = paid && (
+        <>
+            <SlipRow label="Paid at the cashier">
+                {formatPeso(slip.total_centavos)}
+            </SlipRow>
+            {slip.or_number && <SlipRow label="OR#">{slip.or_number}</SlipRow>}
+            {slip.paid_on && (
+                <SlipRow label="Paid on">
+                    {formatDateOrdered(slip.paid_on)}
+                </SlipRow>
+            )}
+        </>
+    );
+
+    return (
+        <SlipSheet
+            testId="preorder-slip"
+            sideClassName={SIDE}
+            heading="PREORDER SLIP"
+            number={slip.number}
+            status={
+                result.can_release
+                    ? { label: 'Ready to Release', tone: 'blue' }
+                    : preorderStatuses[slip.status]
+            }
+            slip={slip}
+            buyerNote="Preorder"
+            facts={
+                <>
+                    <SlipFact label="Preordered">
+                        {formatDateOrdered(slip.date)}
+                    </SlipFact>
+                    <SlipFact label="Pieces">
+                        {slip.items.reduce(
+                            (sum, line) => sum + line.quantity,
+                            0,
+                        )}
+                    </SlipFact>
+                </>
+            }
+            total={slip.total_centavos}
+            shortNote={(count) => `${count} sold out`}
+            noItems="No open preorders on this slip."
+        >
+            {result.can_release ? (
+                <>
+                    <Verdict
+                        tone="green"
+                        icon={Package}
+                        title="Ready to Release"
+                    >
+                        Hand over the items, then select Release.
+                    </Verdict>
+                    <dl className="text-sm">
+                        <SlipRow label="Arrived">
+                            {result.ready.map((line) => (
+                                <p key={line.item}>
+                                    {line.item} ·{' '}
+                                    {formatUnits(line.pieces, 'Piece')}
+                                </p>
+                            ))}
+                        </SlipRow>
+                        {paidRows}
+                    </dl>
+                    <ReleaseButton
+                        busy={busy}
+                        onClick={() => setConfirming(true)}
+                    >
+                        Release {formatUnits(readyPieces, 'Piece')}
+                    </ReleaseButton>
+                </>
+            ) : released ? (
+                <>
+                    <Verdict tone="red" icon={Ban} title="Do Not Release">
+                        {result.release_refusal}
+                        <br />
+                        Do not hand the items over again.
+                    </Verdict>
+                    <dl className="text-sm">{paidRows}</dl>
+                </>
+            ) : paid ? (
+                <>
+                    <Verdict
+                        tone="amber"
+                        icon={Hourglass}
+                        title="Nothing to Release Yet"
+                    >
+                        {result.release_refusal}
+                    </Verdict>
+                    <dl className="text-sm">{paidRows}</dl>
+                </>
+            ) : result.can_mark_paid ? (
+                <>
+                    <Verdict
+                        tone="amber"
+                        icon={Hourglass}
+                        title="Pending Payment"
+                    >
+                        Direct the buyer to the cashier. The cashier records the
+                        payment.
+                    </Verdict>
+                    <dl className="text-sm">
+                        <SlipRow label="To pay at the cashier">
+                            {formatPeso(slip.total_centavos)}
+                        </SlipRow>
+                        {slip.closed_on && (
+                            <SlipRow label="Pay by">
+                                {formatDateOrdered(slip.closed_on)}
+                            </SlipRow>
+                        )}
+                    </dl>
+                </>
+            ) : (
+                <Verdict tone="red" icon={Ban} title="Do Not Release">
+                    {result.refusal}
+                </Verdict>
+            )}
+
+            <ConfirmDialog
+                newLook
+                open={confirming}
+                title="Release this preorder?"
+                description={`The ${formatUnits(readyPieces, 'Piece')} ${readyPieces === 1 ? 'leaves' : 'leave'} the stock now. This cannot be undone.`}
+                cancelLabel="Check again"
+                confirmLabel="Release"
+                confirmIcon={Package}
+                busy={busy}
+                onConfirm={release}
+                onClose={() => setConfirming(false)}
+            >
+                <ReleaseFacts
+                    facts={[
+                        { label: 'Preorder #', value: slip.number ?? '' },
+                        { label: 'Buyer', value: slip.student_name },
+                        {
+                            label: 'Paid',
+                            value: formatPeso(slip.total_centavos),
+                        },
+                    ]}
+                    handOver={result.ready.map((line) => ({
+                        key: line.item,
+                        name: line.item,
+                        quantity: formatUnits(line.pieces, 'Piece'),
+                    }))}
+                />
+            </ConfirmDialog>
+        </SlipSheet>
+    );
 }
 
-function Check({
-    tone,
+/** An amber note under the items. */
+function Warning({
+    testId,
     children,
 }: {
-    tone: 'green' | 'amber';
+    testId: string;
     children: ReactNode;
 }) {
     return (
-        <li
-            className={cn(
-                'flex gap-2 rounded-xl px-3 py-2 leading-6',
-                tone === 'green' && 'bg-emerald-50 text-emerald-900',
-                tone === 'amber' && 'bg-amber-50 text-amber-900',
-            )}
+        <div
+            data-test={testId}
+            className="mt-3 flex items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900"
         >
-            <span className="mt-1 shrink-0">
-                {tone === 'green' ? (
-                    <CheckCircle2 size={16} />
-                ) : (
-                    <TriangleAlert size={16} />
-                )}
-            </span>
-            <span>{children}</span>
-        </li>
+            <TriangleAlert size={17} className="shrink-0" />
+            <div className="min-w-0 flex-1">{children}</div>
+        </div>
+    );
+}
+
+function NotFound({ code }: { code: string }) {
+    return (
+        <section className={BOX}>
+            <NothingHere
+                icon={SearchX}
+                title="Not a PROWARE slip"
+                detail={`No order, preorder slip or OR# matches "${code}". Scan the slip again, or type its number (PW-0042, or PR-0007 for a preorder) or the OR# on the official receipt. The buyer can also open the slip from My Orders.`}
+            />
+        </section>
     );
 }

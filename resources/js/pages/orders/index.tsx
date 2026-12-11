@@ -5,21 +5,36 @@ import {
     Hourglass,
     Package,
     Search,
+    SearchX,
     ShoppingBag,
     X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import OrderController from '@/actions/App/Http/Controllers/OrderController';
-import OrderDetailsDialog from '@/components/order-details-dialog';
-import { orderCardLabels, OrderStatusBadge } from '@/components/order-items';
-import PageHeader from '@/components/page-header';
+import BuyerCircle from '@/components/buyer-circle';
+import ChooseDates from '@/components/choose-dates';
+import InputError from '@/components/input-error';
+import {
+    BOX,
+    Cards,
+    FigureCard,
+    LINE_BUTTON,
+    NothingHere,
+    PageTop,
+    SOLID_BUTTON,
+    Tabs,
+} from '@/components/new-look';
+import OrderDetailsDialog, {
+    OrderTag,
+} from '@/components/order-details-dialog';
 import Pagination from '@/components/pagination';
-import Panel, { TableHeading, TableScroll } from '@/components/panel';
-import ReportPeriodBar from '@/components/report-period-bar';
+import { TableScroll } from '@/components/panel';
+import { reportPeriods } from '@/components/report-period-bar';
 import type { ReportPeriod } from '@/components/report-period-bar';
 import SlipScanBox from '@/components/slip-scan-box';
 import StaffTag from '@/components/staff-tag';
+import { daysWaiting } from '@/lib/dates';
 import { formatDateOrdered, formatDateTime, formatPeso } from '@/lib/format';
 import { formatUnits } from '@/lib/units';
 import { cn, isSameSearch } from '@/lib/utils';
@@ -32,53 +47,36 @@ type OrderFilters = ReportPeriod & {
     search: string | null;
 };
 
-/**
- * The cards, which choose the list; the chosen one clicked again shows All.
- * Each has its status colour (V1's, as the badges) and its own icon, so they
- * are told apart at a glance (6 Dec 2026); the chosen one is tinted in its
- * colour. No coloured edge: the user finds it weird.
- */
+/** The cards, which choose the list; the chosen one clicked again shows All. */
 const cards: {
     value: Exclude<Show, 'all'>;
     label: string;
+    detail: string;
     icon: LucideIcon;
-    /** Label and icon colours. */
-    tone: string;
-    iconBox: string;
-    /** The chosen card. */
-    chosen: string;
 }[] = [
     {
         value: 'paid',
         label: 'Ready to Release',
+        detail: 'Paid, hand over the items',
         icon: Package,
-        tone: 'text-blue-700',
-        iconBox: 'bg-blue-100',
-        chosen: 'border-blue-500 bg-blue-50 ring-2 ring-blue-100 hover:bg-blue-50',
     },
     {
         value: 'placed',
         label: 'Pending Payment',
+        detail: 'Not yet paid at the cashier',
         icon: Hourglass,
-        tone: 'text-amber-700',
-        iconBox: 'bg-amber-100',
-        chosen: 'border-amber-500 bg-amber-50 ring-2 ring-amber-100 hover:bg-amber-50',
     },
     {
         value: 'picked_up',
         label: 'Released',
+        detail: 'Handed over to the buyers',
         icon: ShoppingBag,
-        tone: 'text-emerald-700',
-        iconBox: 'bg-emerald-100',
-        chosen: 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-100 hover:bg-emerald-50',
     },
     {
         value: 'cancelled',
         label: 'Cancelled',
+        detail: 'Cancelled or expired',
         icon: Ban,
-        tone: 'text-red-700',
-        iconBox: 'bg-red-100',
-        chosen: 'border-red-500 bg-red-50 ring-2 ring-red-100 hover:bg-red-50',
     },
 ];
 
@@ -86,10 +84,10 @@ const cards: {
 const dated: Show[] = ['picked_up', 'cancelled'];
 
 const notes: Record<Show, string> = {
-    paid: 'Paid at the cashier. Hand over the items, then release them. Earliest payment first.',
-    placed: 'Pending payment at the cashier. First to pay, first served. Oldest first.',
-    picked_up: 'Paid and handed over in the period. Newest first.',
-    cancelled: 'Cancelled by the buyer in the period. Newest first.',
+    paid: 'Hand over the items, then release them. Earliest payment first.',
+    placed: 'First to pay, first served. Oldest order first.',
+    picked_up: 'Paid and handed over. Newest first.',
+    cancelled: 'Cancelled or expired. Newest first.',
     all: 'Every order, newest first.',
 };
 
@@ -98,18 +96,18 @@ const dateHeadings: Record<Show, string> = {
     placed: 'Waiting',
     picked_up: 'Released',
     cancelled: 'Cancelled',
-    all: 'Status',
+    all: 'Last update',
 };
 
 /**
- * The Specialist's Orders page (new look, 6 Dec 2026, from the approved
- * picture): one search box on top (typing searches the list by order #,
- * OR# or buyer name; Enter, Search, a USB scanner or the camera opens the
- * slip of an exact PW-0042, PR-0007, slip QR or OR#), 4 coloured cards that
- * choose the list (Ready to Release by default, Pending Payment, Released,
- * Cancelled; the chosen card clicked again shows All), the period for
- * Released and Cancelled, one line on what the list shows, and a short
- * table whose View opens the order. Orders hold no stock: whoever pays first gets the
+ * The Specialist's Orders page (the new look, 11 Dec 2026, from the approved
+ * pictures): one search bar on top (typing searches the list by order #,
+ * OR# or buyer name; Enter, a USB scanner or the camera opens the slip of an
+ * exact PW-0042, PR-0007, slip QR or OR#), 4 cards that choose the list
+ * (Ready to Release by default, Pending Payment, Released, Cancelled; the
+ * chosen card clicked again shows All), and in one box a line on what the
+ * list shows, the period for Released and Cancelled, and a short table whose
+ * View opens the order. Orders hold no stock: whoever pays first gets the
  * items. Only the buyer can cancel an order.
  */
 export default function OrdersIndex({
@@ -127,6 +125,7 @@ export default function OrdersIndex({
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const [search, setSearch] = useState(filters.search ?? '');
     const [viewingId, setViewingId] = useState<number | null>(null);
+    const [loading, setLoading] = useState(false);
     // Not searched as typed: the first render, and a code sent with find.
     const skipSearch = useRef(true);
     const searchTimer = useRef<number | undefined>(undefined);
@@ -143,6 +142,7 @@ export default function OrdersIndex({
               (lastSeen.current?.id === viewingId ? lastSeen.current : null));
     lastSeen.current = viewing;
     const showsPeriod = dated.includes(filters.show);
+    const card = cards.find((item) => item.value === filters.show);
 
     const showOrderAfterStep = (orderId: number) =>
         router.reload({ only: ['viewing'], data: { viewing: orderId } });
@@ -186,7 +186,7 @@ export default function OrdersIndex({
             query.search = merged.search;
         }
 
-        // Sent with Enter, Search or the camera: an exact slip, order number
+        // Sent with Enter or the camera: an exact slip, order number
         // or OR# opens its slip; anything else is searched in the list.
         if (find) {
             query.find = '1';
@@ -196,6 +196,8 @@ export default function OrdersIndex({
             preserveState: true,
             preserveScroll: true,
             replace: true,
+            onStart: () => setLoading(true),
+            onFinish: () => setLoading(false),
         });
     };
 
@@ -221,7 +223,7 @@ export default function OrdersIndex({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search]);
 
-    // Enter, Search or the camera: the search waiting to start is dropped,
+    // Enter or the camera: the search waiting to start is dropped,
     // so it cannot cut off the slip being opened.
     const find = (code: string) => {
         window.clearTimeout(searchTimer.current);
@@ -238,136 +240,168 @@ export default function OrdersIndex({
         <>
             <Head title="Orders" />
 
-            <div className="space-y-4">
-                <PageHeader
-                    title="Orders"
-                    description="Orders from the storefront. The cashier records each payment; release the items once paid. First to pay, first served."
-                />
+            <div className="space-y-3.5">
+                <PageTop title="Orders" />
 
                 <SlipScanBox
-                    compact
                     value={search}
                     onValueChange={setSearch}
                     onOpen={find}
-                    openLabel="Search"
-                    openIcon={Search}
+                    openLabel={null}
+                    clearable
+                    loading={loading}
                     title="Search orders or scan a slip"
                     placeholder="Scan a slip or type an order #, OR# or name"
                 />
 
-                <section className="grid gap-3 sm:grid-cols-4">
+                <Cards>
                     {cards.map((card) => {
                         const active = filters.show === card.value;
-                        const Icon = card.icon;
 
                         return (
-                            <button
+                            <FigureCard
                                 key={card.value}
-                                type="button"
+                                label={card.label}
+                                value={counts[card.value].toLocaleString(
+                                    'en-PH',
+                                )}
+                                detail={card.detail}
+                                icon={card.icon}
+                                active={active}
+                                testId={`card-${card.value}`}
                                 // The chosen card clicked again shows every order.
                                 onClick={() =>
                                     show({ show: active ? 'all' : card.value })
                                 }
-                                aria-pressed={active}
-                                className={cn(
-                                    'flex items-center justify-between gap-3 rounded-2xl border bg-white px-5 py-3 text-left shadow-sm transition hover:bg-slate-50',
-                                    active ? card.chosen : 'border-slate-200',
-                                )}
-                            >
-                                <span className="flex flex-col">
-                                    <span
-                                        className={cn(
-                                            'text-xs font-black tracking-wide uppercase',
-                                            card.tone,
-                                        )}
-                                    >
-                                        {card.label}
-                                    </span>
-                                    <span className="mt-0.5 text-xl font-black tracking-tight text-slate-900">
-                                        {counts[card.value].toLocaleString(
-                                            'en-PH',
-                                        )}
-                                    </span>
-                                </span>
-                                <span
-                                    className={cn(
-                                        'flex size-10 shrink-0 items-center justify-center rounded-xl',
-                                        card.iconBox,
-                                        card.tone,
-                                    )}
-                                >
-                                    <Icon size={20} />
-                                </span>
-                            </button>
+                            />
                         );
                     })}
+                </Cards>
+
+                <section className={BOX}>
+                    <div className="flex min-h-13.5 flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4.5 py-2.5">
+                        <p
+                            data-test="list-note"
+                            className="text-sm text-slate-500"
+                        >
+                            {filters.search
+                                ? `Orders that match "${filters.search}"${card ? ` in ${card.label}` : ''}.`
+                                : notes[filters.show]}
+                        </p>
+                        {showsPeriod && (
+                            <div className="relative flex max-w-full flex-wrap items-center gap-2">
+                                <Tabs
+                                    label="Period"
+                                    options={reportPeriods}
+                                    value={
+                                        filters.period === 'custom'
+                                            ? null
+                                            : filters.period
+                                    }
+                                    testId="period"
+                                    onChange={(period) => show({ period })}
+                                />
+                                <ChooseDates
+                                    filters={filters}
+                                    maxDays={null}
+                                    onChange={show}
+                                />
+                            </div>
+                        )}
+                        {filters.show === 'all' && (
+                            <p className="text-sm text-slate-500">
+                                Select a card to see one list only.
+                            </p>
+                        )}
+                        <InputError
+                            message={
+                                errors.search ??
+                                errors.date_from ??
+                                errors.date_to
+                            }
+                        />
+                    </div>
+
+                    <div
+                        aria-busy={loading}
+                        className={cn(
+                            'overflow-hidden rounded-b-[21px] border-t border-slate-200 transition-opacity',
+                            loading && 'pointer-events-none opacity-50',
+                        )}
+                    >
+                        {orders.data.length === 0 ? (
+                            <EmptyList
+                                filters={filters}
+                                onSearchAll={() => show({ show: 'all' })}
+                                onClear={() => {
+                                    setSearch('');
+                                    show({ search: null });
+                                }}
+                            />
+                        ) : (
+                            <>
+                                <TableScroll
+                                    stickyActions
+                                    className="max-h-none [&_tbody_td:last-child]:shadow-none [&_tbody_tr:hover_td:last-child]:bg-slate-50 [&_thead_th]:shadow-none"
+                                >
+                                    <table className="w-full min-w-220 text-sm tabular-nums">
+                                        <thead>
+                                            <tr className="text-left text-[13px] text-slate-500 [&>th]:px-3.5 [&>th]:py-2.25 [&>th]:font-medium [&>th]:whitespace-nowrap [&>th:first-child]:pl-4.5 [&>th:last-child]:pr-4.5">
+                                                <th>Order #</th>
+                                                <th>Buyer</th>
+                                                <th>Items</th>
+                                                <th className="text-right">
+                                                    Total
+                                                </th>
+                                                {filters.show === 'all' && (
+                                                    <th>Status</th>
+                                                )}
+                                                <th
+                                                    className={cn(
+                                                        filters.show ===
+                                                            'all' &&
+                                                            'hidden 2xl:table-cell',
+                                                    )}
+                                                >
+                                                    {dateHeadings[filters.show]}
+                                                </th>
+                                                <th>
+                                                    <span className="sr-only">
+                                                        View
+                                                    </span>
+                                                </th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {orders.data.map((order) => (
+                                                <OrderLine
+                                                    key={order.id}
+                                                    order={order}
+                                                    showsStatus={
+                                                        filters.show === 'all'
+                                                    }
+                                                    onView={() =>
+                                                        setViewingId(order.id)
+                                                    }
+                                                />
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </TableScroll>
+                                {orders.last_page <= 1 && (
+                                    <p className="border-t border-slate-200 px-4.5 py-2.75 text-sm text-slate-500">
+                                        Showing {orders.from ?? 0} to{' '}
+                                        {orders.to ?? 0} of {orders.total}{' '}
+                                        {orders.total === 1
+                                            ? 'order'
+                                            : 'orders'}
+                                    </p>
+                                )}
+                            </>
+                        )}
+                        <Pagination pagination={orders} itemName="orders" />
+                    </div>
                 </section>
-
-                {showsPeriod && (
-                    <Panel>
-                        <ReportPeriodBar
-                            filters={filters}
-                            error={errors.date_from ?? errors.date_to}
-                            onChange={show}
-                        />
-                    </Panel>
-                )}
-
-                <Panel>
-                    <p className="border-b border-slate-100 px-5 py-3 text-sm text-slate-500">
-                        {notes[filters.show]}
-                    </p>
-
-                    {orders.data.length === 0 ? (
-                        <EmptyList
-                            filters={filters}
-                            onSearchAll={() => show({ show: 'all' })}
-                            onClear={() => {
-                                setSearch('');
-                                show({ search: null });
-                            }}
-                        />
-                    ) : (
-                        <>
-                            <TableScroll stickyActions>
-                                <table className="w-full">
-                                    <thead className="bg-slate-50">
-                                        <tr>
-                                            <TableHeading>Order #</TableHeading>
-                                            <TableHeading>Buyer</TableHeading>
-                                            <TableHeading>Items</TableHeading>
-                                            <TableHeading align="right">
-                                                Total
-                                            </TableHeading>
-                                            <TableHeading>
-                                                {dateHeadings[filters.show]}
-                                            </TableHeading>
-                                            <TableHeading align="right">
-                                                Actions
-                                            </TableHeading>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {orders.data.map((order) => (
-                                            <OrderTableRow
-                                                key={order.id}
-                                                order={order}
-                                                showsStatus={
-                                                    filters.show === 'all'
-                                                }
-                                                onView={() =>
-                                                    setViewingId(order.id)
-                                                }
-                                            />
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </TableScroll>
-
-                            <Pagination pagination={orders} itemName="orders" />
-                        </>
-                    )}
-                </Panel>
             </div>
 
             <OrderDetailsDialog
@@ -379,6 +413,9 @@ export default function OrdersIndex({
     );
 }
 
+OrdersIndex.layout = { newLook: true };
+
+/** What is shown in place of an empty list, and what to do about it. */
 function EmptyList({
     filters,
     onSearchAll,
@@ -389,50 +426,78 @@ function EmptyList({
     onClear: () => void;
 }) {
     const card = cards.find((item) => item.value === filters.show)?.label;
+    const button = 'h-9 px-3.75 text-sm';
 
-    return (
-        <div className="px-6 py-14 text-center">
-            <ShoppingBag size={44} className="mx-auto text-slate-300" />
-            <h3 className="mt-4 text-lg font-black text-slate-800">
-                {filters.search
-                    ? 'No order matches your search'
-                    : 'No orders here'}
-            </h3>
-            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-                {filters.search
-                    ? `Nothing matches "${filters.search}"${card ? ` in ${card}` : ''}. Check the order number (e.g. PW-0042), the OR# or the buyer's name${card ? ', or search all orders' : ''}.`
-                    : dated.includes(filters.show) && filters.period !== 'all'
-                      ? 'No orders in this period. Choose another period, or All Time.'
-                      : 'Orders appear here when buyers place them from their cart. You are also notified in the bell.'}
-            </p>
-            {filters.search && (
-                <div className="mt-6 flex flex-wrap justify-center gap-2">
+    if (filters.search) {
+        return (
+            <NothingHere
+                icon={SearchX}
+                title="No order found"
+                detail={
+                    card
+                        ? `Nothing in ${card} matches "${filters.search}". It may be in another list.`
+                        : `Nothing matches "${filters.search}". Check the order # (e.g. PW-0042), the OR# or the buyer's name.`
+                }
+            >
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    <button
+                        type="button"
+                        data-test="clear-search"
+                        onClick={onClear}
+                        className={cn(LINE_BUTTON, button)}
+                    >
+                        <X size={16} />
+                        Clear search
+                    </button>
                     {card && (
                         <button
                             type="button"
+                            data-test="search-all"
                             onClick={onSearchAll}
-                            className="inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-5 py-3 text-sm font-black text-white shadow-sm transition hover:bg-blue-700"
+                            className={cn(SOLID_BUTTON, button)}
                         >
-                            <Search size={17} />
+                            <Search size={16} />
                             Search all orders
                         </button>
                     )}
-                    <button
-                        type="button"
-                        onClick={onClear}
-                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
-                    >
-                        <X size={17} />
-                        Clear search
-                    </button>
                 </div>
-            )}
-        </div>
+            </NothingHere>
+        );
+    }
+
+    if (dated.includes(filters.show) && filters.period !== 'all') {
+        return (
+            <NothingHere
+                icon={ShoppingBag}
+                title="No orders in this period"
+                detail="Choose another period, or All Time."
+            />
+        );
+    }
+
+    return filters.show === 'paid' ? (
+        <NothingHere
+            icon={Package}
+            title="Nothing to release"
+            detail="Orders appear here once the cashier records the payment."
+        />
+    ) : filters.show === 'placed' ? (
+        <NothingHere
+            icon={Hourglass}
+            title="No orders are pending payment"
+            detail="Orders appear here when buyers place them from their cart. You are also notified in the bell."
+        />
+    ) : (
+        <NothingHere
+            icon={ShoppingBag}
+            title="No orders here"
+            detail="Orders appear here when buyers place them from their cart."
+        />
     );
 }
 
 /** One order: number and when placed, buyer, first item, total, its date, View. */
-function OrderTableRow({
+function OrderLine({
     order,
     showsStatus,
     onView,
@@ -448,69 +513,81 @@ function OrderTableRow({
     );
 
     return (
-        <tr className="border-t border-slate-100 align-top transition hover:bg-slate-50/70">
-            <td className="px-4 py-2.5 whitespace-nowrap">
-                <p className="font-mono text-sm font-black text-blue-700">
-                    {order.number}
-                </p>
-                <p className="mt-0.5 text-xs text-slate-500">
+        <tr
+            data-test="order-row"
+            onClick={onView}
+            className="cursor-pointer border-t border-slate-200 transition hover:bg-slate-50 [&>td]:px-3.5 [&>td]:py-2.25 [&>td:first-child]:pl-4.5 [&>td:last-child]:pr-4.5"
+        >
+            <td className="whitespace-nowrap">
+                <span className="block font-semibold">{order.number}</span>
+                <span className="block text-[13px] text-slate-500">
                     Placed {formatDateOrdered(order.placed_at)}
-                </p>
+                </span>
             </td>
-            <td className="px-4 py-2.5">
-                <p className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-slate-800">
-                    {order.student_name}
-                    {order.is_staff && <StaffTag />}
-                </p>
-                <p className="mt-0.5 text-xs text-slate-500">
-                    {order.student_section ?? '—'}
-                </p>
+            <td>
+                <div className="flex items-center gap-2.75">
+                    <BuyerCircle name={order.student_name} />
+                    <div className="min-w-0">
+                        <p className="flex items-center gap-1.5 font-semibold whitespace-nowrap">
+                            {order.student_name}
+                            {order.is_staff && <StaffTag />}
+                        </p>
+                        <p className="text-[13px] text-slate-500">
+                            {order.student_section ?? '—'}
+                        </p>
+                    </div>
+                </div>
             </td>
-            <td className="px-4 py-2.5">
+            <td>
                 {first && (
-                    <p className="max-w-64 truncate text-sm text-slate-800">
+                    <span
+                        className="block max-w-34 truncate font-medium min-[1350px]:max-w-46 2xl:max-w-64"
+                        title={[first.product_name, first.variant_label]
+                            .filter(Boolean)
+                            .join(' · ')}
+                    >
                         {first.product_name}
-                        {first.variant_label && (
-                            <span className="text-slate-500">
-                                {' '}
-                                · {first.variant_label}
-                            </span>
-                        )}
-                    </p>
+                        {first.variant_label && ` · ${first.variant_label}`}
+                    </span>
                 )}
-                <p className="mt-0.5 text-xs text-slate-500">
-                    {rest.length > 0
-                        ? `+ ${rest.length} more ${rest.length === 1 ? 'item' : 'items'} · ${formatUnits(pieces, 'Piece')}`
-                        : formatUnits(pieces, 'Piece')}
-                </p>
+                <span className="block text-[13px] text-slate-500">
+                    {rest.length > 0 &&
+                        `+ ${rest.length} more ${rest.length === 1 ? 'item' : 'items'} · `}
+                    {formatUnits(pieces, 'Piece')}
+                </span>
             </td>
-            <td className="px-4 py-2.5 text-right text-sm font-black whitespace-nowrap text-slate-900">
+            <td className="text-right font-semibold whitespace-nowrap">
                 {formatPeso(order.total_centavos)}
             </td>
-            <td className="px-4 py-2.5">
-                {/* All: the status (as its card names it) above its date. */}
-                {showsStatus && (
-                    <div className="mb-1">
-                        <OrderStatusBadge
-                            order={order}
-                            label={
-                                order.expired
-                                    ? 'Expired'
-                                    : orderCardLabels[order.status]
-                            }
-                        />
+            {/* All: on a narrower screen the date is under the status, so nothing is cut off. */}
+            {showsStatus && (
+                <td className="whitespace-nowrap">
+                    <OrderTag order={order} />
+                    <div className="mt-1 2xl:hidden">
+                        <OrderDate order={order} short />
                     </div>
+                </td>
+            )}
+            <td
+                className={cn(
+                    'whitespace-nowrap',
+                    showsStatus && 'hidden 2xl:table-cell',
                 )}
+            >
                 <OrderDate order={order} />
             </td>
-            <td className="px-4 py-2.5 text-right">
+            <td className="text-right">
                 <button
                     type="button"
-                    onClick={onView}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        onView();
+                    }}
+                    aria-label={`View ${order.number ?? 'this order'}`}
+                    className={cn(SOLID_BUTTON, 'h-8 px-3 text-[13px]')}
                 >
-                    <Eye size={15} />
-                    View
+                    <Eye size={14} />
+                    <span className="hidden sm:inline">View</span>
                 </button>
             </td>
         </tr>
@@ -518,59 +595,74 @@ function OrderTableRow({
 }
 
 /**
- * Pending payment: how long it has waited, in V1's waiting amber. Paid:
- * when, with the OR# (or the old receipt number). Others: when they were
- * released or cancelled, and by whom.
+ * Pending payment: since when, and how many days. Paid: when, with the OR#
+ * (or the old receipt number). Others: when they were released or cancelled,
+ * and by whom.
  */
-function OrderDate({ order }: { order: SpecialistOrder }) {
-    if (order.status === 'placed') {
-        const placed = new Date(order.placed_at ?? Date.now());
-        const days = Math.max(
-            0,
-            Math.floor((Date.now() - placed.getTime()) / 86_400_000),
-        );
+function OrderDate({
+    order,
+    short = false,
+}: {
+    order: SpecialistOrder;
+    /** One small line: when only. */
+    short?: boolean;
+}) {
+    const [when, note] = ((): [string, string | null | undefined] => {
+        switch (order.status) {
+            case 'placed': {
+                if (!order.placed_at) {
+                    return ['Waiting', null];
+                }
 
-        return (
-            <p className="text-sm font-black whitespace-nowrap text-amber-600">
-                {days === 0
-                    ? 'Today'
-                    : `${days} ${days === 1 ? 'day' : 'days'}`}
-            </p>
-        );
-    }
+                const days = daysWaiting(order.placed_at);
 
-    if (order.status === 'paid') {
-        return (
-            <div className="text-sm whitespace-nowrap text-slate-800">
-                <p>{formatDateOrdered(order.paid_at)}</p>
-                {order.payment_reference && (
-                    <p className="mt-0.5 text-xs text-slate-500">
-                        {order.payment_reference}
-                    </p>
-                )}
-            </div>
-        );
-    }
+                return [
+                    days === 'Today'
+                        ? `Waiting since ${new Date(order.placed_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}`
+                        : `Waiting since ${formatDateOrdered(order.placed_at)}`,
+                    days,
+                ];
+            }
 
-    if (order.status === 'picked_up') {
-        return (
-            <p className="text-sm whitespace-nowrap text-slate-800">
-                {formatDateTime(order.picked_up_at)}
-                {order.handled_by && (
-                    <span className="mt-0.5 block text-xs text-slate-500">
-                        by {order.handled_by}
-                    </span>
-                )}
-            </p>
-        );
+            case 'paid':
+                return [
+                    formatDateOrdered(order.paid_at),
+                    order.payment_reference,
+                ];
+            case 'picked_up':
+                return [
+                    formatDateTime(order.picked_up_at),
+                    order.handled_by && `by ${order.handled_by}`,
+                ];
+            default:
+                return [
+                    formatDateTime(order.cancelled_at),
+                    order.expired
+                        ? 'Expired'
+                        : `by ${order.handled_by ?? 'the buyer'}`,
+                ];
+        }
+    })();
+
+    if (short) {
+        return <span className="block text-[13px] text-slate-500">{when}</span>;
     }
 
     return (
-        <p className="text-sm whitespace-nowrap text-slate-800">
-            {formatDateTime(order.cancelled_at)}
-            <span className="mt-0.5 block text-xs text-slate-500">
-                {order.expired ? 'Expired' : (order.handled_by ?? '')}
-            </span>
-        </p>
+        <>
+            <span className="block">{when}</span>
+            {note && (
+                <span
+                    className={cn(
+                        'block text-[13px]',
+                        order.status === 'placed'
+                            ? 'font-medium text-amber-700'
+                            : 'text-slate-500',
+                    )}
+                >
+                    {note}
+                </span>
+            )}
+        </>
     );
 }
