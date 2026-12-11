@@ -163,8 +163,7 @@
 
 /*
  * PaidCheck, as after paying online: the circle pops in, the check draws
- * itself and the ring spreads out. While the "Success" pop-up is open it is
- * hidden, so it starts when the pop-up closes.
+ * itself and the ring spreads out.
  */
 .paid-check-ring-late {
     opacity: 0;
@@ -189,12 +188,6 @@
 
     .paid-check-ring-late {
         animation: paid-check-spread 1.1s 0.7s ease-out 2;
-    }
-
-    body:has([data-message-popup]) .paid-check,
-    body:has([data-message-popup]) .paid-check * {
-        visibility: hidden;
-        animation: none;
     }
 
     @keyframes paid-check-pop {
