@@ -1,7 +1,6 @@
 import { CalendarDays } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { PillGroup, pillClass } from '@/components/cashier-list';
-import { NAVY_BUTTON } from '@/lib/cashier-look';
+import { BOX, LINE_BUTTON, SOLID_BUTTON } from '@/components/new-look';
 import { todayIso } from '@/lib/dates';
 import { openCalendar } from '@/lib/open-calendar';
 import { cn } from '@/lib/utils';
@@ -22,60 +21,17 @@ export const periods: {
 const MAX_DAYS = 366;
 
 /**
- * The period of a cashier's list as round buttons (11 Dec 2026): Today, This
- * Week, This Month, All Time, and Choose dates.
- */
-export default function PeriodPills({
-    filters,
-    onChange,
-}: {
-    filters: PaymentFilters;
-    onChange: (next: Partial<PaymentFilters>) => void;
-}) {
-    return (
-        <div className="relative max-w-full">
-            <PillGroup
-                label="Period"
-                options={periods}
-                value={filters.period === 'custom' ? null : filters.period}
-                testId="period"
-                onChange={(period) => onChange({ period })}
-            >
-                <ChooseDates
-                    filters={filters}
-                    onChange={onChange}
-                    buttonClass={(picked, open) =>
-                        cn(
-                            pillClass(picked),
-                            open && !picked && 'bg-white text-slate-900',
-                        )
-                    }
-                    windowClass="rounded-[20px] sm:right-0 sm:left-auto"
-                    submitClass={NAVY_BUTTON}
-                />
-            </PillGroup>
-        </div>
-    );
-}
-
-/**
  * Choose dates: a button that opens a small window with From and To. Once
  * chosen, the button says the days. Wrong days are refused there with the
  * reason; the server checks them again. The window hangs under the nearest
  * "relative" box around the button.
  */
-export function ChooseDates({
+export default function ChooseDates({
     filters,
     onChange,
-    buttonClass,
-    windowClass,
-    submitClass,
 }: {
     filters: PaymentFilters;
     onChange: (next: Partial<PaymentFilters>) => void;
-    buttonClass: (picked: boolean, open: boolean) => string;
-    windowClass: string;
-    submitClass: string;
 }) {
     const [open, setOpen] = useState(false);
     const [from, setFrom] = useState('');
@@ -131,7 +87,11 @@ export function ChooseDates({
                 aria-pressed={picked}
                 aria-expanded={open}
                 onClick={toggle}
-                className={buttonClass(picked, open)}
+                className={cn(
+                    picked ? SOLID_BUTTON : LINE_BUTTON,
+                    'h-9 px-3.5 text-sm',
+                    open && !picked && 'bg-slate-100',
+                )}
             >
                 <CalendarDays size={16} />
                 {picked
@@ -157,8 +117,8 @@ export function ChooseDates({
                         }
                     }}
                     className={cn(
-                        'absolute top-full left-0 z-20 mt-2.5 w-full animate-in bg-white p-5 shadow-[0_2px_6px_rgba(15,42,99,0.08),0_24px_48px_-12px_rgba(15,42,99,0.35)] duration-150 zoom-in-95 fade-in sm:w-97',
-                        windowClass,
+                        BOX,
+                        'absolute top-full left-0 z-20 mt-2.5 w-full animate-in p-5 shadow-[0_2px_6px_rgba(15,42,99,0.08),0_24px_48px_-12px_rgba(15,42,99,0.35)] duration-150 zoom-in-95 fade-in sm:w-97',
                     )}
                 >
                     <div className="flex flex-col gap-3 sm:flex-row">
@@ -181,7 +141,7 @@ export function ChooseDates({
                         data-test="show-dates"
                         disabled={problem !== null}
                         className={cn(
-                            submitClass,
+                            SOLID_BUTTON,
                             'mt-3.5 h-10.5 w-full text-sm disabled:cursor-not-allowed disabled:opacity-50',
                         )}
                     >
@@ -193,7 +153,7 @@ export function ChooseDates({
                             className={cn(
                                 'mt-2 text-center text-[13px]',
                                 from !== '' && to !== ''
-                                    ? 'font-bold text-red-700'
+                                    ? 'font-medium text-red-700'
                                     : 'text-slate-500',
                             )}
                         >
@@ -220,7 +180,7 @@ function DayBox({
     onChange: (value: string) => void;
 }) {
     return (
-        <label className="flex-1 text-[13px] font-extrabold text-slate-700">
+        <label className="flex-1 text-[13px] font-medium text-slate-700">
             {label}
             <input
                 type="date"
@@ -230,7 +190,7 @@ function DayBox({
                 onClick={openCalendar}
                 onChange={(event) => onChange(event.target.value)}
                 aria-label={label === 'From' ? 'From this day' : 'To this day'}
-                className="mt-1.5 block h-11 w-full cursor-pointer rounded-[14px] border border-slate-200 bg-white px-3.5 text-sm font-black text-slate-900 transition outline-none hover:border-slate-300 focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
+                className="mt-1.5 block h-11 w-full cursor-pointer rounded-[9px] border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-950 transition outline-none hover:border-slate-300 focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
             />
         </label>
     );

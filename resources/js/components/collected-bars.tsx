@@ -20,51 +20,32 @@ const MOST_BARS = 31;
 const STEPS = [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10];
 
 /**
- * One bar a day (or month) with payments, the oldest first, all in one colour.
- * Pointing at a bar, or going to it with Tab, shows its amount; every amount
- * is also in the table above it.
+ * The bars themselves, the oldest first, all in one colour. Pointing at a
+ * bar, or going to it with Tab, shows its amount.
  */
-export default function CollectedBars({
-    title,
-    unit,
-    kept,
-    bars: all,
+export function Bars({
+    bars,
+    noteOn = null,
     className,
 }: {
-    title: string;
-    /** "days" or "months". */
-    unit: string;
-    /** What those days have, e.g. "cash payments". */
-    kept: string;
     bars: CollectedBar[];
+    /** The bar whose amount is shown while none is pointed at. */
+    noteOn?: string | null;
+    /** The height of the bars. */
     className?: string;
 }) {
-    const [shown, setShown] = useState<string | null>(null);
-    const bars = all.slice(-MOST_BARS);
+    const [pointed, setPointed] = useState<string | null>(null);
+    const shown = pointed ?? noteOn;
     const ticks = scale(
         Math.max(0, ...bars.map((bar) => bar.centavos / 100)) || 750,
         STEPS,
     );
     const top = ticks[ticks.length - 1];
-    const every = Math.ceil(bars.length / 10);
+    const every = Math.ceil(bars.length / 11);
 
     return (
-        <section
-            className={cn(BOX, 'flex flex-col px-5.5 py-5', className)}
-            data-test="collected-bars"
-        >
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-                <h2 className="text-base font-semibold">{title}</h2>
-                <p className="text-[13px] text-slate-500">
-                    {`${
-                        all.length > MOST_BARS
-                            ? `The latest ${MOST_BARS} of ${all.length.toLocaleString('en-PH')} ${unit} with ${kept}`
-                            : `Only ${unit} with ${kept}`
-                    }.`}
-                </p>
-            </div>
-
-            <div className="relative mt-5 ml-14 h-57">
+        <>
+            <div className={cn('relative ml-14', className)}>
                 {ticks.map((tick) => (
                     <div
                         key={tick}
@@ -80,44 +61,51 @@ export default function CollectedBars({
                 <ul className="absolute inset-0 flex">
                     {bars.map((bar, index) => {
                         const height = (bar.centavos / 100 / top) * 100;
-                        const open = shown === bar.key;
+                        // A tall bar has no room for its amount above it.
+                        const beside = height > 65;
 
                         return (
                             <li
                                 key={bar.key}
-                                className="group relative flex h-full min-w-0 flex-1 justify-center"
-                                onMouseEnter={() => setShown(bar.key)}
-                                onMouseLeave={() => setShown(null)}
+                                className="relative flex h-full min-w-0 flex-1 justify-center"
+                                onMouseEnter={() => setPointed(bar.key)}
+                                onMouseLeave={() => setPointed(null)}
                             >
                                 <button
                                     type="button"
                                     aria-label={`${bar.title}: ${formatPeso(bar.centavos)}, ${bar.detail}`}
-                                    onFocus={() => setShown(bar.key)}
-                                    onBlur={() => setShown(null)}
+                                    onFocus={() => setPointed(bar.key)}
+                                    onBlur={() => setPointed(null)}
                                     className="flex h-full w-full cursor-default items-end justify-center outline-none"
                                 >
                                     <span
                                         className={cn(
                                             'w-[54%] max-w-16 min-w-1 rounded-t transition-colors',
-                                            open
+                                            pointed === bar.key
                                                 ? 'bg-[#2160c9]'
                                                 : 'bg-[#16397f]',
                                         )}
                                         style={{ height: `${height}%` }}
                                     />
                                 </button>
-                                {open && (
+                                {shown === bar.key && (
                                     <span
                                         className={cn(
                                             'pointer-events-none absolute z-10 rounded-[10px] border border-slate-200 bg-white px-3 py-2 text-left text-[13px] whitespace-nowrap shadow-[0_10px_24px_-8px_rgba(15,23,42,0.3)]',
-                                            index < bars.length / 4
-                                                ? 'left-0'
-                                                : index >= bars.length * 0.75
-                                                  ? 'right-0'
-                                                  : 'left-1/2 -translate-x-1/2',
+                                            beside
+                                                ? index < bars.length / 2
+                                                    ? 'left-[calc(50%+min(27%,2rem)+10px)]'
+                                                    : 'right-[calc(50%+min(27%,2rem)+10px)]'
+                                                : index < bars.length / 4
+                                                  ? 'left-0'
+                                                  : index >= bars.length * 0.75
+                                                    ? 'right-0'
+                                                    : 'left-1/2 -translate-x-1/2',
                                         )}
                                         style={{
-                                            bottom: `min(calc(${height}% + 8px), calc(100% - 58px))`,
+                                            bottom: beside
+                                                ? `calc(${height}% - 62px)`
+                                                : `calc(${height}% + 8px)`,
                                         }}
                                         data-test="bar-note"
                                     >
@@ -139,7 +127,45 @@ export default function CollectedBars({
                     })}
                 </ul>
             </div>
-            <div className="h-7" />
+            <div className="h-7 shrink-0" />
+        </>
+    );
+}
+
+/**
+ * The Collection Report's graph: one bar a day (or month) with payments. Every
+ * amount is also in the table above it.
+ */
+export default function CollectedBars({
+    title,
+    unit,
+    kept,
+    bars,
+    className,
+}: {
+    title: string;
+    /** "days" or "months". */
+    unit: string;
+    /** What those days have, e.g. "cash payments". */
+    kept: string;
+    bars: CollectedBar[];
+    className?: string;
+}) {
+    return (
+        <section
+            className={cn(BOX, 'flex flex-col px-5.5 py-5', className)}
+            data-test="collected-bars"
+        >
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                <h2 className="text-base font-semibold">{title}</h2>
+                <p className="text-[13px] text-slate-500">
+                    {bars.length > MOST_BARS
+                        ? `The latest ${MOST_BARS} of ${bars.length.toLocaleString('en-PH')} ${unit} with ${kept}.`
+                        : `Only ${unit} with ${kept}.`}
+                </p>
+            </div>
+
+            <Bars bars={bars.slice(-MOST_BARS)} className="mt-5 h-57" />
         </section>
     );
 }

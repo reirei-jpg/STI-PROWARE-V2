@@ -459,6 +459,9 @@ export function StaffMenu({
 
     useEffect(() => saveOpenGroups(openGroups), [openGroups]);
 
+    // Without groups (e.g. the cashier's menu) no row has an arrow.
+    const hasGroups = items.some((item) => (item.children ?? []).length > 0);
+
     const toggle = (title: string) =>
         setOpenGroups((groups) =>
             groups.includes(title)
@@ -536,10 +539,12 @@ export function StaffMenu({
                                             )}
                                         />
                                     ) : (
-                                        <span
-                                            aria-hidden="true"
-                                            className="w-4 shrink-0"
-                                        />
+                                        (!newLook || hasGroups) && (
+                                            <span
+                                                aria-hidden="true"
+                                                className="w-4 shrink-0"
+                                            />
+                                        )
                                     )}
                                 </>
                             );
@@ -681,7 +686,7 @@ export function AccountCircle() {
                 type="button"
                 title={auth.user.name}
                 aria-label={`${auth.user.name}: Settings and Log out`}
-                className="flex size-8 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-950 transition outline-none hover:bg-slate-200 focus-visible:ring-2 focus-visible:ring-slate-400 data-[state=open]:bg-slate-200"
+                className="flex size-10 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-950 transition outline-none hover:bg-slate-200 focus-visible:ring-2 focus-visible:ring-slate-400 data-[state=open]:bg-slate-200"
                 data-test="account-menu-button"
             >
                 {getInitials(auth.user.name)}

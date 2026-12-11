@@ -44,6 +44,7 @@ class CashierRecordsController extends Controller
             'show' => $show,
             'pending' => CashierRecords::pending($show, $search),
             'summary' => CashierRecords::awaitingSummary(),
+            'longest' => CashierRecords::longestWaiting(),
         ]);
     }
 

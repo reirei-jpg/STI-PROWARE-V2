@@ -65,10 +65,10 @@ export default function StaffTopBar({
 
     if (newLook) {
         const menuButton =
-            'size-8 items-center justify-center rounded-lg text-slate-950 transition outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-slate-400';
+            'size-10 items-center justify-center rounded-[10px] text-slate-950 transition outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-slate-400';
 
         return (
-            <header className="sticky top-0 z-20 flex h-12.5 items-center justify-between gap-4 border-b border-slate-200 bg-white px-3 md:rounded-t-[14px] md:px-4">
+            <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white px-3 md:rounded-t-[14px] md:px-4">
                 <div className="flex min-w-0 items-center gap-3">
                     <button
                         type="button"
@@ -76,7 +76,7 @@ export default function StaffTopBar({
                         className={cn(menuButton, 'flex md:hidden')}
                         aria-label="Open menu"
                     >
-                        <Menu size={18} />
+                        <Menu size={22} />
                     </button>
                     <button
                         type="button"
@@ -88,15 +88,15 @@ export default function StaffTopBar({
                         title={menuHidden ? 'Show the menu' : 'Hide the menu'}
                         data-test="toggle-menu"
                     >
-                        <PanelLeft size={16} />
+                        <PanelLeft size={21} />
                     </button>
                     <span
                         aria-hidden="true"
-                        className="hidden h-4.5 w-px bg-slate-200 md:block"
+                        className="hidden h-6 w-px bg-slate-200 md:block"
                     />
                     <nav
                         aria-label="You are here"
-                        className="flex min-w-0 items-center gap-3.5 text-sm font-medium"
+                        className="flex min-w-0 items-center gap-4 text-base font-medium"
                     >
                         {shown.map((part, index) => {
                             const last = index === shown.length - 1;
@@ -119,7 +119,7 @@ export default function StaffTopBar({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2.5">
-                    <span className="hidden text-sm text-slate-500 lg:inline">
+                    <span className="hidden text-[15px] text-slate-500 lg:inline">
                         {today}
                     </span>
                     <NotificationBell plain />

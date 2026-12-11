@@ -1,23 +1,27 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import type { LucideIcon } from 'lucide-react';
-import {
-    Ban,
-    Banknote,
-    Download,
-    Eye,
-    Printer,
-    ReceiptText,
-    Smartphone,
-} from 'lucide-react';
+import { Banknote, Eye, Printer, ReceiptText, Smartphone } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import CashierRecordsController from '@/actions/App/Http/Controllers/CashierRecordsController';
+import ChooseDates, { periods } from '@/components/choose-dates';
 import CollectedBars from '@/components/collected-bars';
 import InputError from '@/components/input-error';
-import { BOX, LINE_BUTTON, SOLID_BUTTON, Tabs } from '@/components/new-look';
+import {
+    BOX,
+    ExportButton,
+    LINE_BUTTON,
+    NothingHere,
+    PageTop,
+    SOLID_BUTTON,
+    Tabs,
+} from '@/components/new-look';
 import { TableScroll } from '@/components/panel';
+import PaymentCards, {
+    chosenPaymentCard,
+    paymentCards,
+} from '@/components/payment-cards';
+import type { PaymentCard } from '@/components/payment-cards';
 import { paymentQuery } from '@/components/payment-period-filter';
-import { ChooseDates, periods } from '@/components/period-pills';
 import { formatPeso, receiptCount } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { PaymentFilters, PaymentTotals } from '@/types';
@@ -34,8 +38,6 @@ type CollectionRow = {
     void_centavos: number;
 };
 
-type Card = 'total' | 'cash' | 'gcash' | 'void';
-
 /** One column of the table: its heading, a row's value, the Total row's value. */
 type Column = {
     heading: string;
@@ -43,19 +45,10 @@ type Column = {
     total: (totals: PaymentTotals) => ReactNode;
 };
 
-/**
- * The four totals, each with the payments it keeps (a method, and Paid or
- * Voided). Clicking one changes the table and the graph on this page;
- * clicking the chosen one again shows them all.
- */
-const cards: Record<
-    Card,
+/** The words of the graph and of an empty table, for each card. */
+const words: Record<
+    PaymentCard,
     {
-        label: string;
-        icon: LucideIcon;
-        filter: Pick<PaymentFilters, 'method' | 'status'>;
-        amount: (totals: PaymentTotals | CollectionRow) => number;
-        detail: (totals: PaymentTotals) => string;
         /** The graph's name, before "each day" or "each month". */
         graph: string;
         /** The payments the graph's days have. */
@@ -64,42 +57,21 @@ const cards: Record<
     }
 > = {
     total: {
-        label: 'Total collected',
-        icon: ReceiptText,
-        filter: { method: '', status: '' },
-        amount: (totals) => totals.total_centavos,
-        detail: (totals) => receiptCount(totals.count),
         graph: 'Collected',
         kept: 'payments',
         empty: 'No payments were recorded in this period.',
     },
     cash: {
-        label: 'Cash',
-        icon: Banknote,
-        filter: { method: 'cash', status: 'paid' },
-        amount: (totals) => totals.cash_centavos,
-        detail: (totals) => receiptCount(totals.cash_count),
         graph: 'Cash collected',
         kept: 'cash payments',
         empty: 'No cash payments were recorded in this period.',
     },
     gcash: {
-        label: 'GCash',
-        icon: Smartphone,
-        filter: { method: 'gcash', status: 'paid' },
-        amount: (totals) => totals.gcash_centavos,
-        detail: (totals) => receiptCount(totals.gcash_count),
         graph: 'GCash collected',
         kept: 'GCash payments',
         empty: 'No GCash payments were recorded in this period.',
     },
     void: {
-        label: 'Voided',
-        icon: Ban,
-        filter: { method: '', status: 'void' },
-        amount: (totals) => totals.void_centavos,
-        detail: (totals) =>
-            `${receiptCount(totals.void_count)}${totals.void_count > 0 ? ', not counted' : ''}`,
         graph: 'Voided',
         kept: 'voided payments',
         empty: 'No payments were voided in this period.',
@@ -120,7 +92,7 @@ const paymentsColumn: Column = {
 };
 
 /** The table's columns after the day, for each of the four totals. */
-const columns: Record<Card, Column[]> = {
+const columns: Record<PaymentCard, Column[]> = {
     total: [
         paymentsColumn,
         {
@@ -189,8 +161,8 @@ const columns: Record<Card, Column[]> = {
 
 /**
  * Collection Report (the new look, 11 Dec 2026, from the approved pictures):
- * the money collected for PROWARE, All Time by default. One row of four
- * totals (Total collected, Cash, GCash, Voided) shows the whole period and
+ * the money collected for PROWARE, All Time by default. Four cards
+ * (Total collected, Cash, GCash, Voided) shows the whole period and
  * chooses the table and the graph on this page. Under it the periods, By Day
  * or By Month and the table, the latest first, with a Total row; then the
  * graph and how much was cash and GCash. View opens that day's or month's
@@ -213,12 +185,7 @@ export default function CollectionReport({
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const [loading, setLoading] = useState(false);
     const byMonth = filters.group === 'month';
-    const chosenCard =
-        (Object.keys(cards) as Card[]).find(
-            (card) =>
-                cards[card].filter.method === filters.method &&
-                cards[card].filter.status === filters.status,
-        ) ?? 'total';
+    const chosenCard = chosenPaymentCard(filters) ?? 'total';
 
     const show = (next: Partial<PaymentFilters>) => {
         router.get(
@@ -276,125 +243,29 @@ export default function CollectionReport({
             <Head title="Collection Report" />
 
             <div className="space-y-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight text-[#0b1f4d]">
-                        Collection Report
-                        {readOnly && (
-                            <span className="rounded-lg border border-slate-200 px-2 py-0.5 text-xs font-medium tracking-normal text-slate-500">
-                                View only
-                            </span>
-                        )}
-                    </h1>
-                    {!readOnly &&
-                        (rows.length > 0 ? (
-                            <a
-                                href={
-                                    CashierRecordsController.collectionsCsv({
-                                        query: paymentQuery(filters, 'all'),
-                                    }).url
-                                }
-                                data-test="download-collections"
-                                className={cn(
-                                    SOLID_BUTTON,
-                                    'h-9 px-3.75 text-sm',
-                                )}
-                            >
-                                <Download size={16} />
-                                Export to Excel
-                            </a>
-                        ) : (
-                            <span className="flex items-center gap-3">
-                                <span className="text-[13px] text-slate-500">
-                                    Nothing to export in this period.
-                                </span>
-                                <button
-                                    type="button"
-                                    disabled
-                                    data-test="download-collections"
-                                    className={cn(
-                                        SOLID_BUTTON,
-                                        'pointer-events-none h-9 px-3.75 text-sm opacity-40',
-                                    )}
-                                >
-                                    <Download size={16} />
-                                    Export to Excel
-                                </button>
-                            </span>
-                        ))}
-                </div>
-
-                {/* One box cut in four: the lines are the grey behind the gaps. */}
-                <section
-                    className={cn(
-                        BOX,
-                        'grid gap-px overflow-hidden bg-slate-200 sm:grid-cols-2 xl:grid-cols-4',
+                <PageTop title="Collection Report" viewOnly={readOnly}>
+                    {!readOnly && (
+                        <ExportButton
+                            href={
+                                CashierRecordsController.collectionsCsv({
+                                    query: paymentQuery(filters, 'all'),
+                                }).url
+                            }
+                            nothing={
+                                rows.length === 0
+                                    ? 'Nothing to export in this period.'
+                                    : null
+                            }
+                            testId="download-collections"
+                        />
                     )}
-                >
-                    {(Object.keys(cards) as Card[]).map((card) => {
-                        const { label, icon: Icon, detail } = cards[card];
-                        const active = chosenCard === card;
+                </PageTop>
 
-                        return (
-                            <button
-                                key={card}
-                                type="button"
-                                data-test={`card-${card}`}
-                                // The chosen one clicked again shows them all.
-                                onClick={() =>
-                                    show(
-                                        cards[
-                                            active && card !== 'total'
-                                                ? 'total'
-                                                : card
-                                        ].filter,
-                                    )
-                                }
-                                aria-pressed={active}
-                                className={cn(
-                                    'px-4.5 py-3.75 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-inset',
-                                    active
-                                        ? 'bg-[linear-gradient(115deg,#0b1f4d_0%,#16397f_60%,#2160c9_100%)] text-white'
-                                        : 'bg-white hover:bg-slate-50',
-                                )}
-                            >
-                                <span
-                                    className={cn(
-                                        'flex items-center justify-between text-sm font-medium',
-                                        !active && 'text-slate-500',
-                                    )}
-                                >
-                                    {label}
-                                    <Icon
-                                        size={16}
-                                        className={
-                                            active
-                                                ? 'text-white/80'
-                                                : 'text-slate-500'
-                                        }
-                                    />
-                                </span>
-                                <span
-                                    className={cn(
-                                        'mt-1 block text-2xl font-bold tracking-tight whitespace-nowrap tabular-nums',
-                                        active && 'text-[#FFD400]',
-                                    )}
-                                >
-                                    {formatPeso(cards[card].amount(cardTotals))}
-                                </span>
-                                <span
-                                    className={cn(
-                                        'mt-0.5 block text-[13px]',
-                                        active
-                                            ? 'text-white/80'
-                                            : 'text-slate-500',
-                                    )}
-                                >
-                                    {detail(cardTotals)}
-                                </span>
-                            </button>
-                        );
-                    })}
-                </section>
+                <PaymentCards
+                    totals={cardTotals}
+                    chosen={chosenCard}
+                    onChoose={show}
+                />
 
                 <section className={BOX}>
                     <div className="flex flex-wrap items-center justify-between gap-2 px-4.5 py-3">
@@ -410,19 +281,7 @@ export default function CollectionReport({
                                 testId="period"
                                 onChange={(period) => show({ period })}
                             />
-                            <ChooseDates
-                                filters={filters}
-                                onChange={show}
-                                buttonClass={(picked, open) =>
-                                    cn(
-                                        picked ? SOLID_BUTTON : LINE_BUTTON,
-                                        'h-9 px-3.5 text-sm',
-                                        open && !picked && 'bg-slate-100',
-                                    )
-                                }
-                                windowClass="rounded-[14px] border border-slate-200"
-                                submitClass={SOLID_BUTTON}
-                            />
+                            <ChooseDates filters={filters} onChange={show} />
                         </div>
                         <Tabs
                             label="Rows"
@@ -443,25 +302,16 @@ export default function CollectionReport({
                     <div
                         aria-busy={loading}
                         className={cn(
-                            'overflow-hidden rounded-b-[13px] border-t border-slate-200 transition-opacity',
+                            'overflow-hidden rounded-b-[21px] border-t border-slate-200 transition-opacity',
                             loading && 'pointer-events-none opacity-50',
                         )}
                     >
                         {rows.length === 0 ? (
-                            <div
-                                data-test="nothing-here"
-                                className="flex flex-col items-center px-6 py-14 text-center"
-                            >
-                                <span className="flex size-12 items-center justify-center rounded-full bg-slate-100">
-                                    <ReceiptText size={20} />
-                                </span>
-                                <p className="mt-3 text-base font-semibold">
-                                    Nothing to show
-                                </p>
-                                <p className="mt-1 text-sm text-slate-500">
-                                    {cards[chosenCard].empty}
-                                </p>
-                            </div>
+                            <NothingHere
+                                icon={ReceiptText}
+                                title="Nothing to show"
+                                detail={words[chosenCard].empty}
+                            />
                         ) : (
                             <TableScroll
                                 stickyActions
@@ -590,9 +440,9 @@ export default function CollectionReport({
                         )}
                     >
                         <CollectedBars
-                            title={`${cards[chosenCard].graph} each ${byMonth ? 'month' : 'day'}`}
+                            title={`${words[chosenCard].graph} each ${byMonth ? 'month' : 'day'}`}
                             unit={byMonth ? 'months' : 'days'}
-                            kept={cards[chosenCard].kept}
+                            kept={words[chosenCard].kept}
                             bars={rows.toReversed().map((row) => ({
                                 key: row.period,
                                 label: formatDay(
@@ -607,7 +457,7 @@ export default function CollectionReport({
                                         ? row.void_count
                                         : row.count,
                                 ),
-                                centavos: cards[chosenCard].amount(row),
+                                centavos: paymentCards[chosenCard].amount(row),
                             }))}
                         />
                         <CashAndGcash totals={cardTotals} />

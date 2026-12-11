@@ -43,12 +43,12 @@ export default function NotificationBell({
                     title="Notifications"
                     className={
                         plain
-                            ? 'relative flex size-9 items-center justify-center rounded-lg text-slate-950 transition outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-slate-400 data-[state=open]:bg-slate-100'
+                            ? 'relative flex size-11 items-center justify-center rounded-[10px] text-slate-950 transition outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-slate-400 data-[state=open]:bg-slate-100'
                             : 'relative flex h-11 w-11 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-700 shadow-sm transition outline-none hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-300'
                     }
                     data-test="notification-bell"
                 >
-                    <Bell size={plain ? 18 : 20} />
+                    <Bell size={plain ? 23 : 20} />
                     <span className="sr-only">Notifications</span>
                     {unreadCount > 0 && (
                         <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-black text-white">
