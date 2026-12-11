@@ -61,6 +61,10 @@ export function PageTop({
     );
 }
 
+/** The boxed buttons of the navy top bar: the menu, the bell and the account. */
+export const TOP_BAR_BUTTON =
+    'h-10.5 shrink-0 items-center justify-center rounded-[11px] border border-white/20 bg-white/10 text-white transition outline-none hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.98] data-[state=open]:bg-white/20';
+
 /** The row of cards: four of one size on every page. */
 export function Cards({ children }: { children: ReactNode }) {
     return (

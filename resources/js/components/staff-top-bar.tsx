@@ -1,11 +1,12 @@
-import { ChevronRight, Menu, PanelLeft } from 'lucide-react';
+import { CalendarDays, ChevronRight, Menu, PanelLeft } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import {
-    AccountCircle,
+    AccountButton,
     StaffSidebarContent,
     useMenuTrail,
     useWorkspaceName,
 } from '@/components/app-sidebar';
+import { TOP_BAR_BUTTON } from '@/components/new-look';
 import NotificationBell from '@/components/notification-bell';
 import {
     Sheet,
@@ -20,9 +21,9 @@ import { cn } from '@/lib/utils';
  * the menu on the left (e.g. Inventory › Stock In › Stock Movements), today's
  * date and the notifications on the right. The user's name and account menu
  * are at the bottom of the sidebar. On small screens it also opens the menu.
- * In the new look (11 Dec 2026) it is the top of the page's white box,
- * its first button hides or shows the menu, and the user's circle on the
- * right opens Settings and Log out.
+ * In the new look (11 Dec 2026) it is navy like the menu, above the page's
+ * white box: its first button hides or shows the menu, and the user's
+ * button on the right opens Settings and Log out.
  */
 export default function StaffTopBar({
     newLook = false,
@@ -64,16 +65,13 @@ export default function StaffTopBar({
     );
 
     if (newLook) {
-        const menuButton =
-            'size-10 items-center justify-center rounded-[10px] text-slate-950 transition outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-slate-400';
-
         return (
-            <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white px-3 md:rounded-t-[14px] md:px-4">
-                <div className="flex min-w-0 items-center gap-3">
+            <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 bg-[#0b1f4d] px-3 text-white md:px-1.5 md:pb-2">
+                <div className="flex min-w-0 items-center gap-3.5">
                     <button
                         type="button"
                         onClick={() => setMenuOpen(true)}
-                        className={cn(menuButton, 'flex md:hidden')}
+                        className={cn(TOP_BAR_BUTTON, 'flex w-10.5 md:hidden')}
                         aria-label="Open menu"
                     >
                         <Menu size={22} />
@@ -81,7 +79,7 @@ export default function StaffTopBar({
                     <button
                         type="button"
                         onClick={onToggleMenu}
-                        className={cn(menuButton, 'hidden md:flex')}
+                        className={cn(TOP_BAR_BUTTON, 'hidden w-10.5 md:flex')}
                         aria-label={
                             menuHidden ? 'Show the menu' : 'Hide the menu'
                         }
@@ -90,40 +88,44 @@ export default function StaffTopBar({
                     >
                         <PanelLeft size={21} />
                     </button>
-                    <span
-                        aria-hidden="true"
-                        className="hidden h-6 w-px bg-slate-200 md:block"
-                    />
                     <nav
                         aria-label="You are here"
-                        className="flex min-w-0 items-center gap-4 text-base font-medium"
+                        className="flex min-w-0 items-center gap-2 text-base font-medium"
                     >
                         {shown.map((part, index) => {
                             const last = index === shown.length - 1;
 
                             return (
-                                <span
-                                    key={`${part}-${index}`}
-                                    aria-current={last ? 'page' : undefined}
-                                    className={
-                                        last
-                                            ? 'truncate'
-                                            : 'hidden shrink-0 text-slate-500 sm:inline'
-                                    }
-                                >
-                                    {part}
-                                </span>
+                                <Fragment key={`${part}-${index}`}>
+                                    {index > 0 && (
+                                        <ChevronRight
+                                            size={17}
+                                            className="hidden shrink-0 text-[#b9c9ee] lg:block"
+                                        />
+                                    )}
+                                    <span
+                                        aria-current={last ? 'page' : undefined}
+                                        className={
+                                            last
+                                                ? 'truncate text-[19px] font-bold'
+                                                : 'hidden shrink-0 text-[#b9c9ee] lg:inline'
+                                        }
+                                    >
+                                        {part}
+                                    </span>
+                                </Fragment>
                             );
                         })}
                     </nav>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2.5">
-                    <span className="hidden text-[15px] text-slate-500 lg:inline">
+                <div className="flex shrink-0 items-center gap-3">
+                    <span className="mr-1 hidden items-center gap-2 text-[15px] font-medium xl:flex">
+                        <CalendarDays size={17} />
                         {today}
                     </span>
-                    <NotificationBell plain />
-                    <AccountCircle />
+                    <NotificationBell onNavy />
+                    <AccountButton />
                 </div>
 
                 {menu}

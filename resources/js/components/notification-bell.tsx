@@ -2,6 +2,7 @@ import { router, usePage } from '@inertiajs/react';
 import { Bell, ClipboardList } from 'lucide-react';
 import NotificationController from '@/actions/App/Http/Controllers/NotificationController';
 import BuyerNotifications from '@/components/buyer-notifications';
+import { TOP_BAR_BUTTON } from '@/components/new-look';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -11,6 +12,7 @@ import {
 import { formatDateOrdered, formatDateTime, formatPeso } from '@/lib/format';
 import { heldPriceText } from '@/lib/preorder-price';
 import { formatUnits } from '@/lib/units';
+import { cn } from '@/lib/utils';
 import type { StaffNotification } from '@/types';
 import { isBuyer } from '@/lib/roles';
 
@@ -22,10 +24,10 @@ import { isBuyer } from '@/lib/roles';
  * it is about.
  */
 export default function NotificationBell({
-    plain = false,
+    onNavy = false,
 }: {
-    /** Only the bell, with no circle around it (the new look's top bar). */
-    plain?: boolean;
+    /** In a box like the other buttons of the new look's navy top bar. */
+    onNavy?: boolean;
 }) {
     const { notifications, auth } = usePage().props;
 
@@ -42,16 +44,23 @@ export default function NotificationBell({
                     type="button"
                     title="Notifications"
                     className={
-                        plain
-                            ? 'relative flex size-11 items-center justify-center rounded-[10px] text-slate-950 transition outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-slate-400 data-[state=open]:bg-slate-100'
+                        onNavy
+                            ? cn(TOP_BAR_BUTTON, 'relative flex w-10.5')
                             : 'relative flex h-11 w-11 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-700 shadow-sm transition outline-none hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-300'
                     }
                     data-test="notification-bell"
                 >
-                    <Bell size={plain ? 23 : 20} />
+                    <Bell size={onNavy ? 21 : 20} />
                     <span className="sr-only">Notifications</span>
                     {unreadCount > 0 && (
-                        <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-black text-white">
+                        <span
+                            className={cn(
+                                'absolute flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-black text-white',
+                                onNavy
+                                    ? '-top-1.75 -right-1.75 border-2 border-[#0b1f4d]'
+                                    : '-top-1 -right-1',
+                            )}
+                        >
                             {unreadCount > 99 ? '99+' : unreadCount}
                         </span>
                     )}
