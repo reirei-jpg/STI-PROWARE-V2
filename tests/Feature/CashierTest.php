@@ -53,7 +53,7 @@ test('signing in takes the cashier to the Dashboard; the Specialist and buyers c
         ->where('today.count', 0)
         ->where('awaiting.orders', 1)
         ->where('awaiting.total_centavos', 8000)
-        ->where('waiting.orders.0.number', $order->number));
+        ->where('waiting.0.number', $order->number));
     $this->get(route('orders.index'))->assertForbidden();
     $this->get(route('products.index'))->assertForbidden();
 
@@ -309,7 +309,7 @@ test('the cashier pays on the phone too, with the OR#', function () {
     $this->getJson(route('api.v1.my-receipts.show', Payment::sole()))->assertNotFound();
 });
 
-test('the dashboard lists the orders and preorder slips waiting the longest, up to 8 of each; the phone keeps the latest payments', function () {
+test('the dashboard lists the 3 orders and preorder slips waiting the longest, together, and the last payment; the phone keeps the latest payments', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-18 09:00', 'Asia/Manila'));
     $hoodie = Product::factory()->create(['name' => 'STI Varsity Hoodie', 'status' => ProductStatus::Preorder, 'price_centavos' => 65000]);
     $preorder = Preorder::factory()->forVariant(ProductVariant::factory()->for($hoodie)->create())
@@ -324,28 +324,68 @@ test('the dashboard lists the orders and preorder slips waiting the longest, up 
     $this->actingAs($this->cashier)->get(route('cashier.index'))->assertInertia(fn (Assert $page) => $page
         ->where('awaiting.orders', 2)
         ->where('awaiting.slips', 1)
-        ->has('waiting.orders', 2)
-        ->where('waiting.orders.0.number', $oldest->number)
-        ->where('waiting.slips.0.number', $slip->number)
-        ->where('waiting.slips.0.for', 'STI Varsity Hoodie')
-        ->where('waiting.slips.0.amount_centavos', 65000)
+        ->has('waiting', 3)
+        ->where('waiting.0.number', $slip->number)
+        ->where('waiting.0.for', 'STI Varsity Hoodie')
+        ->where('waiting.0.amount_centavos', 65000)
+        ->where('waiting.1.number', $oldest->number)
+        ->where('lastPayment.number', Payment::sole()->order->number)
         ->missing('latest')
         ->missing('oldest_awaiting'));
 
-    // Only the 8 waiting the longest of each.
-    foreach (range(1, 8) as $ignored) {
+    // Only the 3 waiting the longest, whatever page number is in the address.
+    foreach (range(1, 2) as $ignored) {
         lanyardOrder(User::factory()->student()->create(), 1);
     }
-    $this->actingAs($this->cashier)->get(route('cashier.index'))->assertInertia(fn (Assert $page) => $page
-        ->where('awaiting.orders', 10)
-        ->has('waiting.orders', 8)
-        ->where('waiting.orders.0.number', $oldest->number));
+    $this->actingAs($this->cashier)->get(route('cashier.index', ['page' => 2]))->assertInertia(fn (Assert $page) => $page
+        ->where('awaiting.orders', 4)
+        ->has('waiting', 3)
+        ->where('waiting.0.number', $slip->number));
 
     Sanctum::actingAs($this->cashier);
     $this->getJson(route('api.v1.cashier.dashboard'))->assertOk()
         ->assertJsonPath('today.count', 1)
         ->assertJsonCount(1, 'latest')
         ->assertJsonPath('oldest_awaiting.0.number', $oldest->number);
+});
+
+test('the Collections graph has every day of the period with what was collected; void payments are not counted', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-10-31 15:00', 'Asia/Manila'));
+    payAtCashier(lanyardOrder($this->juan, 1), $this->cashier);
+    $this->travelTo(CarbonImmutable::parse('2026-11-18 23:30', 'Asia/Manila'));
+    payAtCashier(lanyardOrder($this->juan, 1), $this->cashier);
+    $voided = lanyardOrder(User::factory()->student()->create(), 1);
+    payAtCashier($voided, $this->cashier);
+    $this->actingAs($this->cashier)->post(route('cashier.orders.undo-payment', $voided), ['reason' => 'Recorded by mistake.']);
+    $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00', 'Asia/Manila'));
+
+    // This Month by default: the 1st up to today.
+    $this->get(route('cashier.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('collectionsGraph.period', 'this_month')
+        ->has('collectionsGraph.days', 20)
+        ->where('collectionsGraph.days.0', ['date' => '2026-11-01', 'label' => 'Nov 1', 'count' => 0, 'total_centavos' => 0])
+        ->where('collectionsGraph.days.17', ['date' => '2026-11-18', 'label' => 'Nov 18', 'count' => 1, 'total_centavos' => 8000])
+        ->where('collectionsGraph.days.19.date', '2026-11-20')
+        ->where('collectionsGraph.totals.count', 1)
+        ->where('collectionsGraph.totals.cash_centavos', 8000)
+        ->where('collectionsGraph.totals.gcash_centavos', 0)
+        // The void payment, recorded later, is not the last payment.
+        ->where('lastPayment.void', false)
+        ->where('lastPayment.buyer_name', 'Juan Dela Cruz'));
+    $this->get(route('cashier.index', ['collections' => 'last_7_days']))->assertInertia(fn (Assert $page) => $page
+        ->has('collectionsGraph.days', 7)
+        ->where('collectionsGraph.days.0.date', '2026-11-14')
+        ->where('collectionsGraph.totals.count', 1));
+    $this->get(route('cashier.index', ['collections' => 'last_30_days']))->assertInertia(fn (Assert $page) => $page
+        ->has('collectionsGraph.days', 30)
+        ->where('collectionsGraph.days.0.date', '2026-10-22')
+        ->where('collectionsGraph.totals.count', 2));
+});
+
+test('a wrong Collections period in the address opens the Dashboard on This Month and says why', function () {
+    $this->actingAs($this->cashier)->get(route('cashier.index', ['collections' => 'last_year']))
+        ->assertRedirect(route('cashier.index'))
+        ->assertInertiaFlash('toast.message', 'Invalid collections period. Showing This Month.');
 });
 
 test('an order of an older held preorder, paid at the cashier, is in today\'s payments', function () {

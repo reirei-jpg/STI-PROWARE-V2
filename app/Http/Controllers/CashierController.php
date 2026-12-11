@@ -16,6 +16,7 @@ use App\Services\Shop\CashierRecords;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -33,17 +34,25 @@ use Inertia\Response;
 class CashierController extends Controller
 {
     /**
-     * What the cashier sees on opening the account (6 Dec 2026): today's
-     * collections and void payments, what is pending payment, and the
-     * orders and preorder slips waiting the longest. The phone app keeps
-     * CashierRecords::dashboard() (with the latest payments).
+     * What the cashier sees on opening the account (11 Dec 2026): today's
+     * collections and void payments, what is pending payment, the
+     * Collections graph, the slips waiting the longest and the last payment
+     * recorded. The phone app keeps CashierRecords::dashboard() (with the
+     * latest payments).
      */
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $period = $request->validate(
+            ['collections' => ['nullable', 'string', Rule::in(CashierRecords::GRAPH_PERIODS)]],
+            ['collections.*' => 'Invalid collections period. Showing This Month.'],
+        )['collections'] ?? CashierRecords::DEFAULT_GRAPH_PERIOD;
+
         return Inertia::render('cashier/dashboard', [
             'today' => CashierRecords::today(),
             'awaiting' => CashierRecords::awaitingSummary(),
             'waiting' => CashierRecords::waiting(),
+            'lastPayment' => CashierRecords::lastPayment(),
+            'collectionsGraph' => CashierRecords::collectionsGraph($period),
         ]);
     }
 
