@@ -1,44 +1,16 @@
-import { Form, Head, router, usePage } from '@inertiajs/react';
-import {
-    KeyRound,
-    LoaderCircle,
-    Lock,
-    LogOut,
-    Monitor,
-    Save,
-    Smartphone,
-} from 'lucide-react';
-import { useRef, useState } from 'react';
+import { Form, Head, usePage } from '@inertiajs/react';
+import { KeyRound, LoaderCircle, Lock, Save } from 'lucide-react';
+import { useRef } from 'react';
 import type { ReactNode } from 'react';
-import OtherDevicesController from '@/actions/App/Http/Controllers/Settings/OtherDevicesController';
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import SecurityController from '@/actions/App/Http/Controllers/Settings/SecurityController';
-import ConfirmDialog from '@/components/confirm-dialog';
 import InputError from '@/components/input-error';
-import {
-    BOX,
-    LINE_BUTTON,
-    NAVY,
-    PageTop,
-    SOLID_BUTTON,
-    StatusTag,
-} from '@/components/new-look';
+import { BOX, NAVY, PageTop, SOLID_BUTTON } from '@/components/new-look';
 import PasswordInput from '@/components/password-input';
 import { useInitials } from '@/hooks/use-initials';
 import { UnsavedChangesGuard } from '@/hooks/use-unsaved-changes';
-import { todayIso } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import type { Auth } from '@/types';
-
-type Device = {
-    /** A browser on a computer or on a phone, or the phone app. */
-    kind: 'computer' | 'phone' | 'app';
-    /** The one this page is open on. */
-    current: boolean;
-    /** "Chrome on Windows", or the name of the phone. */
-    name: string | null;
-    last_used_at: string | null;
-};
 
 const FIELD =
     'h-11 w-full rounded-[9px] border border-slate-300 bg-white px-3.5 text-base font-semibold text-slate-950 shadow-none transition outline-none placeholder:text-[15px] placeholder:font-normal placeholder:text-slate-400 hover:border-slate-400 focus:border-[#16397f] focus:ring-4 focus:ring-blue-100 focus-visible:border-[#16397f] focus-visible:ring-4 focus-visible:ring-blue-100 aria-invalid:border-red-400 aria-invalid:ring-4 aria-invalid:ring-red-100 md:text-base';
@@ -50,15 +22,12 @@ const BIG_BUTTON = cn(
 
 /**
  * The cashier's Account Settings (11 Dec 2026, from the approved picture):
- * one page with their name, their password, and where they are signed in,
- * with a button that signs out every other device.
+ * one page with their name and their password.
  */
 export default function AccountSettings({
     passwordRules,
-    devices,
 }: {
     passwordRules: string;
-    devices: Device[];
 }) {
     return (
         <div className="space-y-3.5">
@@ -69,8 +38,6 @@ export default function AccountSettings({
                 <NameBox />
                 <PasswordBox passwordRules={passwordRules} />
             </div>
-
-            <DevicesBox devices={devices} />
         </div>
     );
 }
@@ -197,7 +164,7 @@ function PasswordBox({ passwordRules }: { passwordRules: string }) {
                         currentPasswordInput.current?.focus();
                     }
                 }}
-                className="mt-2 flex flex-1 flex-col gap-2"
+                className="mt-2.75 flex flex-1 flex-col gap-2.75"
             >
                 {({ errors, processing, isDirty }) => (
                     <>
@@ -298,125 +265,4 @@ function Field({
             )}
         </label>
     );
-}
-
-/** Where the cashier is signed in now, and the button that signs out the rest. */
-function DevicesBox({ devices }: { devices: Device[] }) {
-    const [asking, setAsking] = useState(false);
-    const [signingOut, setSigningOut] = useState(false);
-    const others = devices.filter((device) => !device.current).length;
-
-    const signOutOthers = () => {
-        router.delete(OtherDevicesController.destroy(), {
-            preserveScroll: true,
-            onStart: () => setSigningOut(true),
-            onFinish: () => {
-                setSigningOut(false);
-                setAsking(false);
-            },
-        });
-    };
-
-    return (
-        <section className={cn(BOX, 'px-5.5 pt-3 pb-3.5')}>
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-                <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-                    <h2 className="text-lg font-semibold">
-                        Where you are signed in
-                    </h2>
-                    <p
-                        className="text-sm text-slate-500"
-                        data-test="devices-note"
-                    >
-                        {others > 0
-                            ? 'Do not know one of these? Sign out other devices, then change your password.'
-                            : 'No other device is using your account now, so there is nothing to sign out.'}
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    disabled={others === 0}
-                    onClick={() => setAsking(true)}
-                    className={cn(
-                        LINE_BUTTON,
-                        'h-9 border-slate-300 px-3.75 text-sm disabled:pointer-events-none disabled:opacity-40',
-                    )}
-                    data-test="sign-out-others"
-                >
-                    <LogOut size={16} />
-                    Sign out other devices
-                </button>
-            </div>
-
-            <ul className="mt-2.5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                {devices.map((device, index) => (
-                    <DeviceTile key={index} device={device} />
-                ))}
-            </ul>
-
-            <ConfirmDialog
-                open={asking}
-                title="Sign out other devices?"
-                description="Every other computer and the phone app will be signed out of your account. You stay signed in here."
-                confirmLabel="Sign Out Other Devices"
-                cancelLabel="Cancel"
-                tone="dark"
-                busy={signingOut}
-                onConfirm={signOutOthers}
-                onClose={() => setAsking(false)}
-            />
-        </section>
-    );
-}
-
-function DeviceTile({ device }: { device: Device }) {
-    const Icon = device.kind === 'computer' ? Monitor : Smartphone;
-    const used = device.last_used_at
-        ? `last used ${lastUsed(device.last_used_at)}`
-        : null;
-    const detail = [device.name ?? 'Unknown browser', used]
-        .filter(Boolean)
-        .join(', ');
-
-    return (
-        <li
-            data-test="device"
-            className="flex min-w-0 items-center gap-3 rounded-[14px] border border-slate-200 px-3.5 py-2"
-        >
-            <span className="flex size-9.5 shrink-0 items-center justify-center rounded-full bg-slate-100">
-                <Icon size={18} />
-            </span>
-            <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold">
-                    {deviceTitle(device)}
-                </span>
-                <span
-                    title={detail}
-                    className="block truncate text-[13px] text-slate-500"
-                >
-                    {detail}
-                </span>
-            </span>
-            {device.current && <StatusTag tone="green">Active now</StatusTag>}
-        </li>
-    );
-}
-
-function deviceTitle(device: Device): string {
-    if (device.kind === 'app') {
-        return 'Phone app';
-    }
-
-    return `${device.current ? 'This' : 'Another'} ${device.kind}`;
-}
-
-/** "today, 1:20 PM", or the day when it was before today: "Dec 10, 2026". */
-function lastUsed(moment: string): string {
-    const when = new Date(moment);
-
-    return when.toLocaleDateString('en-CA') === todayIso()
-        ? `today, ${new Intl.DateTimeFormat('en-PH', { timeStyle: 'short' }).format(when)}`
-        : new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium' }).format(
-              when,
-          );
 }

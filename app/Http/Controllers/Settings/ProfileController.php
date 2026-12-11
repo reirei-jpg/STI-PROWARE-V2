@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
-use App\Services\Auth\SignedInDevices;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rules\Password;
@@ -15,8 +14,7 @@ use Inertia\Response;
  * Your profile: the name can be changed here. The email is shown only,
  * since changing it needs the new address verified by email. Students get
  * one My Account page in the store (name, Student ID, password), and the
- * cashier one Account Settings page (name, password, where they are signed
- * in).
+ * cashier one Account Settings page (name, password).
  */
 class ProfileController extends Controller
 {
@@ -31,7 +29,6 @@ class ProfileController extends Controller
         if ($user->isCashier()) {
             return Inertia::render('cashier/account', [
                 'passwordRules' => Password::defaults()->toPasswordRulesString(),
-                'devices' => SignedInDevices::of($user, $request),
             ]);
         }
 
