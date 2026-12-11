@@ -4,7 +4,7 @@ import { BOX, LINE_BUTTON, SOLID_BUTTON } from '@/components/new-look';
 import { todayIso } from '@/lib/dates';
 import { openCalendar } from '@/lib/open-calendar';
 import { cn } from '@/lib/utils';
-import type { PaymentFilters, PaymentPeriod } from '@/types';
+import type { PaymentPeriod } from '@/types';
 
 /** The periods as buttons; the chosen dates are the last one, "custom". */
 export const periods: {
@@ -17,7 +17,7 @@ export const periods: {
     { value: 'all', label: 'All Time' },
 ];
 
-/** The longest period the server accepts, in days. */
+/** The longest period the cashier's pages accept, in days. */
 const MAX_DAYS = 366;
 
 /**
@@ -28,10 +28,17 @@ const MAX_DAYS = 366;
  */
 export default function ChooseDates({
     filters,
+    maxDays = MAX_DAYS,
     onChange,
 }: {
-    filters: PaymentFilters;
-    onChange: (next: Partial<PaymentFilters>) => void;
+    filters: { period: string; date_from: string; date_to: string };
+    /** The longest period the page accepts, in days; null for any. */
+    maxDays?: number | null;
+    onChange: (next: {
+        period: 'custom';
+        date_from: string;
+        date_to: string;
+    }) => void;
 }) {
     const [open, setOpen] = useState(false);
     const [from, setFrom] = useState('');
@@ -40,7 +47,7 @@ export default function ChooseDates({
     const button = useRef<HTMLButtonElement>(null);
     const picked = filters.period === 'custom';
     const today = todayIso();
-    const problem = datesProblem(from, to, today);
+    const problem = datesProblem(from, to, today, maxDays);
 
     const toggle = () => {
         setFrom(picked ? filters.date_from : '');
@@ -197,7 +204,12 @@ function DayBox({
 }
 
 /** Why these days cannot be shown, or null when they can. */
-function datesProblem(from: string, to: string, today: string): string | null {
+function datesProblem(
+    from: string,
+    to: string,
+    today: string,
+    maxDays: number | null,
+): string | null {
     if (from === '' || to === '') {
         return from === ''
             ? 'Choose the "From" date.'
@@ -218,7 +230,9 @@ function datesProblem(from: string, to: string, today: string): string | null {
 
     const days = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
-    return days + 1 > MAX_DAYS ? 'Choose a period of at most one year.' : null;
+    return maxDays !== null && days + 1 > maxDays
+        ? 'Choose a period of at most one year.'
+        : null;
 }
 
 /** "Nov 22", with the year only when it is not this year. */

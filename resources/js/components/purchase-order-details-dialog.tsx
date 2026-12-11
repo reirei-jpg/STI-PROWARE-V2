@@ -4,24 +4,26 @@ import {
     CircleAlert,
     ClipboardList,
     LoaderCircle,
+    RotateCw,
     Truck,
+    X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import PurchaseOrderController from '@/actions/App/Http/Controllers/PurchaseOrderController';
 import PurchaseOrderDeliveryController from '@/actions/App/Http/Controllers/PurchaseOrderDeliveryController';
+import { DeliveryStatusTag, ReceivedBar } from '@/components/delivery-progress';
 import InputError from '@/components/input-error';
+import { LINE_BUTTON, SOLID_BUTTON, Tabs } from '@/components/new-look';
 import RecordDeliveryDialog from '@/components/record-delivery-dialog';
 import RemindSpecialist from '@/components/remind-specialist';
 import {
-    primaryButtonClassName,
-    secondaryButtonClassName,
-    StockDialogFooter,
-    StockDialogLoading,
-    StockDialogTop,
-    stockDialogClassName,
-} from '@/components/stock-dialog';
-import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { formatDateOrdered, formatDateTime, formatPeso } from '@/lib/format';
 import { formatConversion, unitWord } from '@/lib/units';
 import { managesStock } from '@/lib/roles';
@@ -34,11 +36,19 @@ import type {
 
 type Tab = 'items' | 'deliveries';
 
+const BUTTON = 'h-9.5 px-4 text-sm';
+
+/** A window's table: its box, its headings and its rows. */
+const TABLE_BOX = 'overflow-x-auto rounded-[14px] border border-slate-200';
+
+const ROW = 'border-t border-slate-100 align-top';
+
 /**
- * The pop-up window with one purchase order, as a back-office record: the
- * order number with its category and the stock actions on top, one
- * row of key facts, then the ordered items and the delivery history in two
- * tabs. The details are loaded when the window opens.
+ * The pop-up window with one purchase order (the new look from the approved
+ * picture, 11 Dec 2026): the order number with its status, one row of key
+ * facts, then the ordered items and the delivery history in two tabs, and
+ * the stock actions at the bottom. The details are loaded when the window
+ * opens.
  * readOnly (Sales Reports) shows the figures only: Stock In and Rest won't
  * arrive stay on Purchase Orders, for the Specialist and the School Admin.
  */
@@ -148,57 +158,66 @@ export default function PurchaseOrderDetailsDialog({
                 open={purchaseOrderId !== null}
                 onOpenChange={(open) => !open && onClose()}
             >
-                <DialogContent className={stockDialogClassName}>
-                    <StockDialogTop
-                        icon={ClipboardList}
-                        label="Purchase Order"
-                        title={
-                            details
-                                ? details.order_number
-                                    ? `Order #${details.order_number}`
-                                    : `Ordered ${formatDateOrdered(details.date_ordered, details.time_ordered)}`
-                                : 'Purchase Order'
-                        }
-                        badge={
-                            details && (
-                                <span
-                                    className={cn(
-                                        'inline-flex rounded-full px-2.5 py-0.5 text-xs font-black',
-                                        statusClasses[details.delivery_status],
+                <DialogContent className="flex max-h-[94vh] flex-col gap-0 overflow-hidden rounded-[22px] border-slate-200 p-0 sm:max-w-4xl [&>button:last-child]:hidden">
+                    <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4.5">
+                        <div className="flex min-w-0 items-start gap-3">
+                            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-slate-100">
+                                <ClipboardList size={21} />
+                            </span>
+                            <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2.5">
+                                    <DialogTitle className="text-lg font-semibold">
+                                        {details
+                                            ? details.order_number
+                                                ? `Order #${details.order_number}`
+                                                : `Ordered ${formatDateOrdered(details.date_ordered, details.time_ordered)}`
+                                            : 'Purchase Order'}
+                                    </DialogTitle>
+                                    {details && (
+                                        <DeliveryStatusTag
+                                            status={details.delivery_status}
+                                            label={
+                                                details.delivery_status_label
+                                            }
+                                        />
                                     )}
-                                >
-                                    {details.delivery_status_label}
-                                </span>
-                            )
-                        }
-                        subtitle={
-                            details ? (
-                                <>
-                                    {details.category && (
-                                        <span className="font-bold text-blue-700">
-                                            {details.category} ·{' '}
-                                        </span>
+                                </div>
+                                <DialogDescription className="text-sm text-slate-500">
+                                    {details ? (
+                                        <>
+                                            {details.category &&
+                                                `${details.category} · `}
+                                            Ordered{' '}
+                                            {formatDateOrdered(
+                                                details.date_ordered,
+                                            )}
+                                            {details.ordered_by &&
+                                                ` by ${details.ordered_by}`}{' '}
+                                            · Uploaded by {details.uploaded_by}
+                                        </>
+                                    ) : (
+                                        'Every detail of this purchase order'
                                     )}
-                                    Ordered{' '}
-                                    {formatDateOrdered(details.date_ordered)}
-                                    {details.ordered_by &&
-                                        ` by ${details.ordered_by}`}{' '}
-                                    · Uploaded by {details.uploaded_by}
-                                </>
-                            ) : (
-                                'Every detail of this purchase order'
-                            )
-                        }
-                    />
+                                </DialogDescription>
+                            </div>
+                        </div>
+                        <DialogClose className="flex size-10 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
+                            <X size={20} />
+                            <span className="sr-only">Close</span>
+                        </DialogClose>
+                    </div>
 
                     <div className="min-h-0 overflow-y-auto">
                         {problem ? (
-                            <div className="px-6 py-14 text-center">
+                            <div
+                                role="alert"
+                                className="px-6 py-14 text-center"
+                            >
                                 <CircleAlert
-                                    size={40}
-                                    className="mx-auto text-red-400"
+                                    size={32}
+                                    className="mx-auto text-red-500"
                                 />
-                                <p className="mt-4 font-black text-slate-800">
+                                <p className="mt-3 text-base font-semibold">
                                     {problem.title}
                                 </p>
                                 <p className="mx-auto mt-1 max-w-md text-sm text-slate-500">
@@ -210,43 +229,45 @@ export default function PurchaseOrderDetailsDialog({
                                         onClick={() =>
                                             setReloads((count) => count + 1)
                                         }
-                                        className={`mt-5 ${secondaryButtonClassName}`}
+                                        className={cn(
+                                            LINE_BUTTON,
+                                            'mt-4 h-9 px-3.75 text-sm',
+                                        )}
                                     >
+                                        <RotateCw size={15} />
                                         Try again
                                     </button>
                                 )}
                             </div>
                         ) : !details ? (
-                            <StockDialogLoading text="Loading the order..." />
+                            <div className="flex items-center justify-center gap-2 px-6 py-16 text-sm text-slate-500">
+                                <LoaderCircle
+                                    size={18}
+                                    className="animate-spin"
+                                />
+                                Loading the order...
+                            </div>
                         ) : (
-                            <>
-                                <dl className="grid gap-3 px-6 pt-4 sm:grid-cols-3">
+                            <div className="px-6 py-4">
+                                <dl className="grid rounded-[14px] border border-slate-200 max-sm:divide-y max-sm:divide-slate-200 sm:grid-cols-[1.3fr_1fr_1fr] sm:divide-x sm:divide-slate-200">
                                     <Fact label="Received">
-                                        {details.quantity_received_total.toLocaleString(
-                                            'en-PH',
-                                        )}{' '}
-                                        <span className="text-sm font-bold text-slate-500">
-                                            of{' '}
-                                            {details.quantity_ordered_total.toLocaleString(
-                                                'en-PH',
-                                            )}
-                                        </span>
-                                        <span className="mt-2 flex items-center gap-2">
-                                            <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
-                                                <span
-                                                    className={cn(
-                                                        'block h-full rounded-full',
-                                                        details.percent_received >=
-                                                            100
-                                                            ? 'bg-emerald-500'
-                                                            : 'bg-[#0D6EFD]',
+                                        <span className="flex items-center gap-3">
+                                            <span className="whitespace-nowrap">
+                                                {details.quantity_received_total.toLocaleString(
+                                                    'en-PH',
+                                                )}{' '}
+                                                <span className="text-sm font-normal text-slate-500">
+                                                    of{' '}
+                                                    {details.quantity_ordered_total.toLocaleString(
+                                                        'en-PH',
                                                     )}
-                                                    style={{
-                                                        width: `${Math.min(details.percent_received, 100)}%`,
-                                                    }}
-                                                />
+                                                </span>
                                             </span>
-                                            <span className="text-xs font-bold text-slate-500">
+                                            <ReceivedBar
+                                                progress={details}
+                                                className="w-28 shrink"
+                                            />
+                                            <span className="text-[13px] font-medium text-slate-500">
                                                 {details.percent_received}%
                                             </span>
                                         </span>
@@ -290,15 +311,15 @@ export default function PurchaseOrderDetailsDialog({
                                     )}
                                 </dl>
 
-                                <div className="space-y-3 px-6 pt-3 empty:hidden">
+                                <div className="mt-3 space-y-3 empty:hidden">
                                     {isOpen && details.is_late && (
-                                        <div className="flex flex-col gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-700 sm:flex-row sm:items-center sm:justify-between">
+                                        <div className="flex flex-col gap-2 rounded-xl bg-red-50 px-3.5 py-2 text-sm font-medium text-red-700 sm:flex-row sm:items-center sm:justify-between">
                                             <p className="flex items-center gap-2">
                                                 <CircleAlert
                                                     size={16}
                                                     className="shrink-0"
                                                 />
-                                                Delayed ·{' '}
+                                                Delayed:{' '}
                                                 {details.days_since_ordered}{' '}
                                                 days since ordered (follow-up
                                                 after {details.late_days} days)
@@ -325,8 +346,8 @@ export default function PurchaseOrderDetailsDialog({
                                     )}
 
                                     {details.closed_reason && (
-                                        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
-                                            <b>
+                                        <p className="rounded-xl bg-red-50 px-3.5 py-2 text-sm break-words text-red-700">
+                                            <b className="font-semibold">
                                                 Rest won&apos;t arrive
                                                 {details.closed_by &&
                                                     ` · ${details.closed_by}`}
@@ -340,46 +361,60 @@ export default function PurchaseOrderDetailsDialog({
                                         <CloseShortForm
                                             details={details}
                                             onCancel={() => setClosing(false)}
+                                            onClosed={() => {
+                                                setClosing(false);
+                                                setReloads(
+                                                    (count) => count + 1,
+                                                );
+                                            }}
                                         />
                                     )}
                                 </div>
 
-                                <div className="mt-2 flex gap-4 border-b border-slate-200 px-6">
-                                    <TabButton
-                                        active={tab === 'items'}
-                                        count={details.items.length}
-                                        onClick={() => setTab('items')}
-                                    >
-                                        Items
-                                    </TabButton>
-                                    <TabButton
-                                        active={tab === 'deliveries'}
-                                        count={details.deliveries.length}
-                                        onClick={() => setTab('deliveries')}
-                                    >
-                                        Delivery History
-                                    </TabButton>
+                                <div className="mt-3 mb-2.5">
+                                    <Tabs<Tab>
+                                        label="Order details"
+                                        testId="order"
+                                        value={tab}
+                                        onChange={setTab}
+                                        options={[
+                                            {
+                                                value: 'items',
+                                                label: 'Items',
+                                                count: details.items.length,
+                                            },
+                                            {
+                                                value: 'deliveries',
+                                                label: 'Delivery History',
+                                                count: details.deliveries
+                                                    .length,
+                                            },
+                                        ]}
+                                    />
                                 </div>
 
-                                <div className="px-6 pt-4 pb-5">
-                                    {tab === 'items' ? (
-                                        <ItemsTable details={details} />
-                                    ) : (
-                                        <DeliveryHistory details={details} />
-                                    )}
-                                </div>
-                            </>
+                                {tab === 'items' ? (
+                                    <ItemsTable details={details} />
+                                ) : (
+                                    <DeliveryHistory details={details} />
+                                )}
+                            </div>
                         )}
                     </div>
 
-                    <StockDialogFooter info="">
+                    <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-6 py-3.5">
                         {canManageStock && isOpen && !readOnly && !problem && (
                             <>
                                 <button
                                     type="button"
                                     onClick={() => setClosing((open) => !open)}
                                     aria-expanded={closing}
-                                    className="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-black text-red-700 transition hover:bg-red-100"
+                                    data-test="rest-wont-arrive"
+                                    className={cn(
+                                        LINE_BUTTON,
+                                        BUTTON,
+                                        'text-red-700 hover:border-red-200 hover:bg-red-50',
+                                    )}
                                 >
                                     <Ban size={16} />
                                     Rest won&apos;t arrive
@@ -387,17 +422,18 @@ export default function PurchaseOrderDetailsDialog({
                                 <button
                                     type="button"
                                     onClick={() => setRecording(true)}
-                                    className={primaryButtonClassName}
+                                    data-test="stock-in"
+                                    className={cn(SOLID_BUTTON, BUTTON)}
                                 >
                                     <Truck size={16} />
                                     Stock In
                                 </button>
                             </>
                         )}
-                        <DialogClose className={secondaryButtonClassName}>
+                        <DialogClose className={cn(LINE_BUTTON, BUTTON)}>
                             Close
                         </DialogClose>
-                    </StockDialogFooter>
+                    </div>
                 </DialogContent>
             </Dialog>
         </>
@@ -420,8 +456,8 @@ function ItemsTable({ details }: { details: PurchaseOrderDetails }) {
             .toLocaleString('en-PH');
 
     return (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200">
-            <table className="w-full min-w-180 text-sm">
+        <div className={TABLE_BOX}>
+            <table className="w-full min-w-180 text-sm tabular-nums">
                 <thead className="bg-slate-50">
                     <tr>
                         <Heading>Item</Heading>
@@ -440,11 +476,11 @@ function ItemsTable({ details }: { details: PurchaseOrderDetails }) {
                         <Heading right>Amount</Heading>
                     </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody>
                     {details.items.map((item) => (
-                        <tr key={item.row_number} className="align-top">
-                            <td className="px-3 py-2.5">
-                                <p className="font-bold text-slate-900">
+                        <tr key={item.row_number} className={ROW}>
+                            <td className="px-3.5 py-2.25">
+                                <p className="font-semibold">
                                     {item.description}
                                 </p>
                                 <StockTarget item={item} />
@@ -452,12 +488,11 @@ function ItemsTable({ details }: { details: PurchaseOrderDetails }) {
                             {tracksPreorders && (
                                 <>
                                     <NumberCell
-                                        className={cn(
-                                            'font-black',
+                                        className={
                                             item.preorder_quantity
-                                                ? 'text-blue-700'
-                                                : 'text-slate-400',
-                                        )}
+                                                ? 'font-semibold'
+                                                : 'text-slate-400'
+                                        }
                                     >
                                         <Quantity
                                             value={item.preorder_quantity ?? 0}
@@ -466,7 +501,7 @@ function ItemsTable({ details }: { details: PurchaseOrderDetails }) {
                                             }
                                         />
                                     </NumberCell>
-                                    <NumberCell className="font-black text-slate-600">
+                                    <NumberCell>
                                         <Quantity
                                             value={item.own_quantity ?? 0}
                                             unitName={
@@ -476,36 +511,41 @@ function ItemsTable({ details }: { details: PurchaseOrderDetails }) {
                                     </NumberCell>
                                 </>
                             )}
-                            <NumberCell className="font-black text-slate-800">
+                            <NumberCell>
                                 <Quantity
                                     value={item.quantity_ordered}
                                     unitName={item.stock_target?.unit_name}
                                 />
                             </NumberCell>
-                            <NumberCell className="font-black text-emerald-700">
+                            <NumberCell
+                                className={
+                                    item.quantity_received > 0
+                                        ? 'font-semibold text-green-700'
+                                        : 'text-slate-400'
+                                }
+                            >
                                 <Quantity
                                     value={item.quantity_received}
                                     unitName={item.stock_target?.unit_name}
                                 />
                             </NumberCell>
                             <NumberCell
-                                className={cn(
-                                    'font-black',
+                                className={
                                     item.quantity_remaining > 0
-                                        ? 'text-amber-700'
-                                        : 'text-slate-400',
-                                )}
+                                        ? 'font-semibold text-amber-700'
+                                        : 'text-slate-400'
+                                }
                             >
                                 <Quantity
                                     value={item.quantity_remaining}
                                     unitName={item.stock_target?.unit_name}
                                 />
                             </NumberCell>
-                            <NumberCell className="text-slate-600">
+                            <NumberCell>
                                 {formatPeso(item.unit_price_centavos)}
                                 <UnitPriceChange item={item} />
                             </NumberCell>
-                            <NumberCell className="font-black text-slate-900">
+                            <NumberCell className="font-semibold">
                                 {formatPeso(item.amount_centavos)}
                             </NumberCell>
                         </tr>
@@ -521,27 +561,27 @@ function ItemsTable({ details }: { details: PurchaseOrderDetails }) {
                     <tr>
                         {tracksPreorders && (
                             <>
-                                <td className="px-3 py-2.5 text-right text-xs font-black tracking-wide text-slate-500 uppercase">
+                                <td className="px-3.5 py-2.25 text-right text-slate-500">
                                     Total
                                 </td>
-                                <td className="px-3 py-2.5 text-right font-black whitespace-nowrap text-blue-700">
+                                <td className="px-3.5 py-2.25 text-right font-semibold whitespace-nowrap">
                                     {sum((item) => item.preorder_quantity ?? 0)}
                                 </td>
-                                <td className="px-3 py-2.5 text-right font-black whitespace-nowrap text-slate-600">
+                                <td className="px-3.5 py-2.25 text-right font-semibold whitespace-nowrap">
                                     {sum((item) => item.own_quantity ?? 0)}
                                 </td>
-                                <td className="px-3 py-2.5 text-right font-black whitespace-nowrap text-slate-800">
+                                <td className="px-3.5 py-2.25 text-right font-semibold whitespace-nowrap">
                                     {sum((item) => item.quantity_ordered)}
                                 </td>
                             </>
                         )}
                         <td
                             colSpan={tracksPreorders ? 3 : 5}
-                            className="px-3 py-2.5 text-right text-xs font-black tracking-wide text-slate-500 uppercase"
+                            className="px-3.5 py-2.25 text-right text-slate-500"
                         >
                             Total Amount
                         </td>
-                        <td className="px-3 py-2.5 text-right font-black whitespace-nowrap text-slate-900">
+                        <td className="px-3.5 py-2.25 text-right font-semibold whitespace-nowrap">
                             {formatPeso(details.total_amount_centavos)}
                         </td>
                     </tr>
@@ -560,20 +600,18 @@ function StockTarget({ item }: { item: PurchaseOrderItemDetails }) {
     const target = item.stock_target;
 
     return (
-        <p className="mt-0.5 text-xs text-slate-500">
-            <span className="font-mono font-bold text-blue-700">
-                {item.item_code}
-            </span>
+        <p className="text-[13px] text-slate-500">
+            {item.item_code}
             {' · '}
             {target ? (
                 <>
-                    → {target.product_name}
+                    goes to {target.product_name}
                     {target.has_options && ` (${target.variant_label})`}
                     {target.pieces_per_unit > 1 &&
                         ` · 1 ${target.unit_name} = ${target.pieces_per_unit.toLocaleString('en-PH')} pcs`}
                 </>
             ) : (
-                <span className="font-semibold text-amber-700">
+                <span className="font-medium text-amber-700">
                     Not linked to a product yet
                 </span>
             )}
@@ -586,16 +624,18 @@ const MIN_REASON_LENGTH = 5;
 
 /**
  * Marking that the rest of an order will not arrive (Completed, some
- * missing), with the reason, when Head Office says so. A plain white form
- * (4 Dec 2026): Cancel in red, Yes in blue, and Yes stays off until the
- * reason is long enough.
+ * missing), with the reason, when Head Office says so. A plain white form:
+ * Yes stays off until the reason is long enough.
  */
 function CloseShortForm({
     details,
     onCancel,
+    onClosed,
 }: {
     details: PurchaseOrderDetails;
     onCancel: () => void;
+    /** Saved: the window loads the order again, now completed. */
+    onClosed: () => void;
 }) {
     const [reason, setReason] = useState('');
     const typed = reason.trim().length;
@@ -605,11 +645,12 @@ function CloseShortForm({
         <Form
             {...PurchaseOrderDeliveryController.close.form(details.id)}
             options={{ preserveScroll: true }}
-            className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+            onSuccess={onClosed}
+            className="rounded-[14px] border border-slate-200 bg-white p-4"
         >
             {({ processing, errors }) => (
                 <>
-                    <p className="text-sm font-black text-slate-900">
+                    <p className="text-sm font-semibold">
                         {(
                             details.quantity_ordered_total -
                             details.quantity_received_total
@@ -623,7 +664,7 @@ function CloseShortForm({
                         with your reason. This cannot be undone.
                     </p>
                     <label className="mt-3 grid gap-1.5">
-                        <span className="text-sm font-black text-slate-700">
+                        <span className="text-sm font-medium">
                             Reason <span className="text-red-600">*</span>
                         </span>
                         <textarea
@@ -633,16 +674,16 @@ function CloseShortForm({
                             value={reason}
                             onChange={(event) => setReason(event.target.value)}
                             placeholder="e.g. Head Office said the M/L polos are out of stock and will not be delivered."
-                            className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                            className="w-full rounded-[9px] border border-slate-300 bg-white p-3 text-sm transition outline-none placeholder:text-slate-400 hover:border-slate-400 focus:border-[#16397f] focus:ring-4 focus:ring-blue-100"
                         />
                         {errors.reason ? (
                             <InputError message={errors.reason} />
                         ) : (
                             <span
                                 className={cn(
-                                    'text-xs font-semibold',
+                                    'text-xs',
                                     reasonReady
-                                        ? 'text-slate-400'
+                                        ? 'text-slate-500'
                                         : 'text-amber-700',
                                 )}
                             >
@@ -656,7 +697,7 @@ function CloseShortForm({
                         <button
                             type="button"
                             onClick={onCancel}
-                            className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-black text-red-700 transition hover:bg-red-100"
+                            className={cn(LINE_BUTTON, BUTTON)}
                         >
                             Cancel
                         </button>
@@ -668,7 +709,12 @@ function CloseShortForm({
                                     ? undefined
                                     : `Write at least ${MIN_REASON_LENGTH} characters first`
                             }
-                            className={primaryButtonClassName}
+                            data-test="confirm-rest-wont-arrive"
+                            className={cn(
+                                SOLID_BUTTON,
+                                BUTTON,
+                                'disabled:cursor-not-allowed disabled:opacity-40',
+                            )}
                         >
                             {processing && (
                                 <LoaderCircle
@@ -768,8 +814,8 @@ function DeliveryHistory({ details }: { details: PurchaseOrderDetails }) {
         details.delivery_status === 'partially_received';
 
     return (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200">
-            <table className="w-full min-w-180 text-sm">
+        <div className={TABLE_BOX}>
+            <table className="w-full min-w-180 text-sm tabular-nums">
                 <thead className="bg-slate-50">
                     <tr>
                         <Heading>Date &amp; time</Heading>
@@ -778,51 +824,49 @@ function DeliveryHistory({ details }: { details: PurchaseOrderDetails }) {
                         <Heading>By</Heading>
                     </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody>
                     {rows.map((row) => (
-                        <tr key={row.key} className="align-top">
-                            <td className="px-3 py-2.5 font-semibold whitespace-nowrap text-slate-800">
+                        <tr key={row.key} className={ROW}>
+                            <td className="px-3.5 py-2.25 whitespace-nowrap">
                                 {formatDateTime(row.at)}
                             </td>
                             <td
                                 className={cn(
-                                    'px-3 py-2.5 font-black whitespace-nowrap',
+                                    'px-3.5 py-2.25 font-semibold whitespace-nowrap',
                                     row.tone === 'green'
-                                        ? 'text-emerald-700'
-                                        : row.tone === 'red'
-                                          ? 'text-red-700'
-                                          : 'text-slate-900',
+                                        ? 'text-green-700'
+                                        : row.tone === 'red' && 'text-red-700',
                                 )}
                             >
                                 {row.what}
                             </td>
-                            <td className="px-3 py-2.5 text-slate-600">
+                            <td className="px-3.5 py-2.25 text-slate-600">
                                 {row.detail}
                                 {row.delivery && (
                                     <DeliveredItems delivery={row.delivery} />
                                 )}
                             </td>
-                            <td className="px-3 py-2.5 whitespace-nowrap text-slate-700">
+                            <td className="px-3.5 py-2.25 whitespace-nowrap">
                                 {row.by ?? '—'}
                             </td>
                         </tr>
                     ))}
 
                     {isOpen && stillToCome.length > 0 && (
-                        <tr className="bg-amber-50/50 align-top">
-                            <td className="px-3 py-2.5 text-slate-400">—</td>
-                            <td className="px-3 py-2.5 font-black whitespace-nowrap text-amber-800">
+                        <tr className={ROW}>
+                            <td className="px-3.5 py-2.25 text-slate-400">—</td>
+                            <td className="px-3.5 py-2.25 font-semibold whitespace-nowrap text-amber-700">
                                 Still to come
                             </td>
-                            <td className="px-3 py-2.5 text-slate-700">
+                            <td className="px-3.5 py-2.25 text-slate-600">
                                 <ul className="space-y-0.5">
                                     {stillToCome.map((item) => (
                                         <li key={item.row_number}>
-                                            <span className="font-mono text-xs font-bold text-blue-700">
+                                            <span className="text-[13px] text-slate-500">
                                                 {item.item_code}
                                             </span>{' '}
                                             {item.description} ·{' '}
-                                            <b>
+                                            <b className="font-semibold">
                                                 <Quantity
                                                     value={
                                                         item.quantity_remaining
@@ -837,7 +881,7 @@ function DeliveryHistory({ details }: { details: PurchaseOrderDetails }) {
                                     ))}
                                 </ul>
                             </td>
-                            <td className="px-3 py-2.5 text-slate-400">—</td>
+                            <td className="px-3.5 py-2.25 text-slate-400">—</td>
                         </tr>
                     )}
                 </tbody>
@@ -852,7 +896,7 @@ function DeliveredItems({ delivery }: { delivery: OrderDeliveryRecord }) {
         <ul className="mt-1.5 space-y-1 text-sm text-slate-700">
             {delivery.items.map((item) => (
                 <li key={item.item_code}>
-                    <span className="font-mono text-xs font-bold text-blue-700">
+                    <span className="text-[13px] text-slate-500">
                         {item.item_code}
                     </span>{' '}
                     {item.description}
@@ -860,7 +904,7 @@ function DeliveredItems({ delivery }: { delivery: OrderDeliveryRecord }) {
                         item.added_to_stock.map((added) => (
                             <span
                                 key={added.product_name}
-                                className="block text-xs text-emerald-700"
+                                className="block text-[13px] text-green-700"
                             >
                                 +
                                 <b>
@@ -874,7 +918,7 @@ function DeliveredItems({ delivery }: { delivery: OrderDeliveryRecord }) {
                             </span>
                         ))
                     ) : (
-                        <span className="block text-xs text-amber-700">
+                        <span className="block text-[13px] text-amber-700">
                             {item.quantity_received.toLocaleString('en-PH')}{' '}
                             received (as ordered on the eStore) · not in stock
                             yet: not linked to a product
@@ -886,53 +930,15 @@ function DeliveredItems({ delivery }: { delivery: OrderDeliveryRecord }) {
     );
 }
 
-/** One of the three small boxes under the header: the label above its value. */
+/** One of the three facts under the header: the label above its value. */
 function Fact({ label, children }: { label: string; children: ReactNode }) {
     return (
-        <div className="min-w-0 rounded-2xl border border-slate-200 px-4 py-3">
-            <dt className="text-xs font-black tracking-wide text-slate-500 uppercase">
-                {label}
-            </dt>
-            <dd className="mt-1 text-lg font-black text-slate-900">
+        <div className="min-w-0 px-4.5 py-2.75">
+            <dt className="text-[13px] text-slate-500">{label}</dt>
+            <dd className="text-lg leading-6.5 font-semibold tabular-nums">
                 {children}
             </dd>
         </div>
-    );
-}
-
-const statusClasses: Record<PurchaseOrderDetails['delivery_status'], string> = {
-    awaiting: 'bg-amber-100 text-amber-800',
-    partially_received: 'bg-blue-100 text-blue-800',
-    completed: 'bg-emerald-100 text-emerald-800',
-    completed_short: 'bg-red-100 text-red-800',
-};
-
-/** An underlined tab, as on the Reports: "Items (5)". */
-function TabButton({
-    active,
-    count,
-    onClick,
-    children,
-}: {
-    active: boolean;
-    count: number;
-    onClick: () => void;
-    children: string;
-}) {
-    return (
-        <button
-            type="button"
-            onClick={onClick}
-            aria-current={active ? 'page' : undefined}
-            className={cn(
-                '-mb-px border-b-2 px-1 py-2.5 text-sm font-black whitespace-nowrap transition',
-                active
-                    ? 'border-[#0D6EFD] text-[#0D6EFD]'
-                    : 'border-transparent text-slate-500 hover:text-slate-800',
-            )}
-        >
-            {children} ({count})
-        </button>
     );
 }
 
@@ -946,7 +952,7 @@ function Quantity({ value, unitName }: { value: number; unitName?: string }) {
         <span className="inline-flex items-baseline justify-end gap-1">
             {value.toLocaleString('en-PH')}
             {unitName && unitName.toLowerCase() !== 'piece' && (
-                <span className="text-xs font-bold text-slate-500">
+                <span className="text-[13px] font-normal text-slate-500">
                     {unitWord(value, unitName)}
                 </span>
             )}
@@ -964,7 +970,7 @@ function Heading({
     return (
         <th
             className={cn(
-                'px-3 py-2 text-xs font-black tracking-wide whitespace-nowrap text-slate-500 uppercase',
+                'px-3.5 py-2.25 text-[13px] font-medium whitespace-nowrap text-slate-500',
                 right ? 'text-right' : 'text-left',
             )}
         >
@@ -983,7 +989,7 @@ function NumberCell({
     return (
         <td
             className={cn(
-                'px-3 py-2.5 text-right whitespace-nowrap tabular-nums',
+                'px-3.5 py-2.25 text-right whitespace-nowrap',
                 className,
             )}
         >
@@ -1007,10 +1013,10 @@ function UnitPriceChange({ item }: { item: PurchaseOrderItemDetails }) {
     return (
         <span
             className={cn(
-                'block text-xs font-black whitespace-nowrap',
+                'block text-[13px] font-medium whitespace-nowrap',
                 item.unit_price_centavos > before
                     ? 'text-red-700'
-                    : 'text-emerald-700',
+                    : 'text-green-700',
             )}
         >
             {formatPeso(before)} → {formatPeso(item.unit_price_centavos)}
