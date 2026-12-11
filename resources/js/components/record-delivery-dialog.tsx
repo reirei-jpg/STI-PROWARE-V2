@@ -4,7 +4,9 @@ import {
     CircleCheck,
     LoaderCircle,
     PackageCheck,
+    RotateCw,
     Save,
+    Truck,
     X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -14,6 +16,7 @@ import PurchaseOrderDeliveryController from '@/actions/App/Http/Controllers/Purc
 import ConfirmDialog from '@/components/confirm-dialog';
 import DraftRestoredNotice from '@/components/draft-restored-notice';
 import InputError from '@/components/input-error';
+import { LINE_BUTTON, SOLID_BUTTON } from '@/components/new-look';
 import RequiredLabel from '@/components/required-label';
 import {
     Quantity,
@@ -67,8 +70,10 @@ function orderSummary(waiting: WaitingItems): string {
 
 /**
  * Stock In for one purchase order, as a popup over the page it was opened
- * from: the delivery papers (SI # and DR #, required), what arrived, and a live
- * line saying what saving will do.
+ * from (the new look, 11 Dec 2026): the delivery papers (SI # and DR #,
+ * required), what arrived, and a live line saying what saving will do. Every
+ * count is typed: "Everything arrived" was removed as misleading (user's
+ * decision, 11 Dec 2026).
  */
 export default function RecordDeliveryDialog({
     purchaseOrderId,
@@ -82,6 +87,8 @@ export default function RecordDeliveryDialog({
     const http = useHttp<Record<string, never>, WaitingItems>({});
     const [waiting, setWaiting] = useState<WaitingItems | null>(null);
     const [failed, setFailed] = useState(false);
+    // Bumped by Try again, to load the items once more.
+    const [tries, setTries] = useState(0);
 
     useEffect(() => {
         if (purchaseOrderId === null) {
@@ -106,9 +113,10 @@ export default function RecordDeliveryDialog({
                 },
             })
             .catch(() => setFailed(true));
-        // Load once per opened order; `http` changes on every render.
+        // Load once per opened order (and on Try again); `http` changes on
+        // every render.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [purchaseOrderId]);
+    }, [purchaseOrderId, tries]);
 
     const orderLabel = waiting?.order_number
         ? `Order #${waiting.order_number}`
@@ -121,51 +129,73 @@ export default function RecordDeliveryDialog({
             open={purchaseOrderId !== null}
             onOpenChange={(open) => !open && confirmLeave(onClose)}
         >
-            <DialogContent className="flex max-h-[92vh] flex-col gap-0 overflow-hidden rounded-3xl border-slate-200 p-0 sm:max-w-4xl [&>button:last-child]:hidden">
-                <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-5">
-                    <div>
-                        <p className="text-xs font-black tracking-wide text-blue-600 uppercase">
-                            Stock In
-                        </p>
-                        <DialogTitle className="mt-1 text-xl font-black text-slate-900">
-                            {waiting?.order_number
-                                ? `Order #${waiting.order_number}`
-                                : 'Purchase Order'}
-                        </DialogTitle>
-                        <DialogDescription className="mt-0.5 text-sm font-semibold text-slate-500">
-                            {canStockIn
-                                ? orderSummary(waiting)
-                                : 'Enter what arrived from Head Office.'}
-                        </DialogDescription>
+            <DialogContent className="flex max-h-[94vh] flex-col gap-0 overflow-hidden rounded-[22px] border-slate-200 p-0 sm:max-w-4xl [&>button:last-child]:hidden">
+                <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4.5">
+                    <div className="flex min-w-0 items-start gap-3">
+                        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-slate-100">
+                            <Truck size={21} />
+                        </span>
+                        <div className="min-w-0">
+                            <DialogTitle className="text-lg font-semibold">
+                                {waiting?.order_number
+                                    ? `Stock In · Order #${waiting.order_number}`
+                                    : 'Stock In'}
+                            </DialogTitle>
+                            <DialogDescription className="text-sm text-slate-500">
+                                {canStockIn
+                                    ? orderSummary(waiting)
+                                    : 'Enter what arrived from Head Office.'}
+                            </DialogDescription>
+                        </div>
                     </div>
-                    <DialogClose className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
+                    <DialogClose className="flex size-10 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
                         <X size={20} />
                         <span className="sr-only">Close</span>
                     </DialogClose>
                 </header>
 
                 {failed ? (
-                    <Message>
-                        The items could not be loaded. Close this window and try
-                        again.
-                    </Message>
-                ) : !waiting ? (
-                    <div className="flex items-center justify-center gap-3 px-6 py-16 text-sm font-semibold text-slate-500">
-                        <LoaderCircle
-                            size={20}
-                            className="animate-spin text-blue-600"
+                    <div role="alert" className="px-6 py-14 text-center">
+                        <CircleAlert
+                            size={32}
+                            className="mx-auto text-red-500"
                         />
+                        <p className="mt-3 text-base font-semibold">
+                            The items could not be loaded
+                        </p>
+                        <p className="mt-1 text-sm text-slate-500">
+                            Check the connection, then try again.
+                        </p>
+                        <button
+                            type="button"
+                            onClick={() => setTries((count) => count + 1)}
+                            className={cn(
+                                LINE_BUTTON,
+                                'mt-4 h-9 px-3.75 text-sm',
+                            )}
+                        >
+                            <RotateCw size={15} />
+                            Try again
+                        </button>
+                    </div>
+                ) : !waiting ? (
+                    <div className="flex items-center justify-center gap-2 px-6 py-16 text-sm text-slate-500">
+                        <LoaderCircle size={18} className="animate-spin" />
                         Loading the items...
                     </div>
                 ) : !canStockIn ? (
-                    <Message>
+                    <div className="px-6 py-14 text-center">
                         <PackageCheck
-                            size={40}
-                            className="mx-auto mb-3 text-slate-300"
+                            size={32}
+                            className="mx-auto text-slate-400"
                         />
-                        Nothing is waiting for {orderLabel}: everything has
-                        arrived or the order was completed.
-                    </Message>
+                        <p className="mt-3 text-base font-semibold">
+                            Nothing is waiting for {orderLabel}
+                        </p>
+                        <p className="mt-1 text-sm text-slate-500">
+                            Everything has arrived or the order was completed.
+                        </p>
+                    </div>
                 ) : (
                     <DeliveryForm
                         key={purchaseOrderId}
@@ -222,7 +252,6 @@ function DeliveryForm({
         setPaper,
         notLinkedReceived,
         setRowQuantity,
-        fillAll,
         submit,
     } = delivery;
 
@@ -231,22 +260,36 @@ function DeliveryForm({
         .filter((group) => group.stock_target && groupReceivedNow(group) > 0)
         .map((group) => {
             const target = group.stock_target!;
-            const name = target.has_options
-                ? `${target.product_name} (${target.variant_label})`
-                : target.product_name;
 
-            return `${formatUnits(groupReceivedNow(group) * target.pieces_per_unit, 'Piece')} to ${name}`;
+            return {
+                code: group.item_code,
+                name: target.has_options
+                    ? `${target.product_name} (${target.variant_label})`
+                    : target.product_name,
+                pieces: formatUnits(
+                    groupReceivedNow(group) * target.pieces_per_unit,
+                    'Piece',
+                ),
+            };
         });
     // "*Received now required" stays until one item is filled in correctly.
     const receivedNeeded = totalReceived === 0 || hasProblems;
     const stillToCome = rows.filter(
         (row) => row.quantity_remaining - receivedNowOf(row) > 0,
     ).length;
-    const everythingTyped = rows.every(
-        (row) =>
-            data.quantities[row.purchase_order_item_id] ===
-            String(row.quantity_remaining),
-    );
+    const notLinkedNote =
+        notLinkedReceived === 1
+            ? '1 item is not linked to a product: it is recorded, but not added to stock.'
+            : `${notLinkedReceived} items are not linked to a product: they are recorded, but not added to stock.`;
+    // Why Save is off, as one short line; null once it can be saved.
+    const missing =
+        hasProblems || papersWrong
+            ? 'Fix the boxes marked in red first.'
+            : papersMissing
+              ? "Enter the SI # and DR # from Head Office's papers."
+              : totalReceived === 0
+                ? 'Type how many arrived in Received now.'
+                : null;
     // Saving adds the stock and serves and notifies waiting buyers at once,
     // and cannot be undone, so the Specialist answers first.
     const [confirming, setConfirming] = useState(false);
@@ -261,18 +304,18 @@ function DeliveryForm({
         >
             {unsaved.prompt}
             <ConfirmDialog
+                newLook
                 open={confirming}
                 title={`Stock in this delivery for ${orderLabel}?`}
                 description={
                     <>
-                        {additions.length > 0
-                            ? `It adds ${additions.join(', ')} to stock now. `
-                            : 'It is recorded on the order. '}
-                        Buyers waiting for these items are served first and
-                        notified.{' '}
-                        {stillToCome === 0
-                            ? `${orderLabel} becomes Completed. `
-                            : ''}
+                        {additions.length > 0 &&
+                            'These are added to stock now. '}
+                        {notLinkedReceived > 0 && `${notLinkedNote} `}
+                        {additions.length > 0 &&
+                            'Buyers waiting for these items are served first and notified. '}
+                        {stillToCome === 0 &&
+                            `${orderLabel} becomes Completed. `}
                         This cannot be undone.
                     </>
                 }
@@ -284,126 +327,127 @@ function DeliveryForm({
                     submit({ stayOnPage: true, onSaved });
                 }}
                 onClose={() => setConfirming(false)}
-            />
-            <div className="min-h-0 flex-1 overflow-y-auto">
+            >
+                {additions.length > 0 && (
+                    <ul className="mt-2.5 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-[14px] border border-slate-200 text-sm tabular-nums">
+                        {additions.map((added) => (
+                            <li
+                                key={added.code}
+                                className="flex justify-between gap-4 px-3.5 py-2.25"
+                            >
+                                <span className="min-w-0 break-words">
+                                    {added.name}
+                                </span>
+                                <span className="shrink-0 font-semibold text-green-700">
+                                    +{added.pieces}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </ConfirmDialog>
+
+            <div className="min-h-0 flex-1 space-y-4.5 overflow-y-auto px-6 py-4.5">
                 {draft.restored && (
-                    <div className="px-6 pt-4">
-                        <DraftRestoredNotice
-                            onDiscard={draft.discard}
-                            onDismiss={draft.dismiss}
-                        />
-                    </div>
+                    <DraftRestoredNotice
+                        newLook
+                        onDiscard={draft.discard}
+                        onDismiss={draft.dismiss}
+                    />
                 )}
 
-                <section className="border-b border-slate-200 bg-slate-50/60 px-6 py-5">
-                    <div className="grid gap-4 sm:grid-cols-3">
-                        <Field
-                            label={
-                                <RequiredLabel
-                                    required={
-                                        data.sales_invoice_number.trim() === ''
-                                    }
-                                >
-                                    SI # (Sales Invoice)
-                                </RequiredLabel>
-                            }
-                            error={
-                                paperProblem('sales_invoice_number') ??
-                                errors.sales_invoice_number
-                            }
-                        >
-                            <input
-                                value={data.sales_invoice_number}
-                                onChange={(event) =>
-                                    setPaper(
-                                        'sales_invoice_number',
-                                        event.target.value,
-                                    )
+                <section className="grid gap-4 sm:grid-cols-3">
+                    <Field
+                        label={
+                            <RequiredLabel
+                                required={
+                                    data.sales_invoice_number.trim() === ''
                                 }
-                                maxLength={40}
-                                placeholder="e.g. 1210000031492"
-                                data-test="sales-invoice-number"
-                                className={cn(
-                                    deliveryInputClasses,
-                                    'font-mono',
-                                )}
-                            />
-                        </Field>
-                        <Field
-                            label={
-                                <RequiredLabel
-                                    required={
-                                        data.delivery_receipt_number.trim() ===
-                                        ''
-                                    }
-                                >
-                                    DR # (Delivery Receipt)
-                                </RequiredLabel>
+                            >
+                                SI # (Sales Invoice)
+                            </RequiredLabel>
+                        }
+                        error={
+                            paperProblem('sales_invoice_number') ??
+                            errors.sales_invoice_number
+                        }
+                    >
+                        <input
+                            value={data.sales_invoice_number}
+                            onChange={(event) =>
+                                setPaper(
+                                    'sales_invoice_number',
+                                    event.target.value,
+                                )
                             }
-                            error={
-                                paperProblem('delivery_receipt_number') ??
-                                errors.delivery_receipt_number
+                            maxLength={40}
+                            placeholder="e.g. 1210000031492"
+                            data-test="sales-invoice-number"
+                            aria-invalid={
+                                (paperProblem('sales_invoice_number') ??
+                                errors.sales_invoice_number)
+                                    ? true
+                                    : undefined
                             }
-                        >
-                            <input
-                                value={data.delivery_receipt_number}
-                                onChange={(event) =>
-                                    setPaper(
-                                        'delivery_receipt_number',
-                                        event.target.value,
-                                    )
+                            className={deliveryInputClasses}
+                        />
+                    </Field>
+                    <Field
+                        label={
+                            <RequiredLabel
+                                required={
+                                    data.delivery_receipt_number.trim() === ''
                                 }
-                                maxLength={40}
-                                placeholder="e.g. 0000045671"
-                                data-test="delivery-receipt-number"
-                                className={cn(
-                                    deliveryInputClasses,
-                                    'font-mono',
-                                )}
-                            />
-                        </Field>
-                        <Field label="Note" error={errors.note}>
-                            <input
-                                value={data.note}
-                                onChange={(event) =>
-                                    setData('note', event.target.value)
-                                }
-                                maxLength={500}
-                                placeholder="e.g. 1 box slightly damaged"
-                                className={deliveryInputClasses}
-                            />
-                        </Field>
-                    </div>
+                            >
+                                DR # (Delivery Receipt)
+                            </RequiredLabel>
+                        }
+                        error={
+                            paperProblem('delivery_receipt_number') ??
+                            errors.delivery_receipt_number
+                        }
+                    >
+                        <input
+                            value={data.delivery_receipt_number}
+                            onChange={(event) =>
+                                setPaper(
+                                    'delivery_receipt_number',
+                                    event.target.value,
+                                )
+                            }
+                            maxLength={40}
+                            placeholder="e.g. 0000045671"
+                            data-test="delivery-receipt-number"
+                            aria-invalid={
+                                (paperProblem('delivery_receipt_number') ??
+                                errors.delivery_receipt_number)
+                                    ? true
+                                    : undefined
+                            }
+                            className={deliveryInputClasses}
+                        />
+                    </Field>
+                    <Field label="Note" error={errors.note}>
+                        <input
+                            value={data.note}
+                            onChange={(event) =>
+                                setData('note', event.target.value)
+                            }
+                            maxLength={500}
+                            placeholder="e.g. 1 box slightly damaged"
+                            className={deliveryInputClasses}
+                        />
+                    </Field>
                 </section>
 
-                <section className="px-6 py-5">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                            <h3 className="text-sm font-black tracking-wide text-slate-900 uppercase">
-                                What arrived
-                            </h3>
-                            {/* Goes once at least one item is filled in correctly. */}
-                            {receivedNeeded && (
-                                <p className="mt-0.5 text-sm text-slate-600">
-                                    <RequiredLabel>Received now</RequiredLabel>{' '}
-                                    (at least one item) before Save delivery can
-                                    be clicked.
-                                </p>
-                            )}
-                        </div>
-                        <button
-                            type="button"
-                            onClick={fillAll}
-                            disabled={everythingTyped}
-                            className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-black text-emerald-800 shadow-sm transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            <PackageCheck size={16} />
-                            Everything arrived
-                        </button>
-                    </div>
+                <section>
+                    <h3 className="text-base font-semibold">What arrived</h3>
+                    <p className="text-sm text-slate-500">
+                        Type how many arrived of each item.
+                    </p>
 
-                    <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200">
-                        <table className="w-full min-w-160 text-sm">
+                    <div className="mt-2.5 overflow-x-auto rounded-[14px] border border-slate-200">
+                        <table className="w-full min-w-160 text-sm tabular-nums">
                             <thead className="bg-slate-50">
                                 <tr>
                                     <Heading>Item</Heading>
@@ -453,53 +497,62 @@ function DeliveryForm({
                 </section>
             </div>
 
-            <footer className="flex flex-col gap-3 border-t border-slate-200 bg-white px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0 space-y-1 text-sm">
-                    {/* What saving adds shows only once the numbers can be saved. */}
-                    {hasProblems || papersWrong ? (
-                        <p className="font-bold text-red-600">
-                            Fix the boxes marked in red first.
-                        </p>
-                    ) : papersMissing ? (
+            <footer className="flex flex-col gap-3 border-t border-slate-200 px-6 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                <div
+                    role="status"
+                    className="min-w-0 text-sm leading-5.25 font-medium"
+                >
+                    {/* What saving adds shows only once it can be saved. */}
+                    {missing !== null ? (
                         <p
-                            data-test="papers-missing"
-                            className="font-bold text-amber-800"
+                            data-test="delivery-missing"
+                            className={cn(
+                                'flex items-center gap-1.75',
+                                hasProblems || papersWrong
+                                    ? 'text-red-600'
+                                    : 'text-amber-700',
+                            )}
                         >
-                            Enter the SI # and DR # from Head Office&apos;s
-                            papers.
-                        </p>
-                    ) : totalReceived === 0 ? (
-                        <p className="font-bold text-amber-800">
-                            Type how many arrived in Received now, or click
-                            Everything arrived.
+                            <CircleAlert size={15} className="shrink-0" />
+                            {missing}
                         </p>
                     ) : (
                         <>
                             {additions.length > 0 && (
-                                <p className="font-bold text-slate-800">
+                                <p>
                                     Will add:{' '}
-                                    <span className="text-emerald-700">
-                                        {additions.slice(0, 3).join(' · ')}
+                                    <span className="text-green-700">
+                                        {additions
+                                            .slice(0, 3)
+                                            .map(
+                                                (added) =>
+                                                    `${added.pieces} to ${added.name}`,
+                                            )
+                                            .join(' · ')}
                                         {additions.length > 3 &&
                                             ` · +${additions.length - 3} more`}
                                     </span>
                                 </p>
                             )}
                             {notLinkedReceived > 0 && (
-                                <p className="text-xs font-bold text-amber-700">
-                                    {notLinkedReceived === 1
-                                        ? '1 item is not linked to a product: it is recorded, but not added to stock.'
-                                        : `${notLinkedReceived} items are not linked to a product: they are recorded, but not added to stock.`}
+                                <p className="font-normal text-amber-700">
+                                    {notLinkedNote}
                                 </p>
                             )}
                             {stillToCome === 0 ? (
-                                <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-700">
-                                    <CircleCheck size={14} />
+                                <p className="flex items-center gap-1.5 font-normal text-green-700">
+                                    <CircleCheck
+                                        size={14}
+                                        className="shrink-0"
+                                    />
                                     {orderLabel} becomes Completed.
                                 </p>
                             ) : (
-                                <p className="flex items-center gap-1.5 text-xs font-bold text-amber-700">
-                                    <CircleAlert size={14} />
+                                <p className="flex items-center gap-1.5 font-normal text-amber-700">
+                                    <CircleAlert
+                                        size={14}
+                                        className="shrink-0"
+                                    />
                                     {orderLabel} stays Partially Received ·{' '}
                                     {stillToCome}{' '}
                                     {stillToCome === 1 ? 'item' : 'items'} still
@@ -511,7 +564,7 @@ function DeliveryForm({
                     <InputError message={errors.items} />
                 </div>
 
-                <div className="flex shrink-0 gap-2">
+                <div className="flex shrink-0 justify-end gap-2">
                     {/* Cancel throws what was typed away (asks first); an
                         accidental close keeps it as a draft. */}
                     <button
@@ -522,20 +575,17 @@ function DeliveryForm({
                                 onCancel();
                             })
                         }
-                        className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
+                        className={cn(LINE_BUTTON, 'h-9.5 px-4 text-sm')}
                     >
                         Cancel
                     </button>
                     <button
                         type="submit"
-                        disabled={
-                            processing ||
-                            totalReceived === 0 ||
-                            hasProblems ||
-                            papersMissing ||
-                            papersWrong
-                        }
-                        className="inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-5 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                        disabled={processing || missing !== null}
+                        className={cn(
+                            SOLID_BUTTON,
+                            'h-9.5 px-4 text-sm disabled:pointer-events-none disabled:opacity-45',
+                        )}
                         data-test="save-delivery-popup-button"
                     >
                         {processing ? (
@@ -552,7 +602,7 @@ function DeliveryForm({
 }
 
 /**
- * One ordered item: its code and name with where it goes into stock, how
+ * One ordered item: its name, its code with where it goes into stock, how
  * many are left of how many were ordered, and its Received now box.
  */
 function ItemRow({
@@ -576,47 +626,41 @@ function ItemRow({
 
     return (
         <tr className="align-top">
-            <td className="px-4 py-3">
-                <p className="font-semibold text-slate-900">
-                    <span className="font-mono text-xs font-black text-blue-700">
-                        {group.item_code}
-                    </span>{' '}
-                    · {group.description}
-                </p>
+            <td className="px-3.5 py-2.25">
+                <p className="font-semibold">{group.description}</p>
                 <ItemNote group={group} />
             </td>
-            <td className="px-4 py-3 text-right whitespace-nowrap">
-                <span className="font-black text-amber-700">
+            <td className="px-3.5 py-2.25 text-right whitespace-nowrap">
+                <span className="font-semibold">
                     <Quantity value={remaining} target={target} />
                 </span>
-                <p className="text-xs font-semibold text-slate-500">
+                <p className="text-[13px] text-slate-500">
                     of {ordered.toLocaleString('en-PH')} ordered
                 </p>
             </td>
-            <td className="px-4 py-3">
+            <td className="w-52 px-3.5 py-2.25">
                 <span className="flex items-center justify-end gap-2">
                     <input
                         value={value}
                         onChange={(event) => onChange(event.target.value)}
                         inputMode="numeric"
                         placeholder="0"
+                        data-test="received-now"
                         aria-invalid={problem ? true : undefined}
                         className={cn(deliveryInputClasses, 'w-24 text-right')}
                         aria-label={`Received now: ${group.item_code}`}
                     />
-                    {target && (
-                        <span className="w-10 text-left text-xs font-bold text-slate-500">
-                            {unitWord(receivedNow, target.unit_name)}
-                        </span>
-                    )}
+                    {/* Kept when there is no unit, so the boxes line up. */}
+                    <span className="min-w-6 text-left text-[13px] text-slate-500">
+                        {target && unitWord(receivedNow, target.unit_name)}
+                    </span>
                 </span>
 
                 {target &&
                     !problem &&
                     receivedNow > 0 &&
                     target.pieces_per_unit > 1 && (
-                        <p className="mt-1 text-right text-xs font-bold text-emerald-700">
-                            ={' '}
+                        <p className="mt-1 text-right text-[13px] font-medium whitespace-nowrap text-green-700">
                             {formatConversion(
                                 receivedNow,
                                 target.unit_name,
@@ -625,7 +669,7 @@ function ItemRow({
                         </p>
                     )}
                 <InputError
-                    className="mt-1 text-right"
+                    className="mt-1 text-right text-[13px]"
                     message={problem ?? undefined}
                 />
             </td>
@@ -633,32 +677,34 @@ function ItemRow({
     );
 }
 
-/** One short line under an item: where it goes into stock, or that it is not linked. */
+/** One short line under an item: its code and where it goes into stock, or that it is not linked. */
 function ItemNote({ group }: { group: WaitingItemGroup }) {
     const target = group.stock_target;
 
-    if (!target) {
-        return (
-            <p className="mt-0.5 text-xs font-semibold text-amber-700">
-                Not linked to a product: not added to stock ·{' '}
-                <Link
-                    href={ItemLinkController.index({
-                        query: { search: group.item_code },
-                    })}
-                    className="underline underline-offset-2"
-                >
-                    Link it
-                </Link>
-            </p>
-        );
-    }
-
     return (
-        <p className="mt-0.5 text-xs font-semibold text-emerald-700">
-            Goes into: {target.product_name}
-            {target.has_options && ` · ${target.variant_label}`}
-            {target.pieces_per_unit > 1 &&
-                ` · by the ${target.unit_name} (${target.pieces_per_unit.toLocaleString('en-PH')} pcs)`}
+        <p className="text-[13px] text-slate-500">
+            {group.item_code}
+            {' · '}
+            {target ? (
+                <>
+                    goes into {target.product_name}
+                    {target.has_options && ` (${target.variant_label})`}
+                    {target.pieces_per_unit > 1 &&
+                        ` · 1 ${target.unit_name} = ${target.pieces_per_unit.toLocaleString('en-PH')} pcs`}
+                </>
+            ) : (
+                <span className="font-medium text-amber-700">
+                    Not linked to a product: not added to stock ·{' '}
+                    <Link
+                        href={ItemLinkController.index({
+                            query: { search: group.item_code },
+                        })}
+                        className="underline underline-offset-2"
+                    >
+                        Link it
+                    </Link>
+                </span>
+            )}
         </p>
     );
 }
@@ -673,21 +719,13 @@ function Field({
     children: ReactNode;
 }) {
     return (
-        <label className="grid gap-1.5">
-            <span className="text-xs font-black tracking-wide text-slate-500 uppercase">
+        <label className="grid content-start gap-1.5">
+            <span className="text-sm font-medium [&_span_span]:font-normal">
                 {label}
             </span>
             {children}
-            <InputError message={error} />
+            <InputError className="text-[13px]" message={error} />
         </label>
-    );
-}
-
-function Message({ children }: { children: ReactNode }) {
-    return (
-        <div className="px-6 py-16 text-center text-sm font-semibold text-slate-500">
-            {children}
-        </div>
     );
 }
 
@@ -701,7 +739,7 @@ function Heading({
     return (
         <th
             className={cn(
-                'px-4 py-2.5 text-xs font-black tracking-wide whitespace-nowrap text-slate-500 uppercase',
+                'px-3.5 py-2.25 text-[13px] font-medium whitespace-nowrap text-slate-500 [&_span_span]:font-normal',
                 right ? 'text-right' : 'text-left',
             )}
         >

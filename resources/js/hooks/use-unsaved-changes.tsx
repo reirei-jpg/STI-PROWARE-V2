@@ -28,7 +28,14 @@ import { logout } from '@/routes';
  */
 export function useUnsavedChanges(
     dirty: boolean,
-    { discardDraft }: { discardDraft?: () => void | Promise<unknown> } = {},
+    {
+        discardDraft,
+        newLook = false,
+    }: {
+        discardDraft?: () => void | Promise<unknown>;
+        /** The questions in the new look, for a form that has it. */
+        newLook?: boolean;
+    } = {},
 ): {
     confirmLeave: (leave: () => void) => void;
     confirmDiscard: (discard: () => void) => void;
@@ -173,6 +180,7 @@ export function useUnsavedChanges(
                 cancelLabel="Keep editing"
                 confirmLabel="Discard"
                 tone="red"
+                newLook={newLook}
                 onConfirm={() => {
                     const discard = discarding;
                     setDiscarding(null);
@@ -183,6 +191,7 @@ export function useUnsavedChanges(
             />
             <LeavePrompt
                 open={pending !== null}
+                newLook={newLook}
                 onConfirm={() => {
                     const leave = pending;
                     setPending(null);
@@ -208,10 +217,12 @@ export function useUnsavedChanges(
 /** "Leave without saving?" for leaving another way (a link, Back, X). */
 function LeavePrompt({
     open,
+    newLook,
     onConfirm,
     onClose,
 }: {
     open: boolean;
+    newLook: boolean;
     onConfirm: () => void;
     onClose: () => void;
 }) {
@@ -223,6 +234,7 @@ function LeavePrompt({
             cancelLabel="Keep editing"
             confirmLabel="Leave"
             tone="red"
+            newLook={newLook}
             onConfirm={onConfirm}
             onClose={onClose}
         />

@@ -51,6 +51,8 @@ export type DeliveryDetails = {
         order_number: string | null;
         delivery_status: DeliveryStatus;
         delivery_status_label: string;
+        quantity_ordered_total: number;
+        quantity_received_total: number;
         percent_received: number;
         quantity_remaining: number;
     }[];
@@ -75,11 +77,15 @@ export type DeliveriesShow = 'awaiting' | 'delayed' | 'received';
 export type DeliveriesCards = {
     /** Purchase orders not fully delivered. */
     awaiting: number;
+    /** Pieces those orders are still waiting for. */
+    pieces_to_come: number;
     /** Orders not complete after the follow-up days (Maintenance). */
     delayed: number;
     follow_up_days: number;
     /** Deliveries received in the period. */
     received: number;
+    /** The day of the last one, or null when there is none. */
+    last_received_on: string | null;
 };
 
 export type DeliveryFilters = {
