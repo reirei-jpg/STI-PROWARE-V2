@@ -7,8 +7,8 @@ import { cn } from '@/lib/utils';
  * The staff layout carried over from V1: fixed blue sidebar, white top bar
  * and a light grey-blue page background. A page asks for the new look
  * (11 Dec 2026, the user's approved picture; Collection Report first) with
- * `Page.layout = { newLook: true }`: a dark navy menu, and the page in a
- * white box beside it.
+ * `Page.layout = { newLook: true }`: a dark navy menu and top bar, and the
+ * page in a white box beside and under them.
  */
 export default function AppLayout({
     newLook = false,
@@ -32,14 +32,14 @@ export default function AppLayout({
                         menuHidden ? 'md:pl-2' : 'md:pl-64',
                     )}
                 >
-                    <div className="min-h-screen bg-white md:min-h-[calc(100vh-1rem)] md:rounded-[14px]">
-                        <StaffTopBar
-                            newLook
-                            menuHidden={menuHidden}
-                            onToggleMenu={() => setMenuHidden(!menuHidden)}
-                        />
-                        <main className="p-4 md:p-4.5">{children}</main>
-                    </div>
+                    <StaffTopBar
+                        newLook
+                        menuHidden={menuHidden}
+                        onToggleMenu={() => setMenuHidden(!menuHidden)}
+                    />
+                    <main className="min-h-[calc(100vh-4rem)] rounded-t-[14px] bg-white p-4 md:min-h-[calc(100vh-5rem)] md:rounded-[14px] md:p-4.5">
+                        {children}
+                    </main>
                 </div>
             </div>
         );

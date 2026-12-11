@@ -38,6 +38,7 @@ import SalesReportController from '@/actions/App/Http/Controllers/SalesReportCon
 import StockCorrectionController from '@/actions/App/Http/Controllers/StockCorrectionController';
 import StockMovementController from '@/actions/App/Http/Controllers/StockMovementController';
 import UserAccountController from '@/actions/App/Http/Controllers/UserAccountController';
+import { TOP_BAR_BUTTON } from '@/components/new-look';
 import SidebarBrand from '@/components/sidebar-brand';
 import {
     DropdownMenu,
@@ -675,8 +676,8 @@ function SidebarProfile() {
     );
 }
 
-/** The signed-in user's initials on the new look's top bar; opens Settings and Log out. */
-export function AccountCircle() {
+/** The signed-in user on the new look's navy top bar: the initials and the name; opens Settings and Log out. */
+export function AccountButton() {
     const { auth } = usePage<{ auth: Auth }>().props;
     const getInitials = useInitials();
 
@@ -686,10 +687,19 @@ export function AccountCircle() {
                 type="button"
                 title={auth.user.name}
                 aria-label={`${auth.user.name}: Settings and Log out`}
-                className="flex size-10 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-950 transition outline-none hover:bg-slate-200 focus-visible:ring-2 focus-visible:ring-slate-400 data-[state=open]:bg-slate-200"
+                className={cn(
+                    TOP_BAR_BUTTON,
+                    'flex gap-2.25 px-1.25 text-[15px] font-semibold sm:pr-3',
+                )}
                 data-test="account-menu-button"
             >
-                {getInitials(auth.user.name)}
+                <span className="flex size-7.5 shrink-0 items-center justify-center rounded-full bg-[#FFD400] text-xs font-bold text-[#0b1f4d]">
+                    {getInitials(auth.user.name)}
+                </span>
+                <span className="hidden max-w-44 truncate sm:inline">
+                    {auth.user.name}
+                </span>
+                <ChevronDown size={16} className="hidden shrink-0 sm:block" />
             </button>
         </AccountMenu>
     );
@@ -756,7 +766,7 @@ function AccountMenu({
 /**
  * The blue sidebar content: logo, the grouped menu (scrolls when long) and
  * the signed-in user at the bottom. In the new look (11 Dec 2026): dark navy,
- * and the user is on the top bar (AccountCircle).
+ * and the user is on the top bar (AccountButton).
  */
 export function StaffSidebarContent({
     onNavigate,
