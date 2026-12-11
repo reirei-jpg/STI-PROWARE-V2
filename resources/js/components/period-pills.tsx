@@ -7,7 +7,11 @@ import { openCalendar } from '@/lib/open-calendar';
 import { cn } from '@/lib/utils';
 import type { PaymentFilters, PaymentPeriod } from '@/types';
 
-const periods: { value: Exclude<PaymentPeriod, 'custom'>; label: string }[] = [
+/** The periods as buttons; the chosen dates are the last one, "custom". */
+export const periods: {
+    value: Exclude<PaymentPeriod, 'custom'>;
+    label: string;
+}[] = [
     { value: 'today', label: 'Today' },
     { value: 'week', label: 'This Week' },
     { value: 'month', label: 'This Month' },
@@ -19,9 +23,7 @@ const MAX_DAYS = 366;
 
 /**
  * The period of a cashier's list as round buttons (11 Dec 2026): Today, This
- * Week, This Month, All Time, and Choose dates, which opens a small window
- * with From and To. Once chosen, the button says the days. Wrong days are
- * refused there with the reason; the server checks them again.
+ * Week, This Month, All Time, and Choose dates.
  */
 export default function PeriodPills({
     filters,
@@ -30,10 +32,55 @@ export default function PeriodPills({
     filters: PaymentFilters;
     onChange: (next: Partial<PaymentFilters>) => void;
 }) {
+    return (
+        <div className="relative max-w-full">
+            <PillGroup
+                label="Period"
+                options={periods}
+                value={filters.period === 'custom' ? null : filters.period}
+                testId="period"
+                onChange={(period) => onChange({ period })}
+            >
+                <ChooseDates
+                    filters={filters}
+                    onChange={onChange}
+                    buttonClass={(picked, open) =>
+                        cn(
+                            pillClass(picked),
+                            open && !picked && 'bg-white text-slate-900',
+                        )
+                    }
+                    windowClass="rounded-[20px] sm:right-0 sm:left-auto"
+                    submitClass={NAVY_BUTTON}
+                />
+            </PillGroup>
+        </div>
+    );
+}
+
+/**
+ * Choose dates: a button that opens a small window with From and To. Once
+ * chosen, the button says the days. Wrong days are refused there with the
+ * reason; the server checks them again. The window hangs under the nearest
+ * "relative" box around the button.
+ */
+export function ChooseDates({
+    filters,
+    onChange,
+    buttonClass,
+    windowClass,
+    submitClass,
+}: {
+    filters: PaymentFilters;
+    onChange: (next: Partial<PaymentFilters>) => void;
+    buttonClass: (picked: boolean, open: boolean) => string;
+    windowClass: string;
+    submitClass: string;
+}) {
     const [open, setOpen] = useState(false);
     const [from, setFrom] = useState('');
     const [to, setTo] = useState('');
-    const box = useRef<HTMLDivElement>(null);
+    const box = useRef<HTMLFormElement>(null);
     const button = useRef<HTMLButtonElement>(null);
     const picked = filters.period === 'custom';
     const today = todayIso();
@@ -52,7 +99,10 @@ export default function PeriodPills({
         }
 
         const onPress = (event: PointerEvent) => {
-            if (!box.current?.contains(event.target as Node)) {
+            if (
+                !box.current?.contains(event.target as Node) &&
+                !button.current?.contains(event.target as Node)
+            ) {
                 setOpen(false);
             }
         };
@@ -73,38 +123,25 @@ export default function PeriodPills({
     }, [open]);
 
     return (
-        <div ref={box} className="relative max-w-full">
-            <PillGroup
-                label="Period"
-                options={periods}
-                value={filters.period === 'custom' ? null : filters.period}
-                testId="period"
-                onChange={(period) => {
-                    setOpen(false);
-                    onChange({ period });
-                }}
+        <>
+            <button
+                ref={button}
+                type="button"
+                data-test="choose-dates"
+                aria-pressed={picked}
+                aria-expanded={open}
+                onClick={toggle}
+                className={buttonClass(picked, open)}
             >
-                <button
-                    ref={button}
-                    type="button"
-                    data-test="choose-dates"
-                    aria-pressed={picked}
-                    aria-expanded={open}
-                    onClick={toggle}
-                    className={cn(
-                        pillClass(picked),
-                        open && !picked && 'bg-white text-slate-900',
-                    )}
-                >
-                    <CalendarDays size={16} />
-                    {picked
-                        ? `${shortDay(filters.date_from, today)} to ${shortDay(filters.date_to, today)}`
-                        : 'Choose dates'}
-                </button>
-            </PillGroup>
+                <CalendarDays size={16} />
+                {picked
+                    ? `${shortDay(filters.date_from, today)} to ${shortDay(filters.date_to, today)}`
+                    : 'Choose dates'}
+            </button>
 
             {open && (
                 <form
+                    ref={box}
                     data-test="dates-window"
                     aria-label="Choose dates"
                     onSubmit={(event) => {
@@ -119,7 +156,10 @@ export default function PeriodPills({
                             });
                         }
                     }}
-                    className="absolute top-full left-0 z-20 mt-2.5 w-full animate-in rounded-[20px] bg-white p-5 shadow-[0_2px_6px_rgba(15,42,99,0.08),0_24px_48px_-12px_rgba(15,42,99,0.35)] duration-150 zoom-in-95 fade-in sm:right-0 sm:left-auto sm:w-97"
+                    className={cn(
+                        'absolute top-full left-0 z-20 mt-2.5 w-full animate-in bg-white p-5 shadow-[0_2px_6px_rgba(15,42,99,0.08),0_24px_48px_-12px_rgba(15,42,99,0.35)] duration-150 zoom-in-95 fade-in sm:w-97',
+                        windowClass,
+                    )}
                 >
                     <div className="flex flex-col gap-3 sm:flex-row">
                         <DayBox
@@ -141,7 +181,7 @@ export default function PeriodPills({
                         data-test="show-dates"
                         disabled={problem !== null}
                         className={cn(
-                            NAVY_BUTTON,
+                            submitClass,
                             'mt-3.5 h-10.5 w-full text-sm disabled:cursor-not-allowed disabled:opacity-50',
                         )}
                     >
@@ -162,7 +202,7 @@ export default function PeriodPills({
                     )}
                 </form>
             )}
-        </div>
+        </>
     );
 }
 

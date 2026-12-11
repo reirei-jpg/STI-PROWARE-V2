@@ -1,5 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
     CalendarClock,
     ChevronDown,
@@ -287,6 +288,11 @@ function useStaffMenuSections(): NavSection[] {
     ];
 }
 
+/** A link of the light menu, and the page that is open. */
+const LIGHT_LINK =
+    'flex items-center rounded-lg text-slate-950 transition outline-none hover:bg-slate-200/60 focus-visible:ring-2 focus-visible:ring-slate-400';
+const LIGHT_LINK_ON = 'bg-[#e8edf4] font-semibold hover:bg-[#e8edf4]';
+
 const OPEN_GROUPS_KEY = 'proware.sidebar.open-groups';
 
 /** The sidebar groups left open, as this browser remembers them. */
@@ -315,7 +321,15 @@ function saveOpenGroups(groups: string[]): void {
 }
 
 /** A small count of what needs doing; nothing when 0. */
-function Badge({ count, onWhite }: { count?: number; onWhite: boolean }) {
+function Badge({
+    count,
+    onWhite,
+    light,
+}: {
+    count?: number;
+    onWhite: boolean;
+    light: boolean;
+}) {
     if (!count) {
         return null;
     }
@@ -324,7 +338,11 @@ function Badge({ count, onWhite }: { count?: number; onWhite: boolean }) {
         <span
             className={cn(
                 'inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-black',
-                onWhite ? 'bg-[#0D6EFD] text-white' : 'bg-white text-[#0D6EFD]',
+                light
+                    ? 'bg-slate-900 font-semibold text-white'
+                    : onWhite
+                      ? 'bg-[#0D6EFD] text-white'
+                      : 'bg-white text-[#0D6EFD]',
             )}
         >
             {count > 99 ? '99+' : count}
@@ -398,7 +416,13 @@ export function useMenuTrail(): string[] {
     return [];
 }
 
-export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
+export function StaffMenu({
+    onNavigate,
+    light = false,
+}: {
+    onNavigate?: () => void;
+    light?: boolean;
+}) {
     const sections = useStaffMenuSections();
     const { currentUrl } = useCurrentUrl();
     const items = sections.flatMap((section) => section.items);
@@ -440,13 +464,19 @@ export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
         );
 
     return (
-        <nav className="space-y-4">
+        <nav className={light ? 'space-y-5' : 'space-y-4'}>
             {sections.map((section) => (
                 <div key={section.title}>
-                    <p className="mb-1 px-3 text-[11px] font-black tracking-[0.14em] text-blue-100/70 uppercase">
+                    <p
+                        className={
+                            light
+                                ? 'mb-2 px-2 text-xs font-medium text-slate-500'
+                                : 'mb-1 px-3 text-[11px] font-black tracking-[0.14em] text-blue-100/70 uppercase'
+                        }
+                    >
                         {section.title}
                     </p>
-                    <div className="space-y-1">
+                    <div className={light ? 'space-y-0.5' : 'space-y-1'}>
                         {section.items.map((item) => {
                             const Icon = item.icon;
                             const children = item.children ?? [];
@@ -456,18 +486,29 @@ export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
                             const holdsCurrent = item.title === currentGroup;
                             const active =
                                 !isGroup && toUrl(item.href) === activePath;
-                            const rowClasses = cn(
-                                'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold transition',
-                                active
-                                    ? 'bg-white text-[#0D6EFD] shadow-sm'
-                                    : holdsCurrent
-                                      ? 'bg-white/15 text-white'
-                                      : 'text-blue-50 hover:bg-white/10 hover:text-white',
-                            );
+                            const rowClasses = light
+                                ? cn(
+                                      LIGHT_LINK,
+                                      'h-8.5 w-full gap-2.5 px-2.25 text-left text-sm',
+                                      active
+                                          ? LIGHT_LINK_ON
+                                          : holdsCurrent && 'font-semibold',
+                                  )
+                                : cn(
+                                      'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold transition',
+                                      active
+                                          ? 'bg-white text-[#0D6EFD] shadow-sm'
+                                          : holdsCurrent
+                                            ? 'bg-white/15 text-white'
+                                            : 'text-blue-50 hover:bg-white/10 hover:text-white',
+                                  );
                             const row = (
                                 <>
                                     {Icon && (
-                                        <Icon size={18} className="shrink-0" />
+                                        <Icon
+                                            size={light ? 16 : 18}
+                                            className="shrink-0"
+                                        />
                                     )}
                                     <span className="flex-1 truncate">
                                         {item.title}
@@ -477,6 +518,7 @@ export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
                                         <Badge
                                             count={item.badge}
                                             onWhite={active}
+                                            light={light}
                                         />
                                     )}
                                     {/* Every row keeps the arrow's space, so the badges line up. */}
@@ -523,7 +565,14 @@ export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
                                         </Link>
                                     )}
                                     {open && (
-                                        <div className="mt-1 ml-5 space-y-0.5 border-l border-white/25 pl-3">
+                                        <div
+                                            className={cn(
+                                                'mt-1 space-y-0.5 border-l',
+                                                light
+                                                    ? 'ml-4 border-slate-200 pl-2.5'
+                                                    : 'ml-5 border-white/25 pl-3',
+                                            )}
+                                        >
                                             {children.map((child) => {
                                                 const childActive =
                                                     toUrl(child.href) ===
@@ -539,12 +588,21 @@ export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
                                                                 ? 'page'
                                                                 : undefined
                                                         }
-                                                        className={cn(
-                                                            'flex items-center gap-3 rounded-lg px-3 py-1.5 text-[13px] font-semibold transition',
-                                                            childActive
-                                                                ? 'bg-white text-[#0D6EFD] shadow-sm'
-                                                                : 'text-blue-50/90 hover:bg-white/10 hover:text-white',
-                                                        )}
+                                                        className={
+                                                            light
+                                                                ? cn(
+                                                                      LIGHT_LINK,
+                                                                      'h-8 gap-2 px-2 text-[13.5px]',
+                                                                      childActive &&
+                                                                          LIGHT_LINK_ON,
+                                                                  )
+                                                                : cn(
+                                                                      'flex items-center gap-3 rounded-lg px-3 py-1.5 text-[13px] font-semibold transition',
+                                                                      childActive
+                                                                          ? 'bg-white text-[#0D6EFD] shadow-sm'
+                                                                          : 'text-blue-50/90 hover:bg-white/10 hover:text-white',
+                                                                  )
+                                                        }
                                                     >
                                                         <span className="flex-1 truncate">
                                                             {child.title}
@@ -554,6 +612,7 @@ export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
                                                             onWhite={
                                                                 childActive
                                                             }
+                                                            light={light}
                                                         />
                                                         {/* Same space as the arrow above, so the badges line up. */}
                                                         <span
@@ -584,34 +643,69 @@ function SidebarProfile() {
     const getInitials = useInitials();
 
     return (
+        <AccountMenu side="top" align="start">
+            <button
+                type="button"
+                className="flex w-full items-center gap-3 rounded-2xl bg-white/10 px-3 py-2.5 text-left transition outline-none hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white/60"
+                data-test="account-menu-button"
+            >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-xs font-black text-[#0D6EFD]">
+                    {getInitials(auth.user.name)}
+                </span>
+                <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold text-white">
+                        {auth.user.name}
+                    </span>
+                    <span className="block truncate text-xs text-blue-100">
+                        {roleLabels[auth.user.role]}
+                    </span>
+                </span>
+                <ChevronsUpDown size={16} className="shrink-0 text-blue-100" />
+            </button>
+        </AccountMenu>
+    );
+}
+
+/** The signed-in user's initials on the light top bar; opens Settings and Log out. */
+export function AccountCircle() {
+    const { auth } = usePage<{ auth: Auth }>().props;
+    const getInitials = useInitials();
+
+    return (
+        <AccountMenu side="bottom" align="end">
+            <button
+                type="button"
+                title={auth.user.name}
+                aria-label={`${auth.user.name}: Settings and Log out`}
+                className="flex size-8 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-950 transition outline-none hover:bg-slate-200 focus-visible:ring-2 focus-visible:ring-slate-400 data-[state=open]:bg-slate-200"
+                data-test="account-menu-button"
+            >
+                {getInitials(auth.user.name)}
+            </button>
+        </AccountMenu>
+    );
+}
+
+/** The menu behind the signed-in user: the name and email, Settings, Log out. */
+function AccountMenu({
+    side,
+    align,
+    children,
+}: {
+    side: 'top' | 'bottom';
+    align: 'start' | 'end';
+    /** The button that opens it. */
+    children: ReactNode;
+}) {
+    const { auth } = usePage<{ auth: Auth }>().props;
+
+    return (
         <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-                <button
-                    type="button"
-                    className="flex w-full items-center gap-3 rounded-2xl bg-white/10 px-3 py-2.5 text-left transition outline-none hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white/60"
-                    data-test="account-menu-button"
-                >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-xs font-black text-[#0D6EFD]">
-                        {getInitials(auth.user.name)}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-bold text-white">
-                            {auth.user.name}
-                        </span>
-                        <span className="block truncate text-xs text-blue-100">
-                            {roleLabels[auth.user.role]}
-                        </span>
-                    </span>
-                    <ChevronsUpDown
-                        size={16}
-                        className="shrink-0 text-blue-100"
-                    />
-                </button>
-            </DropdownMenuTrigger>
+            <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
 
             <DropdownMenuContent
-                side="top"
-                align="start"
+                side={side}
+                align={align}
                 className="w-64 overflow-hidden rounded-2xl border-slate-200 p-0 shadow-xl shadow-slate-900/10"
             >
                 <div className="border-b border-slate-100 px-4 py-3">
@@ -652,14 +746,28 @@ function SidebarProfile() {
 
 /**
  * The blue sidebar content: logo, the grouped menu (scrolls when long) and
- * the signed-in user at the bottom.
+ * the signed-in user at the bottom. Light (11 Dec 2026, the new look): dark
+ * on the page's light grey, and the user is on the top bar (AccountCircle).
  */
 export function StaffSidebarContent({
     onNavigate,
+    light = false,
 }: {
     onNavigate?: () => void;
+    light?: boolean;
 }) {
     const workspaceName = useWorkspaceName();
+
+    if (light) {
+        return (
+            <div className="flex h-full flex-col gap-6 bg-slate-50 px-4 py-5.5 text-slate-950">
+                <SidebarBrand subtitle={workspaceName} light />
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                    <StaffMenu onNavigate={onNavigate} light />
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="flex h-full flex-col bg-[#0D6EFD] px-4 py-5 text-white">
@@ -681,12 +789,18 @@ export function StaffSidebarContent({
 }
 
 /**
- * The fixed blue sidebar shown on larger screens.
+ * The fixed sidebar shown on larger screens: blue, or light for the pages
+ * in the new look.
  */
-export function AppSidebar() {
+export function AppSidebar({ light = false }: { light?: boolean }) {
     return (
-        <aside className="fixed inset-y-0 left-0 z-30 hidden w-72 md:block">
-            <StaffSidebarContent />
+        <aside
+            className={cn(
+                'fixed inset-y-0 left-0 z-30 hidden md:block',
+                light ? 'w-64' : 'w-72',
+            )}
+        >
+            <StaffSidebarContent light={light} />
         </aside>
     );
 }

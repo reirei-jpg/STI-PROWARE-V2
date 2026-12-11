@@ -161,6 +161,15 @@
     }
 }
 
+/* The staff pages in the new look (11 Dec 2026): their own letters, pop-ups included. */
+html:has([data-new-look]) {
+    background-color: #f8fafc;
+}
+
+body:has([data-new-look]) {
+    font-family: 'Geist', var(--font-sans);
+}
+
 /*
  * PaidCheck, as after paying online: the circle pops in, the check draws
  * itself and the ring spreads out.

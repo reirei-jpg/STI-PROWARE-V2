@@ -411,12 +411,13 @@ const plotWidth = chart.width - chart.left - chart.right;
 const plotHeight = chart.height - chart.top - chart.bottom;
 
 /** Round numbers for the left side: 0 and 3 steps up to the highest value. */
-export function scale(highest: number): number[] {
+export function scale(
+    highest: number,
+    steps: number[] = [1, 2, 2.5, 5, 10],
+): number[] {
     const raw = Math.max(1, highest) / 3;
     const magnitude = 10 ** Math.floor(Math.log10(raw));
-    const step =
-        [1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((s) => s >= raw) ??
-        raw;
+    const step = steps.map((m) => m * magnitude).find((s) => s >= raw) ?? raw;
 
     return [0, step, step * 2, step * 3];
 }
