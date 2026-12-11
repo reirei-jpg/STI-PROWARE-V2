@@ -9,15 +9,16 @@ import { cn } from '@/lib/utils';
  * (11 Dec 2026, the user's approved picture; Collection Report first) with
  * `Page.layout = { newLook: true }`: a dark navy menu and top bar, and the
  * page in a white box beside and under them. A page that is not in the menu
- * (Account Settings, Edit Product) gives its `name` for the top bar.
+ * (Account Settings, Edit Product) gives its `pageName` for the top bar (not
+ * `name`: every page is sent the system's own name under that one).
  */
 export default function AppLayout({
     newLook = false,
-    name,
+    pageName,
     children,
 }: {
     newLook?: boolean;
-    name?: string;
+    pageName?: string;
     children: React.ReactNode;
 }) {
     const [menuHidden, setMenuHidden] = useState(false);
@@ -37,7 +38,7 @@ export default function AppLayout({
                 >
                     <StaffTopBar
                         newLook
-                        pageName={name}
+                        pageName={pageName}
                         menuHidden={menuHidden}
                         onToggleMenu={() => setMenuHidden(!menuHidden)}
                     />

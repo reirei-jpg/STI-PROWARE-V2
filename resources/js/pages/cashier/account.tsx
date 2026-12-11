@@ -42,7 +42,7 @@ export default function AccountSettings({
     );
 }
 
-AccountSettings.layout = { newLook: true, name: 'Account Settings' };
+AccountSettings.layout = { newLook: true, pageName: 'Account Settings' };
 
 /** Who is signed in, and their name to change; the email is shown only. */
 function NameBox() {
