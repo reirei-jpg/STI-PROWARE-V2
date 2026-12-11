@@ -4,8 +4,8 @@ import {
     ArrowRight,
     Ban,
     Banknote,
-    Check,
     ChevronRight,
+    ClipboardCheck,
     Clock,
     Hourglass,
     Printer,
@@ -13,20 +13,25 @@ import {
     Wallet,
 } from 'lucide-react';
 import { useState } from 'react';
-import type { ComponentProps } from 'react';
 import CashierController from '@/actions/App/Http/Controllers/CashierController';
 import CashierRecordsController from '@/actions/App/Http/Controllers/CashierRecordsController';
 import AwaitingListDialog from '@/components/awaiting-list-dialog';
-import BuyerCircle from '@/components/buyer-circle';
 import CollectionsGraph from '@/components/collections-graph';
 import type { CollectionsGraphData } from '@/components/collections-graph';
+import {
+    BOX,
+    Cards,
+    FigureCard,
+    LINE_BUTTON,
+    PageTop,
+    SOLID_BUTTON,
+} from '@/components/new-look';
 import PaymentListDialog from '@/components/payment-list-dialog';
 import type { PaymentListRequest } from '@/components/payment-list-dialog';
 import SlipScanBox from '@/components/slip-scan-box';
 import StaffTag from '@/components/staff-tag';
-import { NAVY_BUTTON, SOFT_BOX, SOFT_PRESS } from '@/lib/cashier-look';
 import { daysWaiting, todayIso } from '@/lib/dates';
-import { formatDateOrdered, formatPeso, paymentReference } from '@/lib/format';
+import { formatDateOrdered, formatPeso, receiptCount } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Auth, AwaitingRow, PaymentRow, PaymentTotals } from '@/types';
 
@@ -42,12 +47,12 @@ function greeting(): string {
 }
 
 /**
- * What the cashier sees on opening the account (11 Dec 2026, from the
- * approved picture "A, modern"): a navy banner with Print Today's Report and
- * the slip scanner across it; three numbers, each opening its pop-up; three
- * links to the cashier's pages; then the Collections graph beside the slips
- * waiting the longest and the last payment. Everything is on the same three
- * columns, so all edges line up.
+ * What the cashier sees on opening the account (the new look, 11 Dec 2026,
+ * from the approved pictures): the greeting with buttons to the cashier's
+ * pages and Print Today's Report; the slip scanner; four cards (Collected
+ * today, Pending payment and Voided today open their windows, Last payment
+ * opens its slip); then the Collections graph beside the slips waiting the
+ * longest.
  */
 export default function CashierDashboard({
     today,
@@ -68,7 +73,7 @@ export default function CashierDashboard({
     const [popup, setPopup] = useState<PaymentListRequest | null>(null);
     const [awaitingOpen, setAwaitingOpen] = useState(false);
 
-    /** A number's pop-up window: today's payments behind it, and a button to Payment History. */
+    /** A card's window: today's payments behind it, and a button to Payment History. */
     const show = (
         title: string,
         icon: LucideIcon,
@@ -88,27 +93,44 @@ export default function CashierDashboard({
             ...extra,
         });
 
+    const pages = [
+        {
+            label: 'Pending Payment',
+            icon: Clock,
+            href: CashierRecordsController.awaiting(),
+        },
+        {
+            label: 'Payment History',
+            icon: ReceiptText,
+            href: CashierRecordsController.history(),
+        },
+        {
+            label: 'Collection Report',
+            icon: Wallet,
+            href: CashierRecordsController.collections(),
+        },
+    ];
+
     return (
         <>
             <Head title="Dashboard" />
 
-            <div className="-mt-3.5 space-y-4">
-                <section className="relative overflow-hidden rounded-[22px] bg-[linear-gradient(115deg,#0b1f4d_0%,#16397f_55%,#2160c9_100%)] px-5.5 pt-4.5 pb-5.5 text-white">
-                    <div className="pointer-events-none absolute -top-36 -right-16 size-96 rounded-full bg-[radial-gradient(circle,rgba(147,197,253,0.32),rgba(147,197,253,0)_68%)]" />
-                    <div className="relative flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                            <h1 className="text-[26px] leading-tight font-black tracking-tight">
-                                {greeting()}, {firstName}
-                            </h1>
-                            <p className="text-sm font-semibold text-white/80">
-                                {new Intl.DateTimeFormat('en-PH', {
-                                    weekday: 'long',
-                                    month: 'long',
-                                    day: 'numeric',
-                                    year: 'numeric',
-                                }).format(new Date())}
-                            </p>
-                        </div>
+            <div className="space-y-3.5">
+                <PageTop title={`${greeting()}, ${firstName}`}>
+                    <div className="flex flex-wrap gap-2">
+                        {pages.map(({ label, icon: Icon, href }) => (
+                            <Link
+                                key={label}
+                                href={href}
+                                className={cn(
+                                    LINE_BUTTON,
+                                    'h-9 px-3.75 text-sm',
+                                )}
+                            >
+                                <Icon size={16} />
+                                {label}
+                            </Link>
+                        ))}
                         <a
                             href={
                                 CashierRecordsController.daily({
@@ -118,28 +140,32 @@ export default function CashierDashboard({
                             target="_blank"
                             rel="noopener"
                             data-test="print-today"
-                            className="inline-flex h-11 items-center gap-2 rounded-full border border-white/30 bg-white/15 px-4.5 text-sm font-black text-white transition hover:bg-white/25 active:scale-[0.98]"
+                            className={cn(SOLID_BUTTON, 'h-9 px-3.75 text-sm')}
                         >
-                            <Printer size={17} />
+                            <Printer size={16} />
                             Print Today's Report
                         </a>
                     </div>
-                    <SlipScanBox
-                        wide="banner"
-                        className="relative mt-3.5"
-                        openUrl={CashierController.record().url}
-                        openLabel="Open"
-                        title="Record a payment"
-                        placeholder="Scan a slip or type its number"
-                    />
-                </section>
+                </PageTop>
 
-                <section className="grid gap-4 md:grid-cols-3">
-                    <NumberBox
+                <SlipScanBox
+                    wide
+                    openUrl={CashierController.record().url}
+                    openLabel="Open"
+                    title="Record a payment"
+                    placeholder="Scan a slip or type its number"
+                />
+
+                <Cards>
+                    <FigureCard
                         label="Collected today"
                         value={formatPeso(today.total_centavos)}
+                        detail={
+                            today.count === 0
+                                ? 'No payments today'
+                                : receiptCount(today.count)
+                        }
                         icon={Banknote}
-                        iconBox="from-emerald-400 to-emerald-600"
                         testId="card-total"
                         onClick={() =>
                             show(
@@ -151,29 +177,27 @@ export default function CashierDashboard({
                             )
                         }
                     />
-                    <NumberBox
+                    <FigureCard
                         label="Pending payment"
                         value={formatPeso(awaiting.total_centavos)}
                         detail={
                             waitingCount === 0
-                                ? undefined
-                                : `${waitingCount.toLocaleString('en-PH')} ${waitingCount === 1 ? 'slip' : 'slips'}`
+                                ? 'No slips waiting'
+                                : `${waitingCount.toLocaleString('en-PH')} ${waitingCount === 1 ? 'slip' : 'slips'} waiting`
                         }
                         icon={Hourglass}
-                        iconBox="from-amber-400 to-amber-500"
                         testId="card-awaiting"
                         onClick={() => setAwaitingOpen(true)}
                     />
-                    <NumberBox
+                    <FigureCard
                         label="Voided today"
                         value={today.void_count.toLocaleString('en-PH')}
                         detail={
                             today.void_count === 0
-                                ? undefined
+                                ? 'No voided payments'
                                 : `${formatPeso(today.void_centavos)}, not counted`
                         }
                         icon={Ban}
-                        iconBox="from-rose-400 to-rose-600"
                         testId="card-void"
                         onClick={() =>
                             show(
@@ -185,39 +209,35 @@ export default function CashierDashboard({
                             )
                         }
                     />
-                </section>
-
-                <section className="grid gap-4 md:grid-cols-3">
-                    <PageLink
-                        href={CashierRecordsController.history()}
+                    <FigureCard
+                        label="Last payment"
+                        value={formatPeso(lastPayment?.amount_centavos ?? 0)}
+                        detail={
+                            lastPayment === null
+                                ? 'No payments yet'
+                                : `${lastPayment.number}, ${lastPayment.method_label}, ${paidWhen(lastPayment.paid_at)}`
+                        }
                         icon={ReceiptText}
-                        label="Payment History"
-                        detail="All payments received"
+                        title={
+                            lastPayment === null
+                                ? undefined
+                                : `Open ${lastPayment.number}`
+                        }
+                        testId="card-last"
+                        href={
+                            lastPayment === null
+                                ? undefined
+                                : recordUrl(lastPayment.number)
+                        }
                     />
-                    <PageLink
-                        href={CashierRecordsController.awaiting()}
-                        icon={Clock}
-                        label="Pending Payment"
-                        detail="Slips waiting"
-                        count={waitingCount}
-                    />
-                    <PageLink
-                        href={CashierRecordsController.collections()}
-                        icon={Wallet}
-                        label="Collection Report"
-                        detail="Cash and GCash totals"
-                    />
-                </section>
+                </Cards>
 
-                <section className="grid gap-4 xl:grid-cols-3">
+                <section className="grid gap-3.5 xl:grid-cols-3 min-[93.75rem]:grid-cols-4">
                     <CollectionsGraph
                         data={collectionsGraph}
-                        className={cn(SOFT_BOX, 'xl:col-span-2')}
+                        className="xl:col-span-2 min-[93.75rem]:col-span-3"
                     />
-                    <WaitingForPayment
-                        waiting={waiting}
-                        lastPayment={lastPayment}
-                    />
+                    <WaitingForPayment waiting={waiting} />
                 </section>
 
                 <PaymentListDialog
@@ -233,269 +253,131 @@ export default function CashierDashboard({
     );
 }
 
-/** A number at a glance with its own coloured icon; it opens its pop-up. */
-function NumberBox({
-    label,
-    value,
-    detail,
-    icon: Icon,
-    iconBox,
-    testId,
-    onClick,
-}: {
-    label: string;
-    value: string;
-    /** Small, after the number: "1 slip". */
-    detail?: string;
-    icon: LucideIcon;
-    iconBox: string;
-    testId: string;
-    onClick: () => void;
-}) {
-    return (
-        <button
-            type="button"
-            onClick={onClick}
-            data-test={testId}
-            className={cn(
-                SOFT_BOX,
-                SOFT_PRESS,
-                'flex min-w-0 items-center gap-4 px-5.5 py-4 text-left',
-            )}
-        >
-            <span
-                className={cn(
-                    'flex size-11.5 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br text-white shadow-[0_6px_14px_-5px_rgba(15,42,99,0.4)]',
-                    iconBox,
-                )}
-            >
-                <Icon size={22} />
-            </span>
-            <span className="min-w-0">
-                <span className="block text-[13px] font-semibold text-slate-500">
-                    {label}
-                </span>
-                <span className="flex flex-wrap items-baseline gap-x-1.5 leading-tight">
-                    <span className="text-[25px] font-black tracking-tight whitespace-nowrap text-slate-900">
-                        {value}
-                    </span>
-                    {detail && (
-                        <span className="text-[13px] font-semibold text-slate-500">
-                            · {detail}
-                        </span>
-                    )}
-                </span>
-            </span>
-        </button>
-    );
-}
-
-/** A way to one of the cashier's pages, named as in the sidebar. */
-function PageLink({
-    href,
-    icon: Icon,
-    label,
-    detail,
-    count = 0,
-}: {
-    href: ComponentProps<typeof Link>['href'];
-    icon: LucideIcon;
-    label: string;
-    detail: string;
-    /** In red beside the name, when there is any. */
-    count?: number;
-}) {
-    return (
-        <Link
-            href={href}
-            className={cn(
-                SOFT_BOX,
-                SOFT_PRESS,
-                'group flex min-w-0 items-center gap-4 px-5.5 py-2.5',
-            )}
-        >
-            <span className="flex h-10 w-11.5 shrink-0 items-center justify-center rounded-[13px] bg-blue-50 text-[#0D6EFD]">
-                <Icon size={20} />
-            </span>
-            <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14.5px] font-black text-slate-900">
-                    {label}
-                </span>
-                <span className="block truncate text-[13px] text-slate-500">
-                    {detail}
-                </span>
-            </span>
-            {count > 0 && (
-                <span className="flex h-5.5 min-w-5.5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-black text-white">
-                    {count.toLocaleString('en-PH')}
-                </span>
-            )}
-            <ChevronRight
-                size={18}
-                className="shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-blue-600"
-            />
-        </Link>
-    );
-}
-
 /**
- * The slips waiting the longest (3 at most): the first in full with a wide
- * Record Payment, the next ones on one line each; then the last payment.
+ * The slips waiting the longest (4 at most): the first with a wide Record
+ * Payment, the next ones on one line each, which opens them too.
  */
-function WaitingForPayment({
-    waiting,
-    lastPayment,
-}: {
-    waiting: AwaitingRow[];
-    lastPayment: PaymentRow | null;
-}) {
+function WaitingForPayment({ waiting }: { waiting: AwaitingRow[] }) {
     const [first, ...next] = waiting;
 
     return (
-        <section className={cn(SOFT_BOX, 'flex flex-col px-5.5 py-4')}>
-            <div className="flex min-h-10 items-center justify-between gap-3">
-                <h2 className="text-[17px] font-black tracking-tight text-slate-900">
+        <section
+            className={cn(BOX, 'flex min-w-0 flex-col px-4.5 py-3.5')}
+            data-test="waiting-for-payment"
+        >
+            <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-semibold whitespace-nowrap">
                     Waiting for payment
                 </h2>
                 <Link
                     href={CashierRecordsController.awaiting()}
-                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-blue-50 px-3.5 text-sm font-black text-blue-700 transition hover:bg-blue-100 active:scale-[0.98]"
+                    className={cn(LINE_BUTTON, 'h-8 px-3 text-[13px]')}
                 >
                     View all
-                    <ArrowRight size={15} />
+                    <ArrowRight size={14} />
                 </Link>
             </div>
 
             {first === undefined ? (
-                <p className="flex flex-1 items-center justify-center py-6 text-center text-sm font-bold text-slate-400">
-                    No slips are pending payment.
-                </p>
+                <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">
+                    <span className="flex size-12 items-center justify-center rounded-full bg-slate-100">
+                        <ClipboardCheck size={20} />
+                    </span>
+                    <p className="mt-3 text-sm font-medium text-slate-500">
+                        No slips are pending payment.
+                    </p>
+                </div>
             ) : (
                 <>
-                    <div className="mt-3 flex items-center gap-3">
-                        <BuyerCircle name={first.buyer_name} />
-                        <div className="min-w-0 flex-1">
-                            <p className="flex items-center gap-1.5 text-[15px] font-black text-slate-900">
-                                <span className="truncate">
-                                    {first.buyer_name}
-                                </span>
-                                {first.is_staff && <StaffTag />}
-                            </p>
-                            <p
-                                className="truncate text-[13px] text-slate-500"
-                                title={first.for}
-                            >
-                                {first.number} · {first.for}
-                            </p>
-                        </div>
-                        <div className="shrink-0 text-right">
-                            <p className="font-black text-slate-900">
-                                {formatPeso(first.amount_centavos)}
-                            </p>
-                            <p className="text-xs font-black text-amber-700">
-                                {first.since && daysWaiting(first.since)}
-                            </p>
-                        </div>
+                    <div className="mt-2.5 flex items-center justify-between gap-3">
+                        <SlipLine row={first} />
+                        <span className="text-[15px] font-semibold tabular-nums">
+                            {formatPeso(first.amount_centavos)}
+                        </span>
                     </div>
-                    {first.pay_until && (
-                        <p className="mt-2 text-xs font-bold text-amber-700">
-                            Pay by {formatDateOrdered(first.pay_until)}
-                        </p>
-                    )}
-                    <RecordPayment
-                        row={first}
-                        className="mt-3 h-10.5 w-full shadow-[0_10px_20px_-10px_rgba(15,42,99,0.7)]"
-                    />
+                    <Link
+                        href={recordUrl(first.number)}
+                        title={`Record the payment of ${first.number}`}
+                        data-test="record-first"
+                        className={cn(
+                            SOLID_BUTTON,
+                            'mt-2.75 mb-1.25 h-9 w-full text-sm',
+                        )}
+                    >
+                        <Banknote size={16} />
+                        Record Payment
+                    </Link>
                     {next.map((row) => (
-                        <div
+                        <Link
                             key={`${row.kind}-${row.id}`}
-                            className="mt-3 flex items-center gap-3"
+                            href={recordUrl(row.number)}
+                            title={`Record the payment of ${row.number}`}
+                            data-test="record-next"
+                            className="group -mx-2 flex items-center justify-between gap-3 rounded-lg px-2 transition outline-none hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-slate-400"
                         >
-                            <BuyerCircle name={row.buyer_name} />
-                            <div className="min-w-0 flex-1">
-                                <p
-                                    className="truncate text-sm font-black text-slate-900"
-                                    title={row.buyer_name}
-                                >
-                                    {row.buyer_name}
-                                </p>
-                                <p
-                                    className="truncate text-[13px] text-slate-500"
-                                    title={row.for}
-                                >
-                                    {row.number} ·{' '}
+                            <span className="flex min-w-0 flex-1 items-center justify-between gap-3 border-t border-slate-200 py-2">
+                                <SlipLine row={row} />
+                                <span className="flex items-center gap-2 text-sm font-semibold tabular-nums">
                                     {formatPeso(row.amount_centavos)}
-                                </p>
-                            </div>
-                            <RecordPayment row={row} className="h-9 px-3.5" />
-                        </div>
+                                    <ChevronRight
+                                        size={16}
+                                        className="text-slate-500 transition group-hover:translate-x-0.5"
+                                    />
+                                </span>
+                            </span>
+                        </Link>
                     ))}
                 </>
             )}
-
-            <div className="mt-auto pt-3">
-                <div className="flex items-center gap-3 border-t border-slate-100 pt-3">
-                    <span className="flex size-10.5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-                        <Check size={19} />
-                    </span>
-                    {lastPayment === null ? (
-                        <p className="text-sm font-bold text-slate-400">
-                            No payments have been recorded yet.
-                        </p>
-                    ) : (
-                        <>
-                            <div className="min-w-0 flex-1">
-                                <p className="truncate text-sm font-black text-slate-900">
-                                    Last payment · {lastPayment.number}
-                                </p>
-                                <p
-                                    className="truncate text-[13px] text-slate-500"
-                                    title={paymentReference(lastPayment)}
-                                >
-                                    {new Intl.DateTimeFormat('en-PH', {
-                                        month: 'short',
-                                        day: 'numeric',
-                                        hour: 'numeric',
-                                        minute: '2-digit',
-                                    }).format(new Date(lastPayment.paid_at))}
-                                    {' · '}
-                                    {lastPayment.method_label}
-                                    {' · '}
-                                    {paymentReference(lastPayment)}
-                                </p>
-                            </div>
-                            <p className="shrink-0 font-black text-emerald-600">
-                                {formatPeso(lastPayment.amount_centavos)}
-                            </p>
-                        </>
-                    )}
-                </div>
-            </div>
         </section>
     );
 }
 
-/** Opens the slip on Record Payment. */
-function RecordPayment({
-    row,
-    className,
-}: {
-    row: AwaitingRow;
-    className?: string;
-}) {
+/** The buyer over the slip's number and how long it has waited. */
+function SlipLine({ row }: { row: AwaitingRow }) {
+    const waited = row.since === null ? null : daysWaiting(row.since);
+
     return (
-        <Link
-            href={CashierController.record({
-                query: { code: row.number ?? '' },
-            })}
-            title={`Record the payment of ${row.number}`}
-            className={cn(
-                NAVY_BUTTON,
-                'inline-flex shrink-0 items-center justify-center text-sm',
-                className,
-            )}
-        >
-            Record Payment
-        </Link>
+        <span className="min-w-0 text-sm" title={row.for}>
+            <span className="flex items-center gap-1.5 font-semibold">
+                <span className="truncate" title={row.buyer_name}>
+                    {row.buyer_name}
+                </span>
+                {row.is_staff && <StaffTag />}
+            </span>
+            <span
+                className="block truncate text-[13px] text-slate-500"
+                title={
+                    row.pay_until
+                        ? `Pay by ${formatDateOrdered(row.pay_until)}`
+                        : undefined
+                }
+            >
+                {row.number}
+                {waited &&
+                    (waited === 'Today'
+                        ? ', placed today'
+                        : `, waiting ${waited}`)}
+            </span>
+        </span>
     );
 }
+
+/** Record Payment with the slip open. */
+function recordUrl(number: string | null) {
+    return CashierController.record({ query: { code: number ?? '' } });
+}
+
+/** "1:08 PM" today, "Dec 10" on another day. */
+function paidWhen(moment: string): string {
+    const paid = new Date(moment);
+
+    return new Intl.DateTimeFormat(
+        'en-PH',
+        paid.toDateString() === new Date().toDateString()
+            ? { timeStyle: 'short' }
+            : { month: 'short', day: 'numeric' },
+    ).format(paid);
+}
+
+CashierDashboard.layout = { newLook: true };

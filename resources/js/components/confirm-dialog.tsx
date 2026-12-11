@@ -30,7 +30,8 @@ export default function ConfirmDialog({
     description: ReactNode;
     confirmLabel: string;
     cancelLabel: string;
-    tone?: 'blue' | 'red' | 'green';
+    /** Dark is the main button of the new look. */
+    tone?: 'blue' | 'red' | 'green' | 'dark';
     busy?: boolean;
     onConfirm: () => void;
     onClose: () => void;
@@ -66,6 +67,8 @@ export default function ConfirmDialog({
                             tone === 'green' &&
                                 'bg-emerald-600 hover:bg-emerald-700',
                             tone === 'blue' && 'bg-[#0D6EFD] hover:bg-blue-700',
+                            tone === 'dark' &&
+                                'bg-slate-900 hover:bg-slate-700',
                         )}
                     >
                         {busy && (

@@ -438,7 +438,7 @@ final class CashierRecords
     }
 
     /** Waiting for payment on the cashier's web dashboard: this many slips. */
-    public const WAITING_ON_DASHBOARD = 3;
+    public const WAITING_ON_DASHBOARD = 4;
 
     /**
      * Waiting for payment on the cashier's web dashboard: the orders and
@@ -450,6 +450,17 @@ final class CashierRecords
     public static function waiting(): array
     {
         return array_slice(self::pending('all', '', page: 1)->items(), 0, self::WAITING_ON_DASHBOARD);
+    }
+
+    /**
+     * The order or preorder slip that has waited the longest for payment, for
+     * Pending Payment's Longest waiting card (11 Dec 2026).
+     *
+     * @return AwaitingRow|null
+     */
+    public static function longestWaiting(): ?array
+    {
+        return self::waiting()[0] ?? null;
     }
 
     /**

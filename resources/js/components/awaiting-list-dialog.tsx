@@ -11,6 +11,7 @@ import {
 import { useEffect, useState } from 'react';
 import CashierController from '@/actions/App/Http/Controllers/CashierController';
 import CashierRecordsController from '@/actions/App/Http/Controllers/CashierRecordsController';
+import { SOLID_BUTTON } from '@/components/new-look';
 import StaffTag from '@/components/staff-tag';
 import {
     Dialog,
@@ -20,6 +21,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { formatDateTime, formatPeso } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import type { AwaitingRow, Paginated } from '@/types';
 
 /** How many slips the window lists; the rest are on Pending Payment. */
@@ -92,14 +94,14 @@ export default function AwaitingListDialog({
 
     return (
         <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
-            <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden rounded-3xl border-slate-200 p-0 sm:max-w-xl [&>button:last-child]:hidden">
+            <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden rounded-[22px] border-slate-200 p-0 sm:max-w-xl [&>button:last-child]:hidden">
                 <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
                     <div className="flex items-start gap-3">
-                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-950">
                             <Clock size={21} />
                         </span>
                         <div>
-                            <DialogTitle className="text-lg font-black text-slate-900">
+                            <DialogTitle className="text-lg font-semibold">
                                 Pending Payment
                             </DialogTitle>
                             <DialogDescription className="text-sm text-slate-500">
@@ -128,7 +130,7 @@ export default function AwaitingListDialog({
                             <button
                                 type="button"
                                 onClick={() => setAttempt((count) => count + 1)}
-                                className="inline-flex items-center gap-2 rounded-xl border border-red-300 bg-white px-4 py-2 text-sm font-black text-red-700 hover:bg-red-100"
+                                className="inline-flex items-center gap-2 rounded-[9px] border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 transition hover:bg-red-100"
                             >
                                 <RotateCw size={15} />
                                 Try again
@@ -165,7 +167,7 @@ export default function AwaitingListDialog({
                                     className="flex items-center justify-between gap-3 px-6 py-3"
                                 >
                                     <span className="min-w-0">
-                                        <span className="flex flex-wrap items-center gap-1.5 font-black text-slate-900">
+                                        <span className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-950">
                                             {row.number} · {row.buyer_name}
                                             {row.is_staff && <StaffTag />}
                                         </span>
@@ -183,7 +185,11 @@ export default function AwaitingListDialog({
                                         href={CashierController.record({
                                             query: { code: row.number ?? '' },
                                         })}
-                                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#0D6EFD] px-3 py-1.5 text-sm font-black whitespace-nowrap text-white hover:bg-blue-700"
+                                        title={`Record the payment of ${row.number}`}
+                                        className={cn(
+                                            SOLID_BUTTON,
+                                            'h-8.5 shrink-0 px-3 text-[13px] tabular-nums',
+                                        )}
                                     >
                                         <ReceiptText size={15} />
                                         {formatPeso(row.amount_centavos)}
@@ -202,9 +208,9 @@ export default function AwaitingListDialog({
                     </p>
                     <Link
                         href={CashierRecordsController.awaiting()}
-                        className="inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-4 py-2.5 text-sm font-black text-white hover:bg-blue-700"
+                        className={cn(SOLID_BUTTON, 'h-9.5 px-4 text-sm')}
                     >
-                        View all awaiting
+                        View all
                         <ArrowRight size={16} />
                     </Link>
                 </footer>

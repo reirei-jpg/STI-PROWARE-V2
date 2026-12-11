@@ -1,11 +1,50 @@
+import { useState } from 'react';
 import { AppSidebar } from '@/components/app-sidebar';
 import StaffTopBar from '@/components/staff-top-bar';
+import { cn } from '@/lib/utils';
 
 /**
  * The staff layout carried over from V1: fixed blue sidebar, white top bar
- * and a light grey-blue page background.
+ * and a light grey-blue page background. A page asks for the new look
+ * (11 Dec 2026, the user's approved picture; Collection Report first) with
+ * `Page.layout = { newLook: true }`: a dark navy menu, and the page in a
+ * white box beside it.
  */
-export default function AppLayout({ children }: { children: React.ReactNode }) {
+export default function AppLayout({
+    newLook = false,
+    children,
+}: {
+    newLook?: boolean;
+    children: React.ReactNode;
+}) {
+    const [menuHidden, setMenuHidden] = useState(false);
+
+    if (newLook) {
+        return (
+            <div
+                data-new-look
+                className="min-h-screen bg-[#0b1f4d] text-slate-950"
+            >
+                {!menuHidden && <AppSidebar newLook />}
+                <div
+                    className={cn(
+                        'md:py-2 md:pr-2',
+                        menuHidden ? 'md:pl-2' : 'md:pl-64',
+                    )}
+                >
+                    <div className="min-h-screen bg-white md:min-h-[calc(100vh-1rem)] md:rounded-[14px]">
+                        <StaffTopBar
+                            newLook
+                            menuHidden={menuHidden}
+                            onToggleMenu={() => setMenuHidden(!menuHidden)}
+                        />
+                        <main className="p-4 md:p-4.5">{children}</main>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div className="min-h-screen bg-[#F3F7FA]">
             <AppSidebar />

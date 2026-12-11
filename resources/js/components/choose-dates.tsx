@@ -1,13 +1,16 @@
 import { CalendarDays } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { PillGroup, pillClass } from '@/components/cashier-list';
-import { NAVY_BUTTON } from '@/lib/cashier-look';
+import { BOX, LINE_BUTTON, SOLID_BUTTON } from '@/components/new-look';
 import { todayIso } from '@/lib/dates';
 import { openCalendar } from '@/lib/open-calendar';
 import { cn } from '@/lib/utils';
 import type { PaymentFilters, PaymentPeriod } from '@/types';
 
-const periods: { value: Exclude<PaymentPeriod, 'custom'>; label: string }[] = [
+/** The periods as buttons; the chosen dates are the last one, "custom". */
+export const periods: {
+    value: Exclude<PaymentPeriod, 'custom'>;
+    label: string;
+}[] = [
     { value: 'today', label: 'Today' },
     { value: 'week', label: 'This Week' },
     { value: 'month', label: 'This Month' },
@@ -18,12 +21,12 @@ const periods: { value: Exclude<PaymentPeriod, 'custom'>; label: string }[] = [
 const MAX_DAYS = 366;
 
 /**
- * The period of a cashier's list as round buttons (11 Dec 2026): Today, This
- * Week, This Month, All Time, and Choose dates, which opens a small window
- * with From and To. Once chosen, the button says the days. Wrong days are
- * refused there with the reason; the server checks them again.
+ * Choose dates: a button that opens a small window with From and To. Once
+ * chosen, the button says the days. Wrong days are refused there with the
+ * reason; the server checks them again. The window hangs under the nearest
+ * "relative" box around the button.
  */
-export default function PeriodPills({
+export default function ChooseDates({
     filters,
     onChange,
 }: {
@@ -33,7 +36,7 @@ export default function PeriodPills({
     const [open, setOpen] = useState(false);
     const [from, setFrom] = useState('');
     const [to, setTo] = useState('');
-    const box = useRef<HTMLDivElement>(null);
+    const box = useRef<HTMLFormElement>(null);
     const button = useRef<HTMLButtonElement>(null);
     const picked = filters.period === 'custom';
     const today = todayIso();
@@ -52,7 +55,10 @@ export default function PeriodPills({
         }
 
         const onPress = (event: PointerEvent) => {
-            if (!box.current?.contains(event.target as Node)) {
+            if (
+                !box.current?.contains(event.target as Node) &&
+                !button.current?.contains(event.target as Node)
+            ) {
                 setOpen(false);
             }
         };
@@ -73,38 +79,29 @@ export default function PeriodPills({
     }, [open]);
 
     return (
-        <div ref={box} className="relative max-w-full">
-            <PillGroup
-                label="Period"
-                options={periods}
-                value={filters.period === 'custom' ? null : filters.period}
-                testId="period"
-                onChange={(period) => {
-                    setOpen(false);
-                    onChange({ period });
-                }}
+        <>
+            <button
+                ref={button}
+                type="button"
+                data-test="choose-dates"
+                aria-pressed={picked}
+                aria-expanded={open}
+                onClick={toggle}
+                className={cn(
+                    picked ? SOLID_BUTTON : LINE_BUTTON,
+                    'h-9 px-3.5 text-sm',
+                    open && !picked && 'bg-slate-100',
+                )}
             >
-                <button
-                    ref={button}
-                    type="button"
-                    data-test="choose-dates"
-                    aria-pressed={picked}
-                    aria-expanded={open}
-                    onClick={toggle}
-                    className={cn(
-                        pillClass(picked),
-                        open && !picked && 'bg-white text-slate-900',
-                    )}
-                >
-                    <CalendarDays size={16} />
-                    {picked
-                        ? `${shortDay(filters.date_from, today)} to ${shortDay(filters.date_to, today)}`
-                        : 'Choose dates'}
-                </button>
-            </PillGroup>
+                <CalendarDays size={16} />
+                {picked
+                    ? `${shortDay(filters.date_from, today)} to ${shortDay(filters.date_to, today)}`
+                    : 'Choose dates'}
+            </button>
 
             {open && (
                 <form
+                    ref={box}
                     data-test="dates-window"
                     aria-label="Choose dates"
                     onSubmit={(event) => {
@@ -119,7 +116,10 @@ export default function PeriodPills({
                             });
                         }
                     }}
-                    className="absolute top-full left-0 z-20 mt-2.5 w-full animate-in rounded-[20px] bg-white p-5 shadow-[0_2px_6px_rgba(15,42,99,0.08),0_24px_48px_-12px_rgba(15,42,99,0.35)] duration-150 zoom-in-95 fade-in sm:right-0 sm:left-auto sm:w-97"
+                    className={cn(
+                        BOX,
+                        'absolute top-full left-0 z-20 mt-2.5 w-full animate-in p-5 shadow-[0_2px_6px_rgba(15,42,99,0.08),0_24px_48px_-12px_rgba(15,42,99,0.35)] duration-150 zoom-in-95 fade-in sm:w-97',
+                    )}
                 >
                     <div className="flex flex-col gap-3 sm:flex-row">
                         <DayBox
@@ -141,7 +141,7 @@ export default function PeriodPills({
                         data-test="show-dates"
                         disabled={problem !== null}
                         className={cn(
-                            NAVY_BUTTON,
+                            SOLID_BUTTON,
                             'mt-3.5 h-10.5 w-full text-sm disabled:cursor-not-allowed disabled:opacity-50',
                         )}
                     >
@@ -153,7 +153,7 @@ export default function PeriodPills({
                             className={cn(
                                 'mt-2 text-center text-[13px]',
                                 from !== '' && to !== ''
-                                    ? 'font-bold text-red-700'
+                                    ? 'font-medium text-red-700'
                                     : 'text-slate-500',
                             )}
                         >
@@ -162,7 +162,7 @@ export default function PeriodPills({
                     )}
                 </form>
             )}
-        </div>
+        </>
     );
 }
 
@@ -180,7 +180,7 @@ function DayBox({
     onChange: (value: string) => void;
 }) {
     return (
-        <label className="flex-1 text-[13px] font-extrabold text-slate-700">
+        <label className="flex-1 text-[13px] font-medium text-slate-700">
             {label}
             <input
                 type="date"
@@ -190,7 +190,7 @@ function DayBox({
                 onClick={openCalendar}
                 onChange={(event) => onChange(event.target.value)}
                 aria-label={label === 'From' ? 'From this day' : 'To this day'}
-                className="mt-1.5 block h-11 w-full cursor-pointer rounded-[14px] border border-slate-200 bg-white px-3.5 text-sm font-black text-slate-900 transition outline-none hover:border-slate-300 focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
+                className="mt-1.5 block h-11 w-full cursor-pointer rounded-[9px] border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-950 transition outline-none hover:border-slate-300 focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
             />
         </label>
     );

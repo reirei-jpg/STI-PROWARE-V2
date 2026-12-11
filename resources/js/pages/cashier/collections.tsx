@@ -1,26 +1,33 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import type { LucideIcon } from 'lucide-react';
-import {
-    Ban,
-    Banknote,
-    Download,
-    Eye,
-    Printer,
-    ReceiptText,
-    Smartphone,
-} from 'lucide-react';
+import { Banknote, Eye, Printer, ReceiptText, Smartphone } from 'lucide-react';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import CashierRecordsController from '@/actions/App/Http/Controllers/CashierRecordsController';
-import PageHeader from '@/components/page-header';
-import Panel, { TableHeading, TableScroll } from '@/components/panel';
-import PaymentPeriodFilter, {
-    paymentQuery,
-} from '@/components/payment-period-filter';
+import ChooseDates, { periods } from '@/components/choose-dates';
+import CollectedBars from '@/components/collected-bars';
+import InputError from '@/components/input-error';
+import {
+    BOX,
+    ExportButton,
+    LINE_BUTTON,
+    NothingHere,
+    PageTop,
+    SOLID_BUTTON,
+    Tabs,
+} from '@/components/new-look';
+import { TableScroll } from '@/components/panel';
+import PaymentCards, {
+    chosenPaymentCard,
+    paymentCards,
+} from '@/components/payment-cards';
+import type { PaymentCard } from '@/components/payment-cards';
+import { paymentQuery } from '@/components/payment-period-filter';
 import { formatPeso, receiptCount } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { PaymentFilters, PaymentTotals } from '@/types';
 
 type CollectionRow = {
+    /** "2026-11-25", or "2026-11" by month. */
     period: string;
     label: string;
     count: number;
@@ -31,8 +38,6 @@ type CollectionRow = {
     void_centavos: number;
 };
 
-type Card = 'total' | 'cash' | 'gcash' | 'void';
-
 /** One column of the table: its heading, a row's value, the Total row's value. */
 type Column = {
     heading: string;
@@ -40,179 +45,129 @@ type Column = {
     total: (totals: PaymentTotals) => ReactNode;
 };
 
-/**
- * The four cards, in Payment History's colours, each with the payments it
- * keeps (a method, and Paid or Voided). Clicking one changes the table on
- * this page; clicking the chosen one again shows them all.
- */
-const cards: Record<
-    Card,
+/** The words of the graph and of an empty table, for each card. */
+const words: Record<
+    PaymentCard,
     {
-        label: string;
-        icon: LucideIcon;
-        tone: string;
-        iconBox: string;
-        chosen: string;
-        filter: Pick<PaymentFilters, 'method' | 'status'>;
-        amount: (totals: PaymentTotals) => number;
-        detail: (totals: PaymentTotals) => string;
+        /** The graph's name, before "each day" or "each month". */
+        graph: string;
+        /** The payments the graph's days have. */
+        kept: string;
         empty: string;
     }
 > = {
     total: {
-        label: 'Total Collected',
-        icon: ReceiptText,
-        tone: 'text-slate-700',
-        iconBox: 'bg-slate-100',
-        chosen: 'border-slate-400 bg-slate-50 ring-2 ring-slate-200 hover:bg-slate-50',
-        filter: { method: '', status: '' },
-        amount: (totals) => totals.total_centavos,
-        detail: (totals) => receiptCount(totals.count),
+        graph: 'Collected',
+        kept: 'payments',
         empty: 'No payments were recorded in this period.',
     },
     cash: {
-        label: 'Cash',
-        icon: Banknote,
-        tone: 'text-emerald-700',
-        iconBox: 'bg-emerald-100',
-        chosen: 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-100 hover:bg-emerald-50',
-        filter: { method: 'cash', status: 'paid' },
-        amount: (totals) => totals.cash_centavos,
-        detail: (totals) => receiptCount(totals.cash_count),
+        graph: 'Cash collected',
+        kept: 'cash payments',
         empty: 'No cash payments were recorded in this period.',
     },
     gcash: {
-        label: 'GCash',
-        icon: Smartphone,
-        tone: 'text-blue-700',
-        iconBox: 'bg-blue-100',
-        chosen: 'border-blue-500 bg-blue-50 ring-2 ring-blue-100 hover:bg-blue-50',
-        filter: { method: 'gcash', status: 'paid' },
-        amount: (totals) => totals.gcash_centavos,
-        detail: (totals) => receiptCount(totals.gcash_count),
+        graph: 'GCash collected',
+        kept: 'GCash payments',
         empty: 'No GCash payments were recorded in this period.',
     },
     void: {
-        label: 'Voided',
-        icon: Ban,
-        tone: 'text-red-700',
-        iconBox: 'bg-red-100',
-        chosen: 'border-red-500 bg-red-50 ring-2 ring-red-100 hover:bg-red-50',
-        filter: { method: '', status: 'void' },
-        amount: (totals) => totals.void_centavos,
-        detail: (totals) => `${receiptCount(totals.void_count)}, not counted`,
+        graph: 'Voided',
+        kept: 'voided payments',
         empty: 'No payments were voided in this period.',
     },
 };
 
-const cash = (centavos: number) => (
-    <span className="font-bold text-emerald-700">{formatPeso(centavos)}</span>
+const none = <span className="text-slate-400">–</span>;
+const amount = (centavos: number) => (
+    <span className="font-medium">
+        {centavos > 0 ? formatPeso(centavos) : none}
+    </span>
 );
-const gcash = (centavos: number) => (
-    <span className="font-bold text-blue-700">{formatPeso(centavos)}</span>
-);
-const total = (centavos: number) => (
-    <span className="font-black text-slate-900">{formatPeso(centavos)}</span>
-);
-const voidCount = (count: number) =>
-    count > 0 ? (
-        <span className="font-black text-red-700">{count}</span>
-    ) : (
-        <span className="text-slate-300">—</span>
-    );
 
-/** The table's columns after the day, for each card. */
-const columns: Record<Card, Column[]> = {
+const paymentsColumn: Column = {
+    heading: 'Payments',
+    cell: (row) => row.count,
+    total: (totals) => totals.count,
+};
+
+/** The table's columns after the day, for each of the four totals. */
+const columns: Record<PaymentCard, Column[]> = {
     total: [
-        {
-            heading: 'Payments',
-            cell: (row) => row.count,
-            total: (totals) => totals.count,
-        },
+        paymentsColumn,
         {
             heading: 'Cash',
-            cell: (row) => cash(row.cash_centavos),
+            cell: (row) => amount(row.cash_centavos),
             total: (totals) => formatPeso(totals.cash_centavos),
         },
         {
             heading: 'GCash',
-            cell: (row) => gcash(row.gcash_centavos),
+            cell: (row) => amount(row.gcash_centavos),
             total: (totals) => formatPeso(totals.gcash_centavos),
         },
         {
-            heading: 'Total Collected',
-            cell: (row) => total(row.total_centavos),
+            heading: 'Total collected',
+            cell: (row) => (
+                <span className="font-semibold">
+                    {formatPeso(row.total_centavos)}
+                </span>
+            ),
             total: (totals) => formatPeso(totals.total_centavos),
         },
         {
             heading: 'Voided',
-            cell: (row) => voidCount(row.void_count),
-            total: (totals) => (
-                <span className="text-red-700">
-                    {totals.void_count > 0 ? totals.void_count : ''}
-                </span>
-            ),
+            cell: (row) =>
+                row.void_count > 0 ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2 py-0.5 text-xs font-medium">
+                        <span className="size-1.5 rounded-full bg-red-500" />
+                        {row.void_count} voided
+                    </span>
+                ) : (
+                    none
+                ),
+            total: (totals) =>
+                totals.void_count > 0 ? totals.void_count : none,
         },
     ],
     cash: [
+        paymentsColumn,
         {
-            heading: 'Cash Payments',
-            cell: (row) => row.count,
-            total: (totals) => totals.cash_count,
-        },
-        {
-            heading: 'Cash Collected',
-            cell: (row) => cash(row.cash_centavos),
+            heading: 'Cash collected',
+            cell: (row) => amount(row.cash_centavos),
             total: (totals) => formatPeso(totals.cash_centavos),
         },
     ],
     gcash: [
+        paymentsColumn,
         {
-            heading: 'GCash Payments',
-            cell: (row) => row.count,
-            total: (totals) => totals.gcash_count,
-        },
-        {
-            heading: 'GCash Collected',
-            cell: (row) => gcash(row.gcash_centavos),
+            heading: 'GCash collected',
+            cell: (row) => amount(row.gcash_centavos),
             total: (totals) => formatPeso(totals.gcash_centavos),
         },
     ],
     void: [
         {
-            heading: 'Voided Payments',
-            cell: (row) => voidCount(row.void_count),
-            total: (totals) => (
-                <span className="text-red-700">{totals.void_count}</span>
-            ),
+            heading: 'Voided payments',
+            cell: (row) => row.void_count,
+            total: (totals) => totals.void_count,
         },
         {
-            heading: 'Amount Voided',
-            cell: (row) => (
-                <span className="font-bold text-red-700">
-                    {formatPeso(row.void_centavos)}
-                </span>
-            ),
-            total: (totals) => (
-                <span className="text-red-700">
-                    {formatPeso(totals.void_centavos)}
-                </span>
-            ),
+            heading: 'Amount voided',
+            cell: (row) => amount(row.void_centavos),
+            total: (totals) => formatPeso(totals.void_centavos),
         },
     ],
 };
 
 /**
- * Collection Report (renamed from Collections and new look 6 Dec 2026, from
- * the approved pictures): the money collected for PROWARE, All Time by
- * default. Four cards (Total Collected, Cash, GCash, Voided) show the whole
- * period's totals and choose the table on this page, as on Payment History
- * (the user: no going to another page). Below them the period bar with
- * Export to Excel; then the chosen card's totals By Day or By Month, the
- * latest first, with a Total row. View (solid blue) opens that day's or
- * month's payments in Payment History; Print (blue outline) opens that
- * day's collection report for paper. The School Admin views it read-only
- * (no Export, no Print).
+ * Collection Report (the new look, 11 Dec 2026, from the approved pictures):
+ * the money collected for PROWARE, All Time by default. Four cards
+ * (Total collected, Cash, GCash, Voided) shows the whole period and
+ * chooses the table and the graph on this page. Under it the periods, By Day
+ * or By Month and the table, the latest first, with a Total row; then the
+ * graph and how much was cash and GCash. View opens that day's or month's
+ * payments in Payment History; Print opens that day's collection report for
+ * paper. The School Admin views it read-only (no Export, no Print).
  */
 export default function CollectionReport({
     cards: cardTotals,
@@ -228,23 +183,25 @@ export default function CollectionReport({
     readOnly: boolean;
 }) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
+    const [loading, setLoading] = useState(false);
     const byMonth = filters.group === 'month';
-    const chosenCard =
-        (Object.keys(cards) as Card[]).find(
-            (card) =>
-                cards[card].filter.method === filters.method &&
-                cards[card].filter.status === filters.status,
-        ) ?? 'total';
+    const chosenCard = chosenPaymentCard(filters) ?? 'total';
 
     const show = (next: Partial<PaymentFilters>) => {
         router.get(
             CashierRecordsController.collections().url,
             paymentQuery({ ...filters, ...next }, 'all'),
-            { preserveState: true, preserveScroll: true, replace: true },
+            {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+                onStart: () => setLoading(true),
+                onFinish: () => setLoading(false),
+            },
         );
     };
 
-    /** Payment History for a row's days, with the chosen card. */
+    /** Payment History for a row's days, with the chosen total. */
     const historyUrl = (row: CollectionRow) =>
         CashierRecordsController.history({
             query: paymentQuery(
@@ -281,233 +238,331 @@ export default function CollectionReport({
         };
     };
 
-    const exportUrl = CashierRecordsController.collectionsCsv({
-        query: paymentQuery(filters, 'all'),
-    }).url;
-
     return (
         <>
             <Head title="Collection Report" />
 
-            <div className="space-y-4">
-                <PageHeader
-                    title="Collection Report"
-                    description={
-                        readOnly
-                            ? 'The money collected at the cashier for PROWARE, by day or by month. Voided payments are not counted. View only.'
-                            : 'The money collected for PROWARE, by day or by month. Voided payments are not counted.'
-                    }
+            <div className="space-y-3.5">
+                <PageTop title="Collection Report" viewOnly={readOnly}>
+                    {!readOnly && (
+                        <ExportButton
+                            href={
+                                CashierRecordsController.collectionsCsv({
+                                    query: paymentQuery(filters, 'all'),
+                                }).url
+                            }
+                            nothing={
+                                rows.length === 0
+                                    ? 'Nothing to export in this period.'
+                                    : null
+                            }
+                            testId="download-collections"
+                        />
+                    )}
+                </PageTop>
+
+                <PaymentCards
+                    totals={cardTotals}
+                    chosen={chosenCard}
+                    onChoose={show}
                 />
 
-                <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    {(Object.keys(cards) as Card[]).map((card) => {
-                        const look = cards[card];
-                        const Icon = look.icon;
-                        const active = chosenCard === card;
-
-                        return (
-                            <button
-                                key={card}
-                                type="button"
-                                data-test={`card-${card}`}
-                                // The chosen card clicked again shows them all.
-                                onClick={() =>
-                                    show(
-                                        cards[
-                                            active && card !== 'total'
-                                                ? 'total'
-                                                : card
-                                        ].filter,
-                                    )
+                <section className={BOX}>
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-4.5 py-3">
+                        <div className="relative flex max-w-full flex-wrap items-center gap-2">
+                            <Tabs
+                                label="Period"
+                                options={periods}
+                                value={
+                                    filters.period === 'custom'
+                                        ? null
+                                        : filters.period
                                 }
-                                aria-pressed={active}
-                                className={cn(
-                                    'flex items-center justify-between gap-3 rounded-2xl border bg-white px-4 py-2.5 text-left shadow-sm transition hover:bg-slate-50',
-                                    active ? look.chosen : 'border-slate-200',
-                                )}
-                            >
-                                <span className="flex min-w-0 flex-col">
-                                    <span
-                                        className={cn(
-                                            'text-xs font-black tracking-wide uppercase',
-                                            look.tone,
-                                        )}
-                                    >
-                                        {look.label}
-                                    </span>
-                                    <span className="mt-0.5 text-xl font-black tracking-tight whitespace-nowrap text-slate-900">
-                                        {formatPeso(look.amount(cardTotals))}
-                                    </span>
-                                    <span className="text-xs font-bold text-slate-500">
-                                        {look.detail(cardTotals)}
-                                    </span>
-                                </span>
-                                <span
-                                    className={cn(
-                                        'flex size-10 shrink-0 items-center justify-center rounded-xl',
-                                        look.iconBox,
-                                        look.tone,
-                                    )}
-                                >
-                                    <Icon size={19} />
-                                </span>
-                            </button>
-                        );
-                    })}
-                </section>
-
-                <PaymentPeriodFilter
-                    filters={filters}
-                    clearTo="all"
-                    error={errors.date_from ?? errors.date_to}
-                    onChange={show}
-                    actions={
-                        !readOnly && (
-                            <a
-                                href={exportUrl}
-                                data-test="download-collections"
-                                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
-                            >
-                                <Download size={16} />
-                                Export to Excel
-                            </a>
-                        )
-                    }
-                />
-
-                <Panel>
-                    <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-3">
-                        <div className="flex flex-wrap gap-2">
-                            {(
-                                [
-                                    ['day', 'By Day'],
-                                    ['month', 'By Month'],
-                                ] as const
-                            ).map(([value, label]) => (
-                                <button
-                                    key={value}
-                                    type="button"
-                                    onClick={() => show({ group: value })}
-                                    aria-pressed={filters.group === value}
-                                    data-test={`group-${value}`}
-                                    className={cn(
-                                        'rounded-full px-4 py-1.5 text-sm font-black transition',
-                                        filters.group === value
-                                            ? 'bg-slate-900 text-white'
-                                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
-                                    )}
-                                >
-                                    {label}
-                                </button>
-                            ))}
+                                testId="period"
+                                onChange={(period) => show({ period })}
+                            />
+                            <ChooseDates filters={filters} onChange={show} />
                         </div>
-                        <span className="ml-auto text-sm font-semibold text-slate-500">
-                            Newest first
-                        </span>
+                        <Tabs
+                            label="Rows"
+                            options={[
+                                { value: 'day', label: 'By Day' },
+                                { value: 'month', label: 'By Month' },
+                            ]}
+                            value={filters.group}
+                            testId="group"
+                            onChange={(group) => show({ group })}
+                        />
+                        <InputError
+                            className="w-full"
+                            message={errors.date_from ?? errors.date_to}
+                        />
                     </div>
 
-                    {rows.length === 0 ? (
-                        <p className="px-6 py-12 text-center text-sm text-slate-500">
-                            {cards[chosenCard].empty}
-                        </p>
-                    ) : (
-                        <TableScroll stickyActions>
-                            <table className="w-full">
-                                <thead className="bg-slate-50">
-                                    <tr>
-                                        <TableHeading>
-                                            {byMonth ? 'Month' : 'Day'}
-                                        </TableHeading>
-                                        {columns[chosenCard].map((column) => (
-                                            <TableHeading
-                                                key={column.heading}
-                                                align="right"
+                    <div
+                        aria-busy={loading}
+                        className={cn(
+                            'overflow-hidden rounded-b-[21px] border-t border-slate-200 transition-opacity',
+                            loading && 'pointer-events-none opacity-50',
+                        )}
+                    >
+                        {rows.length === 0 ? (
+                            <NothingHere
+                                icon={ReceiptText}
+                                title="Nothing to show"
+                                detail={words[chosenCard].empty}
+                            />
+                        ) : (
+                            <TableScroll
+                                stickyActions
+                                className="[&_tbody_td:last-child]:shadow-none [&_tbody_tr:hover_td:last-child]:bg-slate-50 [&_thead_th]:shadow-none"
+                            >
+                                <table className="w-full text-sm tabular-nums">
+                                    <thead>
+                                        <tr className="text-[13px] text-slate-500 [&>th]:px-4.5 [&>th]:py-2.25 [&>th]:font-medium [&>th]:whitespace-nowrap">
+                                            <th className="text-left">
+                                                {byMonth ? 'Month' : 'Day'}
+                                            </th>
+                                            {columns[chosenCard].map(
+                                                (column) => (
+                                                    <th
+                                                        key={column.heading}
+                                                        className="text-right"
+                                                    >
+                                                        {column.heading}
+                                                    </th>
+                                                ),
+                                            )}
+                                            <th>
+                                                <span className="sr-only">
+                                                    View
+                                                </span>
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {rows.map((row) => (
+                                            <tr
+                                                key={row.period}
+                                                data-test="collection-row"
+                                                className="border-t border-slate-200 transition hover:bg-slate-50 [&>td]:px-4.5 [&>td]:py-2.5 [&>td]:whitespace-nowrap"
                                             >
-                                                {column.heading}
-                                            </TableHeading>
+                                                <td>
+                                                    <RowName
+                                                        period={row.period}
+                                                    />
+                                                </td>
+                                                {columns[chosenCard].map(
+                                                    (column) => (
+                                                        <td
+                                                            key={column.heading}
+                                                            className="text-right"
+                                                        >
+                                                            {column.cell(row)}
+                                                        </td>
+                                                    ),
+                                                )}
+                                                <td className="text-right">
+                                                    <span className="inline-flex gap-2">
+                                                        <Link
+                                                            href={historyUrl(
+                                                                row,
+                                                            )}
+                                                            data-test="view-row"
+                                                            className={cn(
+                                                                SOLID_BUTTON,
+                                                                'h-8 px-3 text-[13px]',
+                                                            )}
+                                                        >
+                                                            <Eye size={14} />
+                                                            View
+                                                        </Link>
+                                                        {!byMonth &&
+                                                            !readOnly && (
+                                                                <a
+                                                                    href={
+                                                                        CashierRecordsController.daily(
+                                                                            {
+                                                                                query: {
+                                                                                    date: row.period,
+                                                                                },
+                                                                            },
+                                                                        ).url
+                                                                    }
+                                                                    target="_blank"
+                                                                    rel="noopener"
+                                                                    data-test="print-row"
+                                                                    className={cn(
+                                                                        LINE_BUTTON,
+                                                                        'h-8 px-3 text-[13px]',
+                                                                    )}
+                                                                >
+                                                                    <Printer
+                                                                        size={
+                                                                            14
+                                                                        }
+                                                                    />
+                                                                    Print
+                                                                </a>
+                                                            )}
+                                                    </span>
+                                                </td>
+                                            </tr>
                                         ))}
-                                        <TableHeading align="right">
-                                            <span className="sr-only">
-                                                View
-                                            </span>
-                                        </TableHeading>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {rows.map((row) => (
-                                        <tr
-                                            key={row.period}
-                                            className="border-t border-slate-100 transition hover:bg-slate-50/70"
-                                        >
-                                            <td className="px-5 py-3 text-sm font-black whitespace-nowrap text-slate-900">
-                                                {row.label}
-                                            </td>
+                                    </tbody>
+                                    <tfoot>
+                                        <tr className="border-t border-slate-200 bg-slate-50 font-bold [&>td]:bg-slate-50 [&>td]:px-4.5 [&>td]:py-3.5 [&>td]:whitespace-nowrap">
+                                            <td>Total</td>
                                             {columns[chosenCard].map(
                                                 (column) => (
                                                     <td
                                                         key={column.heading}
-                                                        className="px-5 py-3 text-right text-sm whitespace-nowrap text-slate-700"
+                                                        className="text-right"
                                                     >
-                                                        {column.cell(row)}
+                                                        {column.total(totals)}
                                                     </td>
                                                 ),
                                             )}
-                                            <td className="px-5 py-3 text-right">
-                                                <span className="inline-flex gap-2">
-                                                    <Link
-                                                        href={historyUrl(row)}
-                                                        data-test="view-row"
-                                                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0D6EFD] px-3.5 text-sm font-black text-white transition hover:bg-blue-700"
-                                                    >
-                                                        <Eye size={15} />
-                                                        View
-                                                    </Link>
-                                                    {!byMonth && !readOnly && (
-                                                        <a
-                                                            href={
-                                                                CashierRecordsController.daily(
-                                                                    {
-                                                                        query: {
-                                                                            date: row.period,
-                                                                        },
-                                                                    },
-                                                                ).url
-                                                            }
-                                                            target="_blank"
-                                                            rel="noopener"
-                                                            data-test="print-row"
-                                                            className="inline-flex h-9 items-center gap-1.5 rounded-xl border-[1.5px] border-[#0D6EFD] bg-white px-3.5 text-sm font-black text-[#0D6EFD] transition hover:bg-blue-50"
-                                                        >
-                                                            <Printer
-                                                                size={15}
-                                                            />
-                                                            Print
-                                                        </a>
-                                                    )}
-                                                </span>
-                                            </td>
+                                            <td />
                                         </tr>
-                                    ))}
-                                </tbody>
-                                <tfoot>
-                                    <tr className="border-t border-slate-200 bg-slate-50 text-sm font-black text-slate-900">
-                                        <td className="px-5 py-3">Total</td>
-                                        {columns[chosenCard].map((column) => (
-                                            <td
-                                                key={column.heading}
-                                                className="px-5 py-3 text-right whitespace-nowrap"
-                                            >
-                                                {column.total(totals)}
-                                            </td>
-                                        ))}
-                                        <td className="bg-slate-50 px-5 py-3" />
-                                    </tr>
-                                </tfoot>
-                            </table>
-                        </TableScroll>
-                    )}
-                </Panel>
+                                    </tfoot>
+                                </table>
+                            </TableScroll>
+                        )}
+                    </div>
+                </section>
+
+                {rows.length > 0 && (
+                    <div
+                        className={cn(
+                            'grid gap-3.5 transition-opacity xl:grid-cols-[minmax(0,1fr)_26.25rem]',
+                            loading && 'pointer-events-none opacity-50',
+                        )}
+                    >
+                        <CollectedBars
+                            title={`${words[chosenCard].graph} each ${byMonth ? 'month' : 'day'}`}
+                            unit={byMonth ? 'months' : 'days'}
+                            kept={words[chosenCard].kept}
+                            bars={rows.toReversed().map((row) => ({
+                                key: row.period,
+                                label: formatDay(
+                                    row.period,
+                                    byMonth
+                                        ? { month: 'short', year: 'numeric' }
+                                        : { month: 'short', day: 'numeric' },
+                                ),
+                                title: rowTitle(row.period),
+                                detail: receiptCount(
+                                    chosenCard === 'void'
+                                        ? row.void_count
+                                        : row.count,
+                                ),
+                                centavos: paymentCards[chosenCard].amount(row),
+                            }))}
+                        />
+                        <CashAndGcash totals={cardTotals} />
+                    </div>
+                )}
             </div>
         </>
     );
 }
+
+/** How much of the period's money was cash and how much was GCash. */
+function CashAndGcash({ totals }: { totals: PaymentTotals }) {
+    const shares = [
+        {
+            label: 'Cash',
+            icon: Banknote,
+            count: totals.cash_count,
+            centavos: totals.cash_centavos,
+        },
+        {
+            label: 'GCash',
+            icon: Smartphone,
+            count: totals.gcash_count,
+            centavos: totals.gcash_centavos,
+        },
+    ];
+
+    return (
+        <section className={cn(BOX, 'px-5.5 py-5')} data-test="cash-and-gcash">
+            <h2 className="text-base font-semibold">Cash and GCash</h2>
+            <p className="text-sm text-slate-500">
+                {receiptCount(totals.count)} collected
+            </p>
+
+            <div className="mt-5 space-y-5">
+                {shares.map(({ label, icon: Icon, count, centavos }) => (
+                    <div key={label} className="flex gap-3.5">
+                        <span className="flex size-9.5 shrink-0 items-center justify-center rounded-full bg-slate-100">
+                            <Icon size={17} />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-3">
+                                <div className="text-sm leading-snug">
+                                    <p className="font-medium">{label}</p>
+                                    <p className="text-slate-500">
+                                        {receiptCount(count)}
+                                    </p>
+                                </div>
+                                <p className="text-base font-semibold tabular-nums">
+                                    {formatPeso(centavos)}
+                                </p>
+                            </div>
+                            <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
+                                <div
+                                    className="h-full rounded-full bg-[#16397f] transition-[width] duration-300"
+                                    style={{
+                                        width: `${totals.total_centavos > 0 ? (centavos / totals.total_centavos) * 100 : 0}%`,
+                                    }}
+                                />
+                            </div>
+                        </div>
+                    </div>
+                ))}
+            </div>
+
+            <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-200 pt-4">
+                <p className="text-sm font-semibold">Total collected</p>
+                <p className="text-xl font-bold tabular-nums">
+                    {formatPeso(totals.total_centavos)}
+                </p>
+            </div>
+        </section>
+    );
+}
+
+/** "Nov 25, 2026" with its weekday in grey, or "November 2026". */
+function RowName({ period }: { period: string }) {
+    return (
+        <>
+            <span className="font-medium">{rowTitle(period)}</span>
+            {period.length > 7 && (
+                <span className="ml-2 hidden text-slate-500 sm:inline">
+                    {formatDay(period, { weekday: 'long' })}
+                </span>
+            )}
+        </>
+    );
+}
+
+function rowTitle(period: string): string {
+    return formatDay(
+        period,
+        period.length > 7
+            ? { month: 'short', day: 'numeric', year: 'numeric' }
+            : { month: 'long', year: 'numeric' },
+    );
+}
+
+/** A day ("2026-11-25") or month ("2026-11") of the report, in words. */
+function formatDay(period: string, parts: Intl.DateTimeFormatOptions): string {
+    const [year, month, day = 1] = period.split('-').map(Number);
+
+    return new Intl.DateTimeFormat('en-PH', parts).format(
+        new Date(year, month - 1, day),
+    );
+}
+
+CollectionReport.layout = { newLook: true };

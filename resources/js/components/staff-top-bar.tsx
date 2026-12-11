@@ -1,6 +1,7 @@
-import { ChevronRight, Menu } from 'lucide-react';
+import { ChevronRight, Menu, PanelLeft } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import {
+    AccountCircle,
     StaffSidebarContent,
     useMenuTrail,
     useWorkspaceName,
@@ -12,14 +13,26 @@ import {
     SheetDescription,
     SheetTitle,
 } from '@/components/ui/sheet';
+import { cn } from '@/lib/utils';
 
 /**
  * The white bar across the top (redone 1 Dec 2026): where the page is in
  * the menu on the left (e.g. Inventory › Stock In › Stock Movements), today's
  * date and the notifications on the right. The user's name and account menu
  * are at the bottom of the sidebar. On small screens it also opens the menu.
+ * In the new look (11 Dec 2026) it is the top of the page's white box,
+ * its first button hides or shows the menu, and the user's circle on the
+ * right opens Settings and Log out.
  */
-export default function StaffTopBar() {
+export default function StaffTopBar({
+    newLook = false,
+    menuHidden = false,
+    onToggleMenu,
+}: {
+    newLook?: boolean;
+    menuHidden?: boolean;
+    onToggleMenu?: () => void;
+}) {
     const workspaceName = useWorkspaceName();
     const trail = useMenuTrail();
     const [menuOpen, setMenuOpen] = useState(false);
@@ -31,6 +44,92 @@ export default function StaffTopBar() {
     }).format(new Date());
     // A page not in the menu (e.g. Settings) shows the workspace's name.
     const shown = trail.length > 0 ? trail : [workspaceName];
+
+    const menu = (
+        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+            <SheetContent
+                side="left"
+                className="w-72 border-none p-0 [&>button]:text-white"
+            >
+                <SheetTitle className="sr-only">Menu</SheetTitle>
+                <SheetDescription className="sr-only">
+                    Go to another page
+                </SheetDescription>
+                <StaffSidebarContent
+                    newLook={newLook}
+                    onNavigate={() => setMenuOpen(false)}
+                />
+            </SheetContent>
+        </Sheet>
+    );
+
+    if (newLook) {
+        const menuButton =
+            'size-10 items-center justify-center rounded-[10px] text-slate-950 transition outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-slate-400';
+
+        return (
+            <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white px-3 md:rounded-t-[14px] md:px-4">
+                <div className="flex min-w-0 items-center gap-3">
+                    <button
+                        type="button"
+                        onClick={() => setMenuOpen(true)}
+                        className={cn(menuButton, 'flex md:hidden')}
+                        aria-label="Open menu"
+                    >
+                        <Menu size={22} />
+                    </button>
+                    <button
+                        type="button"
+                        onClick={onToggleMenu}
+                        className={cn(menuButton, 'hidden md:flex')}
+                        aria-label={
+                            menuHidden ? 'Show the menu' : 'Hide the menu'
+                        }
+                        title={menuHidden ? 'Show the menu' : 'Hide the menu'}
+                        data-test="toggle-menu"
+                    >
+                        <PanelLeft size={21} />
+                    </button>
+                    <span
+                        aria-hidden="true"
+                        className="hidden h-6 w-px bg-slate-200 md:block"
+                    />
+                    <nav
+                        aria-label="You are here"
+                        className="flex min-w-0 items-center gap-4 text-base font-medium"
+                    >
+                        {shown.map((part, index) => {
+                            const last = index === shown.length - 1;
+
+                            return (
+                                <span
+                                    key={`${part}-${index}`}
+                                    aria-current={last ? 'page' : undefined}
+                                    className={
+                                        last
+                                            ? 'truncate'
+                                            : 'hidden shrink-0 text-slate-500 sm:inline'
+                                    }
+                                >
+                                    {part}
+                                </span>
+                            );
+                        })}
+                    </nav>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2.5">
+                    <span className="hidden text-[15px] text-slate-500 lg:inline">
+                        {today}
+                    </span>
+                    <NotificationBell plain />
+                    <AccountCircle />
+                </div>
+
+                {menu}
+            </header>
+        );
+    }
 
     return (
         <header className="fixed top-0 right-0 left-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white/90 px-4 backdrop-blur md:left-72 md:px-8">
@@ -82,20 +181,7 @@ export default function StaffTopBar() {
                 <NotificationBell />
             </div>
 
-            <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-                <SheetContent
-                    side="left"
-                    className="w-72 border-none p-0 [&>button]:text-white"
-                >
-                    <SheetTitle className="sr-only">Menu</SheetTitle>
-                    <SheetDescription className="sr-only">
-                        Go to another page
-                    </SheetDescription>
-                    <StaffSidebarContent
-                        onNavigate={() => setMenuOpen(false)}
-                    />
-                </SheetContent>
-            </Sheet>
+            {menu}
         </header>
     );
 }

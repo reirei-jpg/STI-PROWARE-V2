@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import CashierRecordsController from '@/actions/App/Http/Controllers/CashierRecordsController';
+import { SOLID_BUTTON } from '@/components/new-look';
 import StaffTag from '@/components/staff-tag';
 import {
     Dialog,
@@ -138,16 +139,16 @@ export default function PaymentListDialog({
             open={request !== null}
             onOpenChange={(open) => !open && onClose()}
         >
-            <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden rounded-3xl border-slate-200 p-0 sm:max-w-xl [&>button:last-child]:hidden">
+            <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden rounded-[22px] border-slate-200 p-0 sm:max-w-xl [&>button:last-child]:hidden">
                 <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
                     <div className="flex items-start gap-3">
                         {Icon && (
-                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-950">
                                 <Icon size={21} />
                             </span>
                         )}
                         <div>
-                            <DialogTitle className="text-lg font-black text-slate-900">
+                            <DialogTitle className="text-lg font-semibold">
                                 {request?.title}
                             </DialogTitle>
                             <DialogDescription className="text-sm text-slate-500">
@@ -176,7 +177,7 @@ export default function PaymentListDialog({
                             <button
                                 type="button"
                                 onClick={() => setAttempt((count) => count + 1)}
-                                className="inline-flex items-center gap-2 rounded-xl border border-red-300 bg-white px-4 py-2 text-sm font-black text-red-700 hover:bg-red-100"
+                                className="inline-flex items-center gap-2 rounded-[9px] border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 transition hover:bg-red-100"
                             >
                                 <RotateCw size={15} />
                                 Try again
@@ -205,7 +206,7 @@ export default function PaymentListDialog({
                                 <p
                                     data-test="popup-figure"
                                     className={cn(
-                                        'text-3xl font-black',
+                                        'text-3xl font-bold tracking-tight tabular-nums',
                                         request?.voided
                                             ? 'text-red-700'
                                             : 'text-slate-950',
@@ -224,11 +225,11 @@ export default function PaymentListDialog({
                                 </p>
                                 {request?.split && (
                                     <p className="mt-2 flex flex-wrap gap-2 text-sm">
-                                        <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-bold text-slate-700">
+                                        <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
                                             Cash{' '}
                                             {formatPeso(totals.cash_centavos)}
                                         </span>
-                                        <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-bold text-slate-700">
+                                        <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
                                             GCash{' '}
                                             {formatPeso(totals.gcash_centavos)}
                                         </span>
@@ -249,7 +250,7 @@ export default function PaymentListDialog({
                                         <li key={row.id}>
                                             <div className="flex items-start justify-between gap-3 px-6 py-3">
                                                 <span className="min-w-0">
-                                                    <span className="flex flex-wrap items-center gap-1.5 font-black text-slate-900">
+                                                    <span className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-950">
                                                         {paymentReference(row)}
                                                         {row.void && (
                                                             <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700">
@@ -281,7 +282,7 @@ export default function PaymentListDialog({
                                                 </span>
                                                 <span
                                                     className={cn(
-                                                        'font-black whitespace-nowrap',
+                                                        'font-semibold whitespace-nowrap tabular-nums',
                                                         row.void
                                                             ? 'text-slate-400 line-through'
                                                             : 'text-slate-900',
@@ -310,7 +311,10 @@ export default function PaymentListDialog({
                         {'href' in request.action ? (
                             <Link
                                 href={request.action.href}
-                                className="inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-4 py-2.5 text-sm font-black text-white hover:bg-blue-700"
+                                className={cn(
+                                    SOLID_BUTTON,
+                                    'h-9.5 px-4 text-sm',
+                                )}
                             >
                                 {request.action.label}
                                 <ArrowRight size={16} />
@@ -319,7 +323,10 @@ export default function PaymentListDialog({
                             <button
                                 type="button"
                                 onClick={request.action.onClick}
-                                className="inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-4 py-2.5 text-sm font-black text-white hover:bg-blue-700"
+                                className={cn(
+                                    SOLID_BUTTON,
+                                    'h-9.5 px-4 text-sm',
+                                )}
                             >
                                 {request.action.label}
                                 <ArrowRight size={16} />

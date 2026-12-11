@@ -13,6 +13,7 @@ import type { ReactNode } from 'react';
 import OrderController from '@/actions/App/Http/Controllers/OrderController';
 import CameraScanDialog from '@/components/camera-scan-dialog';
 import InputError from '@/components/input-error';
+import { LINE_BUTTON, SOLID_BUTTON } from '@/components/new-look';
 import { cn } from '@/lib/utils';
 
 /**
@@ -25,8 +26,9 @@ import { cn } from '@/lib/utils';
  * title (the Specialist's Orders pages; the user found the title useless).
  * No coloured edge (the user finds it weird, 6 Dec 2026). The Orders list
  * gives its own value and onOpen, so the one box also searches the list.
- * Wide: one round white box across the cashier's Dashboard banner and Record
- * Payment (11 Dec 2026); its open button is there once something is typed.
+ * Wide: one tall white bar with a navy line across the cashier's Dashboard
+ * and Record Payment (11 Dec 2026, the user's approved picture); its open
+ * button is there once something is typed.
  */
 export default function SlipScanBox({
     initialCode = '',
@@ -37,7 +39,7 @@ export default function SlipScanBox({
     description = "Scan the QR on the buyer's slip, or type the order number (PW-0042), the preorder slip number (PR-0007) or the OR# on the official receipt.",
     openLabel = 'Open slip',
     compact = false,
-    wide,
+    wide = false,
     openIcon: OpenIcon = FileText,
     value,
     onValueChange,
@@ -54,8 +56,8 @@ export default function SlipScanBox({
     openLabel?: string;
     /** One row, without the title and the description. */
     compact?: boolean;
-    /** The round white box across the page: on the navy banner, or on the page itself. */
-    wide?: 'banner' | 'page';
+    /** The tall bar across the cashier's pages. */
+    wide?: boolean;
     openIcon?: LucideIcon;
     /** The typed text, when the page keeps it (e.g. to search a list as it is typed). */
     value?: string;
@@ -103,17 +105,12 @@ export default function SlipScanBox({
                         event.preventDefault();
                         open(code);
                     }}
-                    className={cn(
-                        'flex items-center gap-2 rounded-full bg-white p-1.5 pl-5 transition focus-within:ring-4',
-                        wide === 'banner'
-                            ? 'shadow-[0_14px_30px_-14px_rgba(0,0,0,0.5)] ring-blue-300/70'
-                            : 'shadow-[0_1px_2px_rgba(15,42,99,0.04),0_12px_32px_-12px_rgba(15,42,99,0.16)] ring-blue-200',
-                    )}
+                    className="flex h-17 items-center gap-2 rounded-[22px] border-[1.5px] border-[#16397f] bg-white pr-3 pl-5.5 shadow-[0_8px_20px_-12px_rgba(11,31,77,0.45)] transition focus-within:ring-4 focus-within:ring-blue-100"
                 >
-                    <label className="flex h-11 min-w-0 flex-1 cursor-text items-center gap-3">
+                    <label className="flex h-11 min-w-0 flex-1 cursor-text items-center gap-3.5">
                         <ScanLine
-                            size={20}
-                            className="shrink-0 text-[#0D6EFD]"
+                            size={26}
+                            className="shrink-0 text-[#16397f]"
                         />
                         <input
                             value={code}
@@ -122,24 +119,32 @@ export default function SlipScanBox({
                             autoFocus
                             maxLength={120}
                             placeholder={placeholder}
-                            className="w-full min-w-0 bg-transparent text-[15px] font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
+                            className="w-full min-w-0 bg-transparent text-[17px] font-medium text-ellipsis text-slate-950 outline-none placeholder:font-normal placeholder:text-slate-500"
                             aria-label={title}
                         />
                     </label>
                     {code.trim() !== '' && (
                         <button
                             type="submit"
-                            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-[#16397f] px-5 text-sm font-black text-white transition hover:bg-[#0f2a63] active:scale-[0.98]"
+                            data-test="open-slip"
+                            className={cn(
+                                SOLID_BUTTON,
+                                'h-11 shrink-0 rounded-[14px] px-5 text-[15px]',
+                            )}
                         >
                             {openLabel}
-                            <ArrowRight size={16} />
+                            <ArrowRight size={17} />
                         </button>
                     )}
+                    {/* Dark until something is typed: then Open is the main button. */}
                     <button
                         type="button"
                         onClick={() => setScanning(true)}
                         title="Scan with camera"
-                        className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-[#FFD400] px-4 text-sm font-black text-[#0f2a63] transition hover:bg-[#ffdf3d] active:scale-[0.98] sm:px-5.5"
+                        className={cn(
+                            code.trim() === '' ? SOLID_BUTTON : LINE_BUTTON,
+                            'h-11 shrink-0 rounded-[14px] px-3.5 text-[15px] sm:px-5',
+                        )}
                     >
                         <Camera size={18} />
                         <span className="sr-only sm:not-sr-only">
@@ -150,7 +155,7 @@ export default function SlipScanBox({
                 {refusal && (
                     <p
                         role="alert"
-                        className="mt-2 w-fit rounded-xl bg-red-50 px-3.5 py-1.5 text-sm font-bold text-red-700"
+                        className="mt-2 w-fit rounded-xl bg-red-50 px-3.5 py-1.5 text-sm font-medium text-red-700"
                     >
                         {refusal}
                     </p>

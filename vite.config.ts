@@ -41,6 +41,13 @@ export default defineConfig({
                 bunny('Instrument Sans', {
                     weights: [400, 500, 600],
                 }),
+                // The pages in the new look (data-new-look). With the
+                // peso sign, and fetched only by the pages that use it.
+                bunny('Geist', {
+                    weights: [400, 500, 600, 700],
+                    subsets: ['latin', 'latin-ext'],
+                    preload: false,
+                }),
             ],
         }),
         inertia(),

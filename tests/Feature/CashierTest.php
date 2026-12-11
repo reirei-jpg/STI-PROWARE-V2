@@ -316,7 +316,7 @@ test('the cashier pays on the phone too, with the OR#', function () {
     $this->getJson(route('api.v1.my-receipts.show', Payment::sole()))->assertNotFound();
 });
 
-test('the dashboard lists the 3 orders and preorder slips waiting the longest, together, and the last payment; the phone keeps the latest payments', function () {
+test('the dashboard lists the 4 orders and preorder slips waiting the longest, together, and the last payment; the phone keeps the latest payments', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-18 09:00', 'Asia/Manila'));
     $hoodie = Product::factory()->create(['name' => 'STI Varsity Hoodie', 'status' => ProductStatus::Preorder, 'price_centavos' => 65000]);
     $preorder = Preorder::factory()->forVariant(ProductVariant::factory()->for($hoodie)->create())
@@ -340,13 +340,13 @@ test('the dashboard lists the 3 orders and preorder slips waiting the longest, t
         ->missing('latest')
         ->missing('oldest_awaiting'));
 
-    // Only the 3 waiting the longest, whatever page number is in the address.
+    // Only the 4 waiting the longest, whatever page number is in the address.
     foreach (range(1, 2) as $ignored) {
         lanyardOrder(User::factory()->student()->create(), 1);
     }
     $this->actingAs($this->cashier)->get(route('cashier.index', ['page' => 2]))->assertInertia(fn (Assert $page) => $page
         ->where('awaiting.orders', 4)
-        ->has('waiting', 3)
+        ->has('waiting', 4)
         ->where('waiting.0.number', $slip->number));
 
     Sanctum::actingAs($this->cashier);
@@ -516,8 +516,11 @@ test('Pending Payment lists orders and preorder slips together, the longest wait
         ->where('summary.slips', 1)
         ->where('summary.slips_centavos', $slip->amountDue())
         ->where('summary.orders_centavos', 8000)
-        ->where('summary.total_centavos', $slip->amountDue() + 8000));
+        ->where('summary.total_centavos', $slip->amountDue() + 8000)
+        ->where('longest.number', $slip->number));
+    // The longest waiting of all, whatever list is shown.
     $this->get(route('cashier.awaiting.index', ['show' => 'orders']))->assertInertia(fn (Assert $page) => $page
+        ->where('longest.number', $slip->number)
         ->where('show', 'orders')->where('pending.total', 1)->where('pending.data.0.number', $order->number));
     $this->get(route('cashier.awaiting.index', ['show' => 'slips']))->assertInertia(fn (Assert $page) => $page
         ->where('show', 'slips')->where('pending.total', 1)->where('pending.data.0.number', $slip->number));
