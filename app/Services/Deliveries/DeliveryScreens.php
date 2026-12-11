@@ -13,6 +13,7 @@ use App\Services\Stock\Units;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * What the Deliveries pages show, shared by the website and the
@@ -25,7 +26,7 @@ use Illuminate\Support\Collection;
 final class DeliveryScreens
 {
     /** Deliveries or orders a page on the website's Deliveries page. */
-    public const WEB_PER_PAGE = 5;
+    public const WEB_PER_PAGE = 10;
 
     /**
      * Recorded deliveries, newest first, searchable by SI #, DR # or Order #,
@@ -114,6 +115,8 @@ final class DeliveryScreens
                     'order_number' => $order->order_number,
                     'delivery_status' => $order->delivery_status->value,
                     'delivery_status_label' => $order->delivery_status->label(),
+                    'quantity_ordered_total' => $order->quantity_ordered_total,
+                    'quantity_received_total' => $order->quantity_received_total,
                     'percent_received' => $order->percentReceived(),
                     'quantity_remaining' => $order->quantityRemaining(),
                 ])
@@ -178,20 +181,26 @@ final class DeliveryScreens
      * The three cards of Receive Stock (1 Dec 2026): the purchase orders
      * awaiting delivery, the delayed ones (not complete after the follow-up
      * days set in Maintenance), and the deliveries received between the two
-     * days (from the first one when there is no first day).
+     * days (from the first one when there is no first day). With them, the
+     * pieces still to come and the day of the last delivery received.
      *
-     * @return array{awaiting: int, delayed: int, follow_up_days: int, received: int}
+     * @return array{awaiting: int, pieces_to_come: int, delayed: int, follow_up_days: int, received: int, last_received_on: string|null}
      */
     public static function cards(?string $dateFrom, string $dateTo): array
     {
+        $received = Delivery::query()
+            ->when($dateFrom, fn (Builder $query, string $date) => $query->whereDate('received_on', '>=', $date))
+            ->whereDate('received_on', '<=', $dateTo);
+
         return [
             'awaiting' => FollowUp::openOrders()->count(),
+            'pieces_to_come' => (int) FollowUp::openOrders()
+                ->whereColumn('quantity_ordered_total', '>', 'quantity_received_total')
+                ->sum(DB::raw('quantity_ordered_total - quantity_received_total')),
             'delayed' => FollowUp::dueOrders()->count(),
             'follow_up_days' => FollowUp::days(),
-            'received' => Delivery::query()
-                ->when($dateFrom, fn (Builder $query, string $date) => $query->whereDate('received_on', '>=', $date))
-                ->whereDate('received_on', '<=', $dateTo)
-                ->count(),
+            'received' => (clone $received)->count(),
+            'last_received_on' => $received->latest('received_on')->first()?->received_on->toDateString(),
         ];
     }
 

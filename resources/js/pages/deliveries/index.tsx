@@ -1,25 +1,28 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import {
-    AlarmClock,
-    Eye,
-    PackageCheck,
-    Search,
-    SearchX,
-    Truck,
-} from 'lucide-react';
+import { AlarmClock, Eye, PackageCheck, SearchX, Truck } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import DeliveryController from '@/actions/App/Http/Controllers/DeliveryController';
+import ChooseDates from '@/components/choose-dates';
 import DeliveryDetailsDialog from '@/components/delivery-details-dialog';
-import DeliveryProgress from '@/components/delivery-progress';
-import PageHeader from '@/components/page-header';
+import { DeliveryStatusTag, ReceivedBar } from '@/components/delivery-progress';
+import InputError from '@/components/input-error';
+import {
+    BOX,
+    Cards,
+    FigureCard,
+    LINE_BUTTON,
+    NothingHere,
+    PageTop,
+    SearchBar,
+    SOLID_BUTTON,
+    Tabs,
+} from '@/components/new-look';
 import Pagination from '@/components/pagination';
-import Panel, { TableHeading, TableScroll } from '@/components/panel';
+import { TableScroll } from '@/components/panel';
 import PurchaseOrderDetailsDialog from '@/components/purchase-order-details-dialog';
 import RecordDeliveryDialog from '@/components/record-delivery-dialog';
-import ReportPeriodBar from '@/components/report-period-bar';
-import StatusCard from '@/components/status-card';
-import type { StatusCardTone } from '@/components/status-card';
 import { formatDateOrdered } from '@/lib/format';
 import { managesStock } from '@/lib/roles';
 import { formatUnits } from '@/lib/units';
@@ -32,16 +35,30 @@ import type {
     DeliveryFilters,
     DeliveryListItem,
     Paginated,
+    SalesPeriod,
     WaitingOrderRow,
 } from '@/types';
 
+const periods: { value: SalesPeriod; label: string }[] = [
+    { value: 'today', label: 'Today' },
+    { value: 'week', label: 'This Week' },
+    { value: 'month', label: 'This Month' },
+    { value: 'semester', label: 'This Semester' },
+    { value: 'school_year', label: 'This School Year' },
+    { value: 'all', label: 'All Time' },
+];
+
+/** "1 order", "6 orders", "61 deliveries". */
+const counted = (count: number, one: string, many: string) =>
+    `${count.toLocaleString('en-PH')} ${count === 1 ? one : many}`;
+
 /**
- * Stock In > Receive Stock (cleaned up 1 Dec 2026), like the reports: three
- * small cards that choose the list (Awaiting Delivery by default, Delayed
- * Deliveries, Received), the period of the received deliveries in its own
- * card, search on the left, and tables that fit the screen. Head Office
- * gives no delivery date, so the Date Ordered is what is known. The
- * Specialist and the School Admin both receive stock.
+ * Stock In > Receive Stock (the new look, 11 Dec 2026, from the approved
+ * pictures): three cards that choose the list (Awaiting Delivery by default,
+ * Delayed Deliveries, Received), then in one box the search and the list;
+ * the received deliveries also have their period. Head Office gives no
+ * delivery date, so the Date Ordered is what is known. The Specialist and
+ * the School Admin both receive stock.
  */
 export default function DeliveriesIndex({
     deliveries,
@@ -62,9 +79,11 @@ export default function DeliveriesIndex({
     }>().props;
     const canRecord = managesStock(auth.user);
     const [search, setSearch] = useState(filters.search ?? '');
+    const [loading, setLoading] = useState(false);
     const [viewingId, setViewingId] = useState<number | null>(null);
+    const [detailsFailed, setDetailsFailed] = useState(false);
     const [recordingId, setRecordingId] = useState<number | null>(null);
-    // The order opened with View Order, shown here (not on Purchase Orders).
+    // The order opened with View order, shown here (not on Purchase Orders).
     const [viewingOrderId, setViewingOrderId] = useState<number | null>(null);
     const firstRender = useRef(true);
     const showingReceived = filters.show === 'received';
@@ -95,6 +114,8 @@ export default function DeliveriesIndex({
             preserveState: true,
             preserveScroll: true,
             replace: true,
+            onStart: () => setLoading(true),
+            onFinish: () => setLoading(false),
         });
     };
 
@@ -120,133 +141,69 @@ export default function DeliveriesIndex({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search]);
 
-    const openDetails = (delivery: DeliveryListItem) => {
-        setViewingId(delivery.id);
-        router.reload({ data: { details: delivery.id }, only: ['details'] });
+    const openDetails = (deliveryId: number) => {
+        const failed = () => {
+            setDetailsFailed(true);
+
+            return false;
+        };
+
+        setViewingId(deliveryId);
+        setDetailsFailed(false);
+        router.reload({
+            data: { details: deliveryId },
+            only: ['details'],
+            onHttpException: failed,
+            onNetworkError: failed,
+        });
+    };
+
+    const clearSearch = () => {
+        setSearch('');
+        show({ search: null });
     };
 
     const cardList: {
         value: DeliveriesShow;
         label: string;
-        count: number;
+        figure: string;
+        detail: string;
         icon: LucideIcon;
-        tone: StatusCardTone;
     }[] = [
         {
             value: 'awaiting',
             label: 'Awaiting Delivery',
-            count: cards.awaiting,
+            figure: counted(cards.awaiting, 'order', 'orders'),
+            detail: `${formatUnits(cards.pieces_to_come, 'Piece')} still to come`,
             icon: Truck,
-            tone: 'amber',
         },
         {
             value: 'delayed',
             label: 'Delayed Deliveries',
-            count: cards.delayed,
+            figure: counted(cards.delayed, 'order', 'orders'),
+            detail: `waiting ${cards.follow_up_days} days or more`,
             icon: AlarmClock,
-            tone: 'red',
         },
         {
             value: 'received',
             label: 'Received',
-            count: cards.received,
+            figure: counted(cards.received, 'delivery', 'deliveries'),
+            detail: cards.last_received_on
+                ? `last one ${formatDateOrdered(cards.last_received_on)}`
+                : filters.period === 'all'
+                  ? 'none yet'
+                  : 'none in this period',
             icon: PackageCheck,
-            tone: 'emerald',
         },
     ];
+
+    const searchLabel = showingReceived
+        ? 'Search Order #, SI # or DR #'
+        : 'Search Order #';
 
     return (
         <>
             <Head title="Receive Stock" />
-
-            <div className="space-y-6">
-                <PageHeader
-                    title="Receive Stock"
-                    description={
-                        canRecord
-                            ? 'Purchase orders still to arrive from Head Office, and the deliveries received. Receiving a delivery adds its items to stock.'
-                            : 'Purchase orders still to arrive from Head Office, and the deliveries received. View only.'
-                    }
-                />
-
-                <section className="grid gap-3 sm:grid-cols-3">
-                    {cardList.map((card) => (
-                        <StatusCard
-                            key={card.value}
-                            label={card.label}
-                            value={card.count.toLocaleString('en-PH')}
-                            icon={card.icon}
-                            tone={card.tone}
-                            active={filters.show === card.value}
-                            onClick={() => {
-                                setSearch('');
-                                show({ show: card.value, search: null });
-                            }}
-                        />
-                    ))}
-                </section>
-
-                {showingReceived && (
-                    <Panel>
-                        <ReportPeriodBar
-                            filters={filters}
-                            error={errors.date_from ?? errors.date_to}
-                            onChange={show}
-                        />
-                    </Panel>
-                )}
-
-                <Panel>
-                    <div className="border-b border-slate-100 px-6 py-4">
-                        <label className="flex h-11 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 sm:w-80">
-                            <Search size={18} className="shrink-0" />
-                            <input
-                                type="search"
-                                maxLength={40}
-                                value={search}
-                                onChange={(event) =>
-                                    setSearch(event.target.value)
-                                }
-                                placeholder={
-                                    showingReceived
-                                        ? 'Search Order #, SI # or DR #'
-                                        : 'Search Order #'
-                                }
-                                className="w-full min-w-0 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
-                                aria-label={
-                                    showingReceived
-                                        ? 'Search Order #, SI # or DR #'
-                                        : 'Search Order #'
-                                }
-                            />
-                        </label>
-                        {errors.search && (
-                            <p className="mt-2 text-sm font-semibold text-red-600">
-                                {errors.search}
-                            </p>
-                        )}
-                    </div>
-
-                    {deliveries && (
-                        <ReceivedTable
-                            deliveries={deliveries}
-                            searched={Boolean(filters.search)}
-                            onView={openDetails}
-                        />
-                    )}
-                    {waitingOrders && (
-                        <WaitingTable
-                            orders={waitingOrders}
-                            delayedOnly={filters.show === 'delayed'}
-                            searched={Boolean(filters.search)}
-                            followUpDays={cards.follow_up_days}
-                            canRecord={canRecord}
-                            onRecord={setRecordingId}
-                            onOpen={setViewingOrderId}
-                        />
-                    )}
-                </Panel>
-            </div>
 
             <PurchaseOrderDetailsDialog
                 purchaseOrderId={viewingOrderId}
@@ -257,7 +214,6 @@ export default function DeliveriesIndex({
                 onClose={() => setRecordingId(null)}
                 onSaved={() => setRecordingId(null)}
             />
-
             <DeliveryDetailsDialog
                 open={viewingId !== null}
                 // Another delivery's details (from before) count as loading.
@@ -266,216 +222,214 @@ export default function DeliveriesIndex({
                         ? details
                         : undefined
                 }
+                failed={detailsFailed}
                 canLink={canRecord}
+                onRetry={() => viewingId !== null && openDetails(viewingId)}
                 onClose={() => setViewingId(null)}
             />
+
+            <div className="space-y-3.5">
+                <PageTop title="Receive Stock" viewOnly={!canRecord} />
+
+                <Cards three>
+                    {cardList.map((card) => (
+                        <FigureCard
+                            key={card.value}
+                            label={card.label}
+                            value={card.figure}
+                            detail={card.detail}
+                            icon={card.icon}
+                            active={filters.show === card.value}
+                            testId={`card-${card.value}`}
+                            onClick={() => {
+                                setSearch('');
+                                show({ show: card.value, search: null });
+                            }}
+                        />
+                    ))}
+                </Cards>
+
+                <section className={BOX}>
+                    <div className="space-y-3 px-4.5 py-3">
+                        {showingReceived && (
+                            <div className="relative flex max-w-full flex-wrap items-center gap-2">
+                                <Tabs
+                                    label="Date Received"
+                                    options={periods}
+                                    value={
+                                        filters.period === 'custom'
+                                            ? null
+                                            : filters.period
+                                    }
+                                    testId="period"
+                                    onChange={(period) => show({ period })}
+                                />
+                                <ChooseDates
+                                    filters={filters}
+                                    maxDays={null}
+                                    onChange={show}
+                                />
+                            </div>
+                        )}
+                        <SearchBar
+                            value={search}
+                            onChange={setSearch}
+                            loading={loading}
+                            found={
+                                isSameSearch(search, filters.search)
+                                    ? ((deliveries ?? waitingOrders)?.total ??
+                                      null)
+                                    : null
+                            }
+                            maxLength={40}
+                            placeholder={searchLabel}
+                            label={searchLabel}
+                        />
+                        <InputError
+                            message={
+                                errors.search ??
+                                errors.date_from ??
+                                errors.date_to
+                            }
+                        />
+                    </div>
+
+                    <div
+                        aria-busy={loading}
+                        className={cn(
+                            'overflow-hidden rounded-b-[21px] border-t border-slate-200 transition-opacity',
+                            loading && 'pointer-events-none opacity-50',
+                        )}
+                    >
+                        {deliveries && (
+                            <ReceivedList
+                                deliveries={deliveries}
+                                search={filters.search}
+                                allTime={filters.period === 'all'}
+                                onView={openDetails}
+                                onClearSearch={clearSearch}
+                            />
+                        )}
+                        {waitingOrders && (
+                            <WaitingList
+                                orders={waitingOrders}
+                                delayedOnly={filters.show === 'delayed'}
+                                search={filters.search}
+                                followUpDays={cards.follow_up_days}
+                                canRecord={canRecord}
+                                onReceive={setRecordingId}
+                                onView={setViewingOrderId}
+                                onClearSearch={clearSearch}
+                            />
+                        )}
+                    </div>
+                </section>
+            </div>
         </>
     );
 }
 
-/** The message shown when a list is empty. */
-function EmptyList({
-    searched,
-    title,
-    text,
+DeliveriesIndex.layout = { newLook: true };
+
+const ROW =
+    'border-t border-slate-200 transition hover:bg-slate-50 [&>td]:px-3.5 [&>td]:py-2.25 [&>td:first-child]:pl-4.5 [&>td:last-child]:pr-4.5';
+
+/** A list with its headings; its buttons stay in view on a small screen. */
+function ListTable({
+    headings,
+    children,
 }: {
-    searched: boolean;
-    title: string;
-    text: string;
+    headings: ReactNode;
+    children: ReactNode;
 }) {
     return (
-        <div className="px-6 py-16 text-center">
-            {searched ? (
-                <SearchX size={44} className="mx-auto text-slate-300" />
-            ) : (
-                <PackageCheck size={44} className="mx-auto text-slate-300" />
-            )}
-            <h3 className="mt-4 text-lg font-black text-slate-800">
-                {searched ? 'Nothing matches the search' : title}
-            </h3>
-            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-                {searched ? 'Check the number typed.' : text}
-            </p>
-        </div>
+        <TableScroll
+            stickyActions
+            className="max-h-none [&_tbody_td:last-child]:shadow-none [&_tbody_tr:hover_td:last-child]:bg-slate-50 [&_thead_th]:shadow-none"
+        >
+            <table className="w-full min-w-210 text-sm tabular-nums">
+                <thead>
+                    <tr className="text-left text-[13px] text-slate-500 [&>th]:px-3.5 [&>th]:py-2.25 [&>th]:font-medium [&>th]:whitespace-nowrap [&>th:first-child]:pl-4.5 [&>th:last-child]:pr-4.5">
+                        {headings}
+                        <th>
+                            <span className="sr-only">Actions</span>
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>{children}</tbody>
+            </table>
+        </TableScroll>
     );
 }
 
-/** Received deliveries of the period, newest first. */
-function ReceivedTable({
-    deliveries,
-    searched,
-    onView,
+/** Nothing matches what was typed: say so, with a way to clear it. */
+function NothingMatches({
+    what,
+    search,
+    detail,
+    onClear,
 }: {
-    deliveries: Paginated<DeliveryListItem>;
-    searched: boolean;
-    onView: (delivery: DeliveryListItem) => void;
+    what: string;
+    search: string;
+    detail: string;
+    onClear: () => void;
 }) {
-    if (deliveries.data.length === 0) {
-        return (
-            <EmptyList
-                searched={searched}
-                title="No deliveries received in this period"
-                text="Choose another period, or All Time."
-            />
-        );
-    }
-
     return (
-        <>
-            <TableScroll stickyActions className="max-h-none [&_th]:px-2.5">
-                <table className="w-full min-w-180">
-                    <thead className="bg-slate-50">
-                        <tr>
-                            <TableHeading>Date Received</TableHeading>
-                            <TableHeading>Order #</TableHeading>
-                            <TableHeading>SI # / DR #</TableHeading>
-                            <TableHeading>Items</TableHeading>
-                            <TableHeading align="right">
-                                Pieces Added
-                            </TableHeading>
-                            <TableHeading>Recorded By</TableHeading>
-                            <TableHeading align="right">Actions</TableHeading>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {deliveries.data.map((delivery) => (
-                            <tr
-                                key={delivery.id}
-                                onClick={() => onView(delivery)}
-                                className="cursor-pointer border-t border-slate-100 align-top text-sm transition hover:bg-slate-50"
-                            >
-                                <td className="px-2.5 py-4 font-black whitespace-nowrap text-slate-900">
-                                    {formatDateOrdered(delivery.received_on)}
-                                </td>
-                                <td className="px-2.5 py-4 font-mono text-xs font-black text-blue-700">
-                                    {delivery.orders.map((order) => (
-                                        <p
-                                            key={order.id}
-                                            className={cn(
-                                                'whitespace-nowrap',
-                                                !order.order_number &&
-                                                    'font-normal text-slate-400',
-                                            )}
-                                        >
-                                            {order.order_number
-                                                ? `#${order.order_number}`
-                                                : 'No order #'}
-                                        </p>
-                                    ))}
-                                </td>
-                                <td className="px-2.5 py-4 font-mono text-xs text-slate-700">
-                                    {delivery.sales_invoice_number ||
-                                    delivery.delivery_receipt_number ? (
-                                        <>
-                                            {delivery.sales_invoice_number && (
-                                                <p className="whitespace-nowrap">
-                                                    SI{' '}
-                                                    {
-                                                        delivery.sales_invoice_number
-                                                    }
-                                                </p>
-                                            )}
-                                            {delivery.delivery_receipt_number && (
-                                                <p className="whitespace-nowrap">
-                                                    DR{' '}
-                                                    {
-                                                        delivery.delivery_receipt_number
-                                                    }
-                                                </p>
-                                            )}
-                                        </>
-                                    ) : (
-                                        <span className="font-sans text-slate-400">
-                                            —
-                                        </span>
-                                    )}
-                                </td>
-                                <td className="min-w-40 px-2.5 py-4">
-                                    {delivery.first_item && (
-                                        <p className="max-w-56 truncate font-bold text-slate-800">
-                                            {delivery.first_item.product ??
-                                                delivery.first_item.description}
-                                        </p>
-                                    )}
-                                    {delivery.items_count > 1 && (
-                                        <p className="mt-0.5 text-xs text-slate-500">
-                                            + {delivery.items_count - 1} more{' '}
-                                            {delivery.items_count === 2
-                                                ? 'item'
-                                                : 'items'}
-                                        </p>
-                                    )}
-                                </td>
-                                <td className="px-2.5 py-4 text-right">
-                                    <p className="font-black whitespace-nowrap text-emerald-700">
-                                        {delivery.pieces_added_to_stock > 0
-                                            ? `+${formatUnits(delivery.pieces_added_to_stock, 'Piece')}`
-                                            : '—'}
-                                    </p>
-                                    {delivery.items_not_in_stock > 0 && (
-                                        <p className="mt-1 text-xs font-bold whitespace-nowrap text-amber-700">
-                                            {delivery.items_not_in_stock === 1
-                                                ? '1 item not linked'
-                                                : `${delivery.items_not_in_stock} items not linked`}
-                                        </p>
-                                    )}
-                                </td>
-                                <td className="px-2.5 py-4 text-slate-700">
-                                    {delivery.recorded_by}
-                                </td>
-                                <td className="px-2.5 py-4 text-right">
-                                    <button
-                                        type="button"
-                                        onClick={(event) => {
-                                            event.stopPropagation();
-                                            onView(delivery);
-                                        }}
-                                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
-                                    >
-                                        <Eye size={15} />
-                                        View Details
-                                    </button>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </TableScroll>
-
-            <Pagination pagination={deliveries} itemName="deliveries" />
-        </>
+        <NothingHere
+            icon={SearchX}
+            title={`No ${what} match "${search}"`}
+            detail={detail}
+        >
+            <button
+                type="button"
+                data-test="clear-search"
+                onClick={onClear}
+                className={cn(SOLID_BUTTON, 'mt-4 h-9 px-3.75 text-sm')}
+            >
+                Clear search
+            </button>
+        </NothingHere>
     );
 }
 
 /** Purchase orders still to arrive, the oldest Date Ordered first. */
-function WaitingTable({
+function WaitingList({
     orders,
     delayedOnly,
-    searched,
+    search,
     followUpDays,
     canRecord,
-    onRecord,
-    onOpen,
+    onReceive,
+    onView,
+    onClearSearch,
 }: {
     orders: Paginated<WaitingOrderRow>;
     delayedOnly: boolean;
-    searched: boolean;
+    search: string | null;
     followUpDays: number;
     canRecord: boolean;
-    onRecord: (purchaseOrderId: number) => void;
+    onReceive: (purchaseOrderId: number) => void;
     /** Opens the order's details here, without leaving Receive Stock. */
-    onOpen: (purchaseOrderId: number) => void;
+    onView: (purchaseOrderId: number) => void;
+    onClearSearch: () => void;
 }) {
     if (orders.data.length === 0) {
-        return (
-            <EmptyList
-                searched={searched}
+        return search ? (
+            <NothingMatches
+                what="orders"
+                search={search}
+                detail="Check the Order # typed. An order that has fully arrived is in Received."
+                onClear={onClearSearch}
+            />
+        ) : (
+            <NothingHere
+                icon={PackageCheck}
                 title={
                     delayedOnly
                         ? 'No delayed deliveries'
                         : 'No purchase orders awaiting delivery'
                 }
-                text={
+                detail={
                     delayedOnly
                         ? `Every purchase order still awaiting delivery was ordered less than ${followUpDays} days ago.`
                         : 'Every purchase order has been delivered.'
@@ -486,104 +440,277 @@ function WaitingTable({
 
     return (
         <>
-            <TableScroll stickyActions className="max-h-none [&_th]:px-2.5">
-                <table className="w-full min-w-180">
-                    <thead className="bg-slate-50">
-                        <tr>
-                            <TableHeading>Order #</TableHeading>
-                            <TableHeading>Date Ordered</TableHeading>
-                            <TableHeading>Days Waiting</TableHeading>
-                            <TableHeading>Received So Far</TableHeading>
-                            <TableHeading align="right">
-                                Still to Come
-                            </TableHeading>
-                            <TableHeading align="right">Actions</TableHeading>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {orders.data.map((order) => (
-                            <tr
-                                key={order.id}
-                                className="border-t border-slate-100 align-top text-sm transition hover:bg-slate-50"
+            <ListTable
+                headings={
+                    <>
+                        <th>Order #</th>
+                        <th>Date Ordered</th>
+                        <th>Days Waiting</th>
+                        <th>Received So Far</th>
+                        <th className="text-right">Still to Come</th>
+                    </>
+                }
+            >
+                {orders.data.map((order) => {
+                    const name = order.order_number
+                        ? `Order #${order.order_number}`
+                        : 'this order';
+
+                    return (
+                        <tr
+                            key={order.id}
+                            data-test="waiting-row"
+                            className={ROW}
+                        >
+                            <td className="whitespace-nowrap">
+                                <span className="block font-semibold">
+                                    {order.order_number
+                                        ? `#${order.order_number}`
+                                        : 'No order #'}
+                                </span>
+                                <span className="block text-[13px] text-slate-500">
+                                    {counted(
+                                        order.items_count,
+                                        'item',
+                                        'items',
+                                    )}
+                                </span>
+                            </td>
+                            <td className="whitespace-nowrap">
+                                {formatDateOrdered(order.date_ordered)}
+                            </td>
+                            <td
+                                className={cn(
+                                    'font-semibold whitespace-nowrap',
+                                    order.days_since_ordered >= followUpDays &&
+                                        'text-red-700',
+                                )}
                             >
-                                <td className="px-2.5 py-4">
-                                    <p
-                                        className={cn(
-                                            'font-mono font-black whitespace-nowrap',
-                                            order.order_number
-                                                ? 'text-blue-700'
-                                                : 'text-slate-400',
-                                        )}
-                                    >
-                                        {order.order_number
-                                            ? `#${order.order_number}`
-                                            : 'No order #'}
-                                    </p>
-                                    <p className="mt-0.5 text-xs text-slate-500">
-                                        {order.items_count}{' '}
-                                        {order.items_count === 1
-                                            ? 'item'
-                                            : 'items'}
-                                    </p>
-                                </td>
-                                <td className="px-2.5 py-4 whitespace-nowrap text-slate-700">
-                                    {formatDateOrdered(order.date_ordered)}
-                                </td>
-                                <td
-                                    className={cn(
-                                        'px-2.5 py-4 font-black whitespace-nowrap',
-                                        order.days_since_ordered >= followUpDays
-                                            ? 'text-red-600'
-                                            : 'text-blue-700',
-                                    )}
-                                >
-                                    {order.days_since_ordered}{' '}
-                                    {order.days_since_ordered === 1
-                                        ? 'day'
-                                        : 'days'}
-                                </td>
-                                <td className="min-w-40 px-2.5 py-4">
-                                    <DeliveryProgress progress={order} />
-                                </td>
-                                <td className="px-2.5 py-4 text-right font-black text-slate-900">
-                                    {order.quantity_remaining.toLocaleString(
-                                        'en-PH',
-                                    )}
-                                    <span className="block text-xs font-normal text-slate-500">
-                                        as ordered
-                                    </span>
-                                </td>
-                                <td className="px-2.5 py-4 text-right">
-                                    <div className="flex justify-end gap-2">
-                                        {canRecord && (
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    onRecord(order.id)
-                                                }
-                                                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0D6EFD] px-3 text-sm font-black whitespace-nowrap text-white transition hover:bg-blue-700"
-                                            >
-                                                <Truck size={15} />
-                                                Receive
-                                            </button>
-                                        )}
+                                {counted(
+                                    order.days_since_ordered,
+                                    'day',
+                                    'days',
+                                )}
+                            </td>
+                            <td>
+                                <DeliveryStatusTag
+                                    status={order.delivery_status}
+                                    label={order.delivery_status_label}
+                                />
+                                <div className="mt-1.25 flex items-center gap-2.25 text-[13px] leading-4.25 whitespace-nowrap text-slate-500">
+                                    <ReceivedBar
+                                        progress={order}
+                                        className="w-24"
+                                    />
+                                    {`${order.quantity_received_total.toLocaleString('en-PH')} of ${order.quantity_ordered_total.toLocaleString('en-PH')} received`}
+                                </div>
+                            </td>
+                            <td className="text-right font-semibold">
+                                {order.quantity_remaining.toLocaleString(
+                                    'en-PH',
+                                )}
+                            </td>
+                            <td>
+                                <div className="flex justify-end gap-2">
+                                    {canRecord && (
                                         <button
                                             type="button"
-                                            onClick={() => onOpen(order.id)}
-                                            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-black whitespace-nowrap text-blue-700 transition hover:bg-blue-100"
+                                            data-test="receive"
+                                            onClick={() => onReceive(order.id)}
+                                            aria-label={`Receive ${name}`}
+                                            className={cn(
+                                                SOLID_BUTTON,
+                                                'h-8 px-3 text-[13px]',
+                                            )}
                                         >
-                                            <Eye size={15} />
-                                            View Order
+                                            <Truck size={14} />
+                                            Receive
                                         </button>
-                                    </div>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </TableScroll>
-
+                                    )}
+                                    <button
+                                        type="button"
+                                        data-test="view-order"
+                                        onClick={() => onView(order.id)}
+                                        aria-label={`View ${name}`}
+                                        className={cn(
+                                            LINE_BUTTON,
+                                            'h-8 px-3 text-[13px]',
+                                        )}
+                                    >
+                                        <Eye size={14} />
+                                        <span className="hidden sm:inline">
+                                            View order
+                                        </span>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    );
+                })}
+            </ListTable>
             <Pagination pagination={orders} itemName="orders" />
         </>
+    );
+}
+
+/** Received deliveries of the period, newest first. */
+function ReceivedList({
+    deliveries,
+    search,
+    allTime,
+    onView,
+    onClearSearch,
+}: {
+    deliveries: Paginated<DeliveryListItem>;
+    search: string | null;
+    allTime: boolean;
+    onView: (deliveryId: number) => void;
+    onClearSearch: () => void;
+}) {
+    if (deliveries.data.length === 0) {
+        return search ? (
+            <NothingMatches
+                what="deliveries"
+                search={search}
+                detail="Check the number typed, or choose All Time."
+                onClear={onClearSearch}
+            />
+        ) : (
+            <NothingHere
+                icon={PackageCheck}
+                title={
+                    allTime
+                        ? 'No deliveries received yet'
+                        : 'No deliveries received in this period'
+                }
+                detail={
+                    allTime
+                        ? 'A delivery appears here once its items are received.'
+                        : 'Choose another period, or All Time.'
+                }
+            />
+        );
+    }
+
+    return (
+        <>
+            <ListTable
+                headings={
+                    <>
+                        <th>Date Received</th>
+                        <th>Order #</th>
+                        <th>SI # / DR #</th>
+                        <th>Items</th>
+                        <th className="text-right">Pieces Added</th>
+                        <th>Recorded By</th>
+                    </>
+                }
+            >
+                {deliveries.data.map((delivery) => (
+                    <DeliveryLine
+                        key={delivery.id}
+                        delivery={delivery}
+                        onView={() => onView(delivery.id)}
+                    />
+                ))}
+            </ListTable>
+            <Pagination pagination={deliveries} itemName="deliveries" />
+        </>
+    );
+}
+
+/** One received delivery: its day, its orders and papers, what it added to stock, who recorded it and View. */
+function DeliveryLine({
+    delivery,
+    onView,
+}: {
+    delivery: DeliveryListItem;
+    onView: () => void;
+}) {
+    const papers = [
+        delivery.sales_invoice_number && `SI ${delivery.sales_invoice_number}`,
+        delivery.delivery_receipt_number &&
+            `DR ${delivery.delivery_receipt_number}`,
+    ].filter((paper): paper is string => Boolean(paper));
+    const firstItem =
+        delivery.first_item?.product ?? delivery.first_item?.description;
+
+    return (
+        <tr
+            data-test="delivery-row"
+            onClick={onView}
+            className={cn(ROW, 'cursor-pointer')}
+        >
+            <td className="whitespace-nowrap">
+                {formatDateOrdered(delivery.received_on)}
+            </td>
+            <td className="font-semibold whitespace-nowrap">
+                {delivery.orders.map((order) => (
+                    <span key={order.id} className="block">
+                        {order.order_number
+                            ? `#${order.order_number}`
+                            : 'No order #'}
+                    </span>
+                ))}
+            </td>
+            <td className="whitespace-nowrap">
+                {papers.length === 0 ? (
+                    <span className="text-slate-400">—</span>
+                ) : (
+                    papers.map((paper) => (
+                        <span
+                            key={paper}
+                            className="block text-[13px] text-slate-700"
+                        >
+                            {paper}
+                        </span>
+                    ))
+                )}
+            </td>
+            <td>
+                {firstItem && (
+                    <span
+                        className="block max-w-96 truncate font-medium"
+                        title={firstItem}
+                    >
+                        {firstItem}
+                    </span>
+                )}
+                {delivery.items_count > 1 && (
+                    <span className="block text-[13px] text-slate-500">
+                        {`+ ${counted(delivery.items_count - 1, 'more item', 'more items')}`}
+                    </span>
+                )}
+            </td>
+            <td className="text-right whitespace-nowrap">
+                {delivery.pieces_added_to_stock > 0 ? (
+                    <span className="block font-semibold text-green-700">
+                        {`+${formatUnits(delivery.pieces_added_to_stock, 'Piece')}`}
+                    </span>
+                ) : (
+                    <span className="block text-slate-400">—</span>
+                )}
+                {delivery.items_not_in_stock > 0 && (
+                    <span className="block text-[13px] font-medium text-amber-700">
+                        {`${counted(delivery.items_not_in_stock, 'item', 'items')} not linked`}
+                    </span>
+                )}
+            </td>
+            <td className="whitespace-nowrap">{delivery.recorded_by}</td>
+            <td className="text-right">
+                <button
+                    type="button"
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        onView();
+                    }}
+                    aria-label={`View the delivery of ${formatDateOrdered(delivery.received_on)}`}
+                    className={cn(SOLID_BUTTON, 'h-8 px-3 text-[13px]')}
+                >
+                    <Eye size={14} />
+                    <span className="hidden sm:inline">View</span>
+                </button>
+            </td>
+        </tr>
     );
 }

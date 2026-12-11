@@ -389,8 +389,10 @@ test('the deliveries page shows what arrived, what is still to come, and a deliv
     $this->get(route('deliveries.index'))->assertInertia(fn (Assert $page) => $page
         ->where('filters.show', 'awaiting')
         ->where('cards.awaiting', 2)
+        ->where('cards.pieces_to_come', 20)
         ->where('cards.delayed', 1)
         ->where('cards.received', 1)
+        ->where('cards.last_received_on', now()->toDateString())
         ->where('deliveries', null)
         ->where('waitingOrders.data.0.id', $older->id)
         ->where('waitingOrders.data.0.days_since_ordered', 40)
@@ -414,6 +416,7 @@ test('the deliveries page shows what arrived, what is still to come, and a deliv
     $lastYear = ['show' => 'received', 'period' => 'custom', 'date_from' => now()->subYear()->startOfMonth()->toDateString(), 'date_to' => now()->subYear()->endOfMonth()->toDateString()];
     $this->get(route('deliveries.index', $lastYear))->assertInertia(fn (Assert $page) => $page
         ->where('cards.received', 0)
+        ->where('cards.last_received_on', null)
         ->has('deliveries.data', 0));
 
     $this->get(route('deliveries.index', ['show' => 'waiting']))->assertSessionHasErrors(['show' => 'Choose Awaiting Delivery, Delayed Deliveries or Received.']);
@@ -441,23 +444,23 @@ test('the percentage received rounds the usual way, but not to 100 or 0 too earl
     'all of it' => [20, 20, 100],
 ]);
 
-test('the deliveries page shows 5 deliveries or waiting orders a page', function () {
-    Delivery::factory()->count(6)->sequence(fn ($sequence) => ['received_on' => '2026-10-0'.($sequence->index + 1)])->create();
-    foreach (range(1, 6) as $number) {
-        orderWith(['UTMP02-03' => 10], ['order_number' => "3065{$number}", 'date_ordered' => "2026-10-0{$number}"]);
+test('the deliveries page shows 10 deliveries or waiting orders a page', function () {
+    Delivery::factory()->count(11)->sequence(fn ($sequence) => ['received_on' => sprintf('2026-10-%02d', $sequence->index + 1)])->create();
+    foreach (range(1, 11) as $number) {
+        orderWith(['UTMP02-03' => 10], ['order_number' => (string) (30650 + $number), 'date_ordered' => sprintf('2026-10-%02d', $number)]);
     }
 
     $this->actingAs($this->specialist);
     $this->get(route('deliveries.index', ['show' => 'received', 'period' => 'all']))->assertInertia(fn (Assert $page) => $page
-        ->has('deliveries.data', 5)
-        ->where('deliveries.data.0.received_on', '2026-10-06')
+        ->has('deliveries.data', 10)
+        ->where('deliveries.data.0.received_on', '2026-10-11')
         ->where('deliveries.last_page', 2));
     $this->get(route('deliveries.index', ['show' => 'received', 'period' => 'all', 'page' => 2]))->assertInertia(fn (Assert $page) => $page
         ->has('deliveries.data', 1)
         ->where('deliveries.data.0.received_on', '2026-10-01'));
     $this->get(route('deliveries.index', ['page' => 2]))->assertInertia(fn (Assert $page) => $page
         ->has('waitingOrders.data', 1)
-        ->where('waitingOrders.data.0.order_number', '30656'));
+        ->where('waitingOrders.data.0.order_number', '30661'));
 });
 
 test('the cashier cannot see or record deliveries (the Specialist and the School Admin can)', function () {

@@ -1,4 +1,6 @@
 import { History, X } from 'lucide-react';
+import { LINE_BUTTON } from '@/components/new-look';
+import { cn } from '@/lib/utils';
 
 /**
  * Said at the top of a long form when what was typed before (and not yet
@@ -7,10 +9,44 @@ import { History, X } from 'lucide-react';
 export default function DraftRestoredNotice({
     onDiscard,
     onDismiss,
+    newLook = false,
 }: {
     onDiscard: () => void;
     onDismiss: () => void;
+    newLook?: boolean;
 }) {
+    if (newLook) {
+        return (
+            <div
+                role="status"
+                className="flex flex-wrap items-center gap-2 rounded-xl bg-blue-50 px-3.5 py-2 text-sm text-[#16397f]"
+            >
+                <History size={16} className="shrink-0" />
+                <p className="min-w-0 flex-1">
+                    <b className="font-semibold">
+                        Your unsaved changes were restored.
+                    </b>{' '}
+                    Review them, then save.
+                </p>
+                <button
+                    type="button"
+                    onClick={onDiscard}
+                    className={cn(LINE_BUTTON, 'h-8 px-3 text-[13px]')}
+                >
+                    Discard changes
+                </button>
+                <button
+                    type="button"
+                    onClick={onDismiss}
+                    aria-label="Close this note"
+                    className="flex size-8 items-center justify-center rounded-lg transition hover:bg-blue-100"
+                >
+                    <X size={16} />
+                </button>
+            </div>
+        );
+    }
+
     return (
         <div
             role="status"

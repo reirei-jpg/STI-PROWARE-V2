@@ -58,6 +58,7 @@ export function useRecordDelivery(
     // Leaving with counts typed asks first (the draft keeps them).
     const unsaved = useUnsavedChanges(form.isDirty && !form.processing, {
         discardDraft: draft.discard,
+        newLook: true,
     });
 
     const rows = useMemo(() => groups.flatMap((group) => group.rows), [groups]);
@@ -157,23 +158,22 @@ export function useRecordDelivery(
     // Kept exactly as typed (".5", "-1", letters): anything but a whole
     // number, or more than is left, turns the box red (rowProblem) and Save
     // stays off, instead of being changed behind the Specialist's back.
-    const setRowQuantity = (row: WaitingItemRow, value: string) =>
+    // Typing again clears the server's refusal of the old number.
+    const setRowQuantity = (row: WaitingItemRow, value: string) => {
         setData('quantities', {
             ...data.quantities,
             [row.purchase_order_item_id]: value.slice(0, 12),
         });
 
-    /** "Everything arrived": what is left of every row arrived. */
-    const fillAll = () =>
-        setData(
-            'quantities',
-            Object.fromEntries(
-                rows.map((row) => [
-                    row.purchase_order_item_id,
-                    String(row.quantity_remaining),
-                ]),
-            ),
-        );
+        const refused = `items.${rows.indexOf(row)}.quantity_received`;
+
+        if (errors[refused] || errors.items) {
+            form.clearErrors(
+                refused as keyof DeliveryForm,
+                'items' as keyof DeliveryForm,
+            );
+        }
+    };
 
     /**
      * Save the delivery. From a purchase order's popup it stays on that
@@ -226,7 +226,6 @@ export function useRecordDelivery(
         piecesIntoStock,
         notLinkedReceived,
         setRowQuantity,
-        fillAll,
         submit,
     };
 }
