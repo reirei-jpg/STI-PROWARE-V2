@@ -160,3 +160,21 @@
         font-size: 87.5%;
     }
 }
+
+/* The check of PaidCheck draws itself once, after its circle has popped in. */
+@media (prefers-reduced-motion: no-preference) {
+    .paid-check-line {
+        stroke-dasharray: 1;
+        animation: paid-check-draw 0.35s 0.2s ease-out backwards;
+    }
+
+    @keyframes paid-check-draw {
+        from {
+            stroke-dashoffset: 1;
+        }
+
+        to {
+            stroke-dashoffset: 0;
+        }
+    }
+}

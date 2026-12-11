@@ -2,7 +2,6 @@ import { Head, useForm } from '@inertiajs/react';
 import {
     Ban,
     Banknote,
-    Check,
     LoaderCircle,
     SearchX,
     Smartphone,
@@ -15,6 +14,7 @@ import CashierController from '@/actions/App/Http/Controllers/CashierController'
 import BuyerCircle from '@/components/buyer-circle';
 import ConfirmDialog from '@/components/confirm-dialog';
 import InputError from '@/components/input-error';
+import PaidCheck from '@/components/paid-check';
 import SlipScanBox from '@/components/slip-scan-box';
 import StaffTag from '@/components/staff-tag';
 import {
@@ -84,7 +84,7 @@ const statusBadges: Record<string, { label: string; tone: string }> = {
     },
     'order:picked_up': {
         label: 'Released',
-        tone: 'bg-emerald-100 text-emerald-700',
+        tone: 'bg-green-100 text-green-700',
     },
     'order:cancelled': {
         label: 'Cancelled',
@@ -97,7 +97,7 @@ const statusBadges: Record<string, { label: string; tone: string }> = {
     'preorder:paid': { label: 'Paid', tone: 'bg-blue-100 text-blue-700' },
     'preorder:released': {
         label: 'Released',
-        tone: 'bg-emerald-100 text-emerald-700',
+        tone: 'bg-green-100 text-green-700',
     },
     'preorder:not_paid': {
         label: 'Not Paid',
@@ -435,27 +435,24 @@ function PaidSide({ result }: { result: CashierResult }) {
     const note = released
         ? 'The items have been released to the buyer.'
         : result.kind === 'order'
-          ? 'The items are reserved. The buyer picks them up at the PROWARE office.'
-          : 'The preorder can no longer be changed or cancelled. The buyer gets the items once they arrive.';
+          ? 'The items are reserved for pickup at the PROWARE office.'
+          : 'The buyer gets the items once they arrive.';
 
     return (
         <>
-            <div className="flex items-center gap-4">
-                <span className="flex size-13.5 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-emerald-400 to-emerald-600 text-white shadow-[0_8px_18px_-6px_rgba(5,150,105,0.6)]">
-                    <Check size={28} />
-                </span>
-                <div>
-                    <p className="text-sm font-black text-emerald-700">Paid</p>
-                    <p
-                        data-test="paid-amount"
-                        className="text-[32px] leading-tight font-black tracking-tight text-slate-900"
-                    >
-                        {formatPeso(
-                            payment?.amount_centavos ??
-                                result.slip.total_centavos,
-                        )}
-                    </p>
-                </div>
+            <div className="flex flex-col items-center text-center">
+                <PaidCheck />
+                <p className="mt-2 text-base font-black text-green-700">
+                    Payment Successful
+                </p>
+                <p
+                    data-test="paid-amount"
+                    className="text-[32px] leading-tight font-black tracking-tight text-slate-900"
+                >
+                    {formatPeso(
+                        payment?.amount_centavos ?? result.slip.total_centavos,
+                    )}
+                </p>
             </div>
 
             {payment ? (
@@ -485,9 +482,7 @@ function PaidSide({ result }: { result: CashierResult }) {
                         </PaidRow>
                     )}
                     <PaidRow label="Recorded by">
-                        {payment.cashier ?? '—'}
-                    </PaidRow>
-                    <PaidRow label="Date">
+                        {payment.cashier ?? '—'} ·{' '}
                         {formatDateTime(payment.paid_at)}
                     </PaidRow>
                 </dl>
@@ -499,7 +494,7 @@ function PaidSide({ result }: { result: CashierResult }) {
                 )
             )}
 
-            <p className="mt-auto rounded-[14px] bg-emerald-100 px-4 py-3 text-sm font-bold text-emerald-800">
+            <p className="mt-auto rounded-[14px] bg-green-100 px-4 py-2.5 text-center text-sm font-bold text-green-800">
                 {note}
             </p>
         </>
@@ -691,7 +686,7 @@ function PaymentForm({
                                             );
                                             form.clearErrors('amount_received');
                                         }}
-                                        className="rounded-full bg-emerald-100 px-3 py-1 text-[13px] font-black whitespace-nowrap text-emerald-800 transition hover:bg-emerald-200 active:scale-[0.98]"
+                                        className="rounded-full bg-green-100 px-3 py-1 text-[13px] font-black whitespace-nowrap text-green-800 transition hover:bg-green-200 active:scale-[0.98]"
                                     >
                                         Exact amount
                                     </button>
@@ -730,7 +725,7 @@ function PaymentForm({
                                         'mt-auto flex h-11.5 items-center overflow-hidden rounded-[14px] px-4 text-lg font-black whitespace-nowrap',
                                         received !== null &&
                                             cashProblem === null
-                                            ? 'bg-emerald-100 text-emerald-800'
+                                            ? 'bg-green-100 text-green-800'
                                             : 'bg-slate-200/60 text-slate-400',
                                     )}
                                 >
@@ -827,10 +822,8 @@ function PaymentForm({
                             'inline-flex h-12.5 w-full items-center justify-center gap-2 text-base shadow-[0_12px_24px_-12px_rgba(15,42,99,0.8)] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none disabled:active:scale-100',
                         )}
                     >
-                        {form.processing ? (
+                        {form.processing && (
                             <LoaderCircle size={19} className="animate-spin" />
-                        ) : (
-                            <Check size={19} />
                         )}
                         Mark as Paid
                     </button>
@@ -920,19 +913,21 @@ function UndoPayment({
 
     return (
         <>
-            <button
-                type="button"
-                onClick={() => setOpen(true)}
-                data-test="undo-payment"
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border border-red-300 bg-red-50 px-4 text-sm font-black text-red-700 transition hover:bg-red-100 active:scale-[0.98]"
-            >
-                <Undo2 size={17} />
-                Undo payment
-            </button>
-            <p className="-mt-1 text-center text-[13px] font-semibold text-slate-500">
-                Recorded by mistake? It can be undone today, before{' '}
-                {isOrder ? 'release' : 'the items arrive'}.
-            </p>
+            <div className="flex items-center justify-between gap-4">
+                <p className="text-[13px] leading-tight font-semibold text-slate-500">
+                    Recorded by mistake? It can be undone today, before{' '}
+                    {isOrder ? 'release' : 'the items arrive'}.
+                </p>
+                <button
+                    type="button"
+                    onClick={() => setOpen(true)}
+                    data-test="undo-payment"
+                    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full border border-red-300 bg-red-50 px-4 text-sm font-black text-red-700 transition hover:bg-red-100 active:scale-[0.98]"
+                >
+                    <Undo2 size={17} />
+                    Undo payment
+                </button>
+            </div>
 
             <Dialog
                 open={open}
