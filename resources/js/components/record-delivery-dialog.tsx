@@ -360,6 +360,7 @@ function DeliveryForm({
                     <Field
                         label={
                             <RequiredLabel
+                                starOnly
                                 required={
                                     data.sales_invoice_number.trim() === ''
                                 }
@@ -395,6 +396,7 @@ function DeliveryForm({
                     <Field
                         label={
                             <RequiredLabel
+                                starOnly
                                 required={
                                     data.delivery_receipt_number.trim() === ''
                                 }
@@ -454,6 +456,7 @@ function DeliveryForm({
                                     <Heading right>Left to receive</Heading>
                                     <Heading right>
                                         <RequiredLabel
+                                            starOnly
                                             required={receivedNeeded}
                                         >
                                             Received now
@@ -720,9 +723,7 @@ function Field({
 }) {
     return (
         <label className="grid content-start gap-1.5">
-            <span className="text-sm font-medium [&_span_span]:font-normal">
-                {label}
-            </span>
+            <span className="text-sm font-medium">{label}</span>
             {children}
             <InputError className="text-[13px]" message={error} />
         </label>
@@ -739,7 +740,7 @@ function Heading({
     return (
         <th
             className={cn(
-                'px-3.5 py-2.25 text-[13px] font-medium whitespace-nowrap text-slate-500 [&_span_span]:font-normal',
+                'px-3.5 py-2.25 text-[13px] font-medium whitespace-nowrap text-slate-500',
                 right ? 'text-right' : 'text-left',
             )}
         >

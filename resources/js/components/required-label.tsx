@@ -8,9 +8,12 @@ import { cn } from '@/lib/utils';
  */
 export default function RequiredLabel({
     required = true,
+    starOnly = false,
     children,
 }: {
     required?: boolean;
+    /** Only the red star is shown; the word is still read out. */
+    starOnly?: boolean;
     children: ReactNode;
 }) {
     if (!required) {
@@ -23,8 +26,14 @@ export default function RequiredLabel({
                 *
             </span>
             {children}
-            <span className="ml-1.5 text-xs font-bold text-red-600 normal-case">
-                required
+            <span
+                className={
+                    starOnly
+                        ? 'sr-only'
+                        : 'ml-1.5 text-xs font-bold text-red-600 normal-case'
+                }
+            >
+                {starOnly ? ' required' : 'required'}
             </span>
         </span>
     );
