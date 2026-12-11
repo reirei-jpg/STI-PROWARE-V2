@@ -94,14 +94,22 @@ export function WindowFailed({
 /** A table in a window, in its own box with round corners. */
 export function WindowTable({
     headings,
+    className,
     children,
 }: {
     headings: ReactNode;
+    /** e.g. its least width, when it has many columns. */
+    className?: string;
     children: ReactNode;
 }) {
     return (
         <div className="overflow-x-auto rounded-[14px] border border-slate-200">
-            <table className="w-full min-w-130 text-sm tabular-nums">
+            <table
+                className={cn(
+                    'w-full min-w-130 text-sm tabular-nums',
+                    className,
+                )}
+            >
                 <thead className="bg-slate-50">
                     <tr className="text-left text-[13px] text-slate-500 [&>th]:px-3.5 [&>th]:py-2.25 [&>th]:font-medium [&>th]:whitespace-nowrap">
                         {headings}

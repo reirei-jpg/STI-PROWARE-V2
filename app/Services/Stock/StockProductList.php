@@ -27,7 +27,9 @@ final class StockProductList
                 ->orWhereHas('variants', fn (Builder $variants) => $variants->whereLike('estore_item_code', "%{$term}%"))))
             ->orderBy('name')
             ->paginate($perPage)
-            ->withQueryString()
+            // Only the search: a window opened from a link (?product=) would
+            // open again on the next page.
+            ->appends(['search' => $search])
             ->through(self::row(...));
     }
 

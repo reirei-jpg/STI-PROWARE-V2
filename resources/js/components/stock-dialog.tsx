@@ -6,13 +6,10 @@ import {
     DialogDescription,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { formatUnits } from '@/lib/units';
-import type { StockProductRow } from '@/types';
 
 /**
- * The pop-ups of Stock In (1 Dec 2026): Stock Adjustments' View and Edit
- * and Stock History's View History share one look: the same width, header,
- * tables and footer.
+ * The pop-ups that still have the old look: the same width, header, tables
+ * and footer. The new look's are in new-look-window.
  */
 export const stockDialogClassName =
     'flex max-h-[92vh] flex-col gap-0 overflow-hidden rounded-3xl border-slate-200 p-0 sm:max-w-4xl [&>button:last-child]:hidden';
@@ -24,43 +21,7 @@ export const primaryButtonClassName =
     'inline-flex items-center gap-2 rounded-xl bg-[#0D6EFD] px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60';
 
 /**
- * The top: the pop-up's name above the product's (e.g. "Stock History" ·
- * "STI Department Shirt"), its item code, pieces on hand and variants, and
- * the close button.
- */
-export function StockDialogHeader({
-    icon,
-    label,
-    product,
-}: {
-    icon: LucideIcon;
-    label: string;
-    product: StockProductRow;
-}) {
-    return (
-        <StockDialogTop
-            icon={icon}
-            label={label}
-            title={product.name}
-            subtitle={
-                <>
-                    {product.item_code && (
-                        <span className="font-mono font-bold text-blue-700">
-                            {product.item_code}
-                            {' · '}
-                        </span>
-                    )}
-                    {formatUnits(product.stock, 'Piece')} on hand ·{' '}
-                    {product.variants_count}{' '}
-                    {product.variants_count === 1 ? 'variant' : 'variants'}
-                </>
-            }
-        />
-    );
-}
-
-/**
- * The same top for any Stock In pop-up: icon, small label, title (with an
+ * The top of a pop-up: icon, small label, title (with an
  * optional badge beside it, e.g. the order's status), line under it, close.
  */
 export function StockDialogTop({

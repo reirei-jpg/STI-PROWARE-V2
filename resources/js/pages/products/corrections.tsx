@@ -1,4 +1,4 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import {
     Boxes,
     CircleAlert,
@@ -7,19 +7,15 @@ import {
     LoaderCircle,
     Pencil,
     Save,
-    SearchX,
 } from 'lucide-react';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
 import StockCorrectionController from '@/actions/App/Http/Controllers/StockCorrectionController';
 import ConfirmDialog from '@/components/confirm-dialog';
 import InputError from '@/components/input-error';
 import {
-    BOX,
     LINE_BUTTON,
-    NothingHere,
     PageTop,
-    SearchBar,
     SOLID_BUTTON,
     StatusTag,
 } from '@/components/new-look';
@@ -32,20 +28,20 @@ import {
     WindowTable,
     WindowTop,
 } from '@/components/new-look-window';
-import Pagination from '@/components/pagination';
-import { TableScroll } from '@/components/panel';
 import { deliveryInputClasses } from '@/components/record-delivery-parts';
 import RequiredLabel from '@/components/required-label';
+import StockProductsBox, {
+    productSummary,
+} from '@/components/stock-products-box';
 import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
 import { useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 import { confirmLeave } from '@/lib/back-guard';
 import { priceInput, wholeNumberInput } from '@/lib/number-input';
-import { formatUnits } from '@/lib/units';
-import { cn, isSameSearch } from '@/lib/utils';
+import { counted, formatUnits } from '@/lib/units';
+import { cn } from '@/lib/utils';
 import { groupVariants } from '@/lib/variant-groups';
 import type {
     Paginated,
-    ProductStatus,
     ReorderView,
     StockCorrectionReasonOption,
     StockProduct,
@@ -76,24 +72,12 @@ type Loaded = {
     failed: boolean;
 };
 
-const SEARCH_LABEL = 'Search product or item code';
-
-const productTones: Record<ProductStatus, StatusTone> = {
-    draft: 'grey',
-    preorder: 'amber',
-    available: 'green',
-    on_sale: 'red',
-};
-
 const reorderTones: Record<ReorderView['status'], StatusTone> = {
     out_of_stock: 'red',
     reorder: 'amber',
     on_order: 'blue',
     ok: 'green',
 };
-
-const counted = (count: number, one: string, many: string) =>
-    `${count.toLocaleString('en-PH')} ${count === 1 ? one : many}`;
 
 /**
  * Stock In > Stock Adjustments (the new look, 11 Dec 2026, from the approved
@@ -111,44 +95,8 @@ export default function StockAdjustments({
     filters: { search: string | null };
     reasons: StockCorrectionReasonOption[];
 }) {
-    const { errors } = usePage<{ errors: Record<string, string> }>().props;
-    const [search, setSearch] = useState(filters.search ?? '');
-    const [searching, setSearching] = useState(false);
     const [opened, setOpened] = useState<Opened | null>(null);
     const [loaded, setLoaded] = useState<Loaded | null>(null);
-    const firstRender = useRef(true);
-
-    const show = (typed: string) =>
-        router.get(
-            StockCorrectionController.index().url,
-            typed.trim() === '' ? {} : { search: typed.trim() },
-            {
-                preserveState: true,
-                preserveScroll: true,
-                replace: true,
-                onStart: () => setSearching(true),
-                onFinish: () => setSearching(false),
-            },
-        );
-
-    // Search as the user types, after a short pause.
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-
-            return;
-        }
-
-        if (isSameSearch(search, filters.search)) {
-            return;
-        }
-
-        const timer = window.setTimeout(() => show(search), 400);
-
-        return () => window.clearTimeout(timer);
-        // Only the typed search starts a new search.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
 
     const load = (productId: number) => {
         const finished = (details: ProductStockDetails | null) =>
@@ -202,65 +150,41 @@ export default function StockAdjustments({
             <div className="space-y-3.5">
                 <PageTop title="Stock Adjustments" />
 
-                <section className={BOX}>
-                    <div className="space-y-3 px-4.5 py-3">
-                        <SearchBar
-                            value={search}
-                            onChange={setSearch}
-                            loading={searching}
-                            found={
-                                isSameSearch(search, filters.search)
-                                    ? products.total
-                                    : null
-                            }
-                            maxLength={120}
-                            placeholder={SEARCH_LABEL}
-                            label={SEARCH_LABEL}
-                        />
-                        <InputError message={errors.search} />
-                    </div>
-
-                    <div
-                        aria-busy={searching}
-                        className={cn(
-                            'overflow-hidden rounded-b-[21px] border-t border-slate-200 transition-opacity',
-                            searching && 'pointer-events-none opacity-50',
-                        )}
-                    >
-                        {products.data.length === 0 ? (
-                            filters.search ? (
-                                <NothingHere
-                                    icon={SearchX}
-                                    title={`No products match "${filters.search}"`}
-                                    detail="Check the product name or item code typed."
-                                >
-                                    <button
-                                        type="button"
-                                        data-test="clear-search"
-                                        onClick={() => {
-                                            setSearch('');
-                                            show('');
-                                        }}
-                                        className={cn(
-                                            SOLID_BUTTON,
-                                            'mt-4 h-9 px-3.75 text-sm',
-                                        )}
-                                    >
-                                        Clear search
-                                    </button>
-                                </NothingHere>
-                            ) : (
-                                <NothingHere
-                                    icon={Boxes}
-                                    title="No products yet"
-                                    detail="A product appears here once it is added in All Products."
-                                />
-                            )
-                        ) : (
-                            <ProductList products={products} onOpen={open} />
-                        )}
-                    </div>
-                </section>
+                <StockProductsBox
+                    products={products}
+                    search={filters.search}
+                    address={StockCorrectionController.index().url}
+                    buttons={(product) => (
+                        <>
+                            <button
+                                type="button"
+                                data-test="edit"
+                                onClick={() => open(product, 'edit')}
+                                aria-label={`Edit the stock of ${product.name}`}
+                                className={cn(
+                                    SOLID_BUTTON,
+                                    'h-8 px-3 text-[13px]',
+                                )}
+                            >
+                                <Pencil size={14} />
+                                Edit
+                            </button>
+                            <button
+                                type="button"
+                                data-test="view"
+                                onClick={() => open(product, 'view')}
+                                aria-label={`View the stock of ${product.name}`}
+                                className={cn(
+                                    LINE_BUTTON,
+                                    'h-8 px-3 text-[13px]',
+                                )}
+                            >
+                                <Eye size={14} />
+                                <span className="hidden sm:inline">View</span>
+                            </button>
+                        </>
+                    )}
+                />
             </div>
 
             <ViewDialog
@@ -285,147 +209,6 @@ export default function StockAdjustments({
 }
 
 StockAdjustments.layout = { newLook: true };
-
-/** The products with their stock; the buttons stay in view on a small screen. */
-function ProductList({
-    products,
-    onOpen,
-}: {
-    products: Paginated<StockProductRow>;
-    onOpen: (product: StockProductRow, mode: Opened['mode']) => void;
-}) {
-    return (
-        <>
-            <TableScroll
-                stickyActions
-                className="max-h-none [&_tbody_td:last-child]:shadow-none [&_tbody_tr:hover_td:last-child]:bg-slate-50 [&_thead_th]:shadow-none"
-            >
-                <table className="w-full min-w-180 text-sm tabular-nums">
-                    <thead>
-                        <tr className="text-left text-[13px] text-slate-500 [&>th]:px-3.5 [&>th]:py-2.25 [&>th]:font-medium [&>th]:whitespace-nowrap [&>th:first-child]:pl-4.5 [&>th:last-child]:pr-4.5">
-                            <th>Product</th>
-                            <th>Status</th>
-                            <th>Variants</th>
-                            <th className="text-right">Stock on Hand</th>
-                            <th>
-                                <span className="sr-only">Actions</span>
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {products.data.map((product) => (
-                            <ProductLine
-                                key={product.id}
-                                product={product}
-                                onOpen={(mode) => onOpen(product, mode)}
-                            />
-                        ))}
-                    </tbody>
-                </table>
-            </TableScroll>
-            <Pagination pagination={products} itemName="products" />
-        </>
-    );
-}
-
-/** One product: its name and code, status, variants, pieces, and its buttons. */
-function ProductLine({
-    product,
-    onOpen,
-}: {
-    product: StockProductRow;
-    onOpen: (mode: Opened['mode']) => void;
-}) {
-    const isOut = product.stock <= 0;
-
-    return (
-        <tr
-            data-test="product-row"
-            className="border-t border-slate-200 transition hover:bg-slate-50 [&>td]:px-3.5 [&>td]:py-2.25 [&>td:first-child]:pl-4.5 [&>td:last-child]:pr-4.5"
-        >
-            <td>
-                <span className="block font-semibold">{product.name}</span>
-                {product.item_code && (
-                    <span className="block text-[13px] whitespace-nowrap text-slate-500">
-                        {product.item_code}
-                    </span>
-                )}
-            </td>
-            <td>
-                <StatusTag tone={isOut ? 'red' : productTones[product.status]}>
-                    {isOut ? 'Out of stock' : product.status_label}
-                </StatusTag>
-            </td>
-            <td className="whitespace-nowrap">
-                {counted(product.variants_count, 'variant', 'variants')}
-            </td>
-            <td className="text-right whitespace-nowrap">
-                <span
-                    className={cn(
-                        'block font-semibold',
-                        isOut && 'text-red-700',
-                    )}
-                >
-                    {formatUnits(product.stock, 'Piece')}
-                </span>
-                {!isOut &&
-                    (product.out_of_stock > 0 || product.reorder > 0) && (
-                        <span className="block text-[13px] font-medium">
-                            {product.out_of_stock > 0 && (
-                                <span className="text-red-700">
-                                    {product.out_of_stock} out
-                                </span>
-                            )}
-                            {product.out_of_stock > 0 &&
-                                product.reorder > 0 && (
-                                    <span className="text-slate-400"> · </span>
-                                )}
-                            {product.reorder > 0 && (
-                                <span className="text-amber-700">
-                                    {product.reorder} low
-                                </span>
-                            )}
-                        </span>
-                    )}
-            </td>
-            <td>
-                <div className="flex justify-end gap-2">
-                    <button
-                        type="button"
-                        data-test="edit"
-                        onClick={() => onOpen('edit')}
-                        aria-label={`Edit the stock of ${product.name}`}
-                        className={cn(SOLID_BUTTON, 'h-8 px-3 text-[13px]')}
-                    >
-                        <Pencil size={14} />
-                        Edit
-                    </button>
-                    <button
-                        type="button"
-                        data-test="view"
-                        onClick={() => onOpen('view')}
-                        aria-label={`View the stock of ${product.name}`}
-                        className={cn(LINE_BUTTON, 'h-8 px-3 text-[13px]')}
-                    >
-                        <Eye size={14} />
-                        <span className="hidden sm:inline">View</span>
-                    </button>
-                </div>
-            </td>
-        </tr>
-    );
-}
-
-/** "PR43S01-01 · 11 pcs on hand · 3 variants", under a window's title. */
-function productSummary(product: StockProductRow): string {
-    return [
-        product.item_code,
-        `${formatUnits(product.stock, 'Piece')} on hand`,
-        counted(product.variants_count, 'variant', 'variants'),
-    ]
-        .filter(Boolean)
-        .join(' · ');
-}
 
 /** A size or color's name; the product's name when it has none. */
 function variantName(details: ProductStockDetails, variant: StockVariant) {
