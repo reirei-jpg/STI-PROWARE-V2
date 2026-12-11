@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\UserRole;
 use App\Http\Requests\FilterAdminDashboardRequest;
 use App\Services\Auth\SignInLock;
 use App\Services\Dashboard\SchoolAdminDashboard;
@@ -34,15 +33,18 @@ class DashboardController extends Controller
             return to_route('cashier.index');
         }
 
-        $isSpecialist = $user?->role === UserRole::Specialist;
+        if ($user?->isSchoolAdmin()) {
+            return Inertia::render('school-admin/dashboard', [
+                'overview' => SchoolAdminDashboard::all(),
+                // They unlock the Specialist's or the cashier's account, locked after 5 wrong passwords.
+                'lockedAccounts' => SignInLock::lockedFor($user),
+            ]);
+        }
 
         return Inertia::render('dashboard', [
-            'today' => $isSpecialist ? SpecialistDashboard::today() : null,
-            'salesGraph' => $isSpecialist ? SpecialistDashboard::salesGraph($request->salesPeriod()) : null,
-            'stockCards' => $isSpecialist ? $stockCards->all() : null,
-            'overview' => $user?->role === UserRole::SchoolAdmin ? SchoolAdminDashboard::all() : null,
-            // The School Admin unlocks the Specialist's account, locked after 5 wrong passwords.
-            'lockedAccounts' => $user?->role === UserRole::SchoolAdmin ? SignInLock::lockedFor($user) : [],
+            'today' => SpecialistDashboard::today(),
+            'salesGraph' => SpecialistDashboard::salesGraph($request->salesPeriod()),
+            'stockCards' => $stockCards->all(),
         ]);
     }
 }

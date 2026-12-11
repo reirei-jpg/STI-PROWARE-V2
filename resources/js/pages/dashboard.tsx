@@ -23,14 +23,13 @@ import StockCorrectionController from '@/actions/App/Http/Controllers/StockCorre
 import DashboardSalesGraph from '@/components/dashboard-sales-graph';
 import type { SalesGraphData } from '@/components/dashboard-sales-graph';
 import PageHeader from '@/components/page-header';
-import SchoolAdminOverview from '@/components/school-admin-overview';
-import type { SchoolAdminOverviewData } from '@/components/school-admin-overview';
 import StatusCard from '@/components/status-card';
 import type { StatusCardTone } from '@/components/status-card';
 import StockCards from '@/components/stock-cards';
 import type { StockCardsData } from '@/components/stock-cards';
+import { greeting } from '@/lib/dates';
 import { cn } from '@/lib/utils';
-import type { Auth, LockedAccount } from '@/types';
+import type { Auth } from '@/types';
 
 type TodayCounts = {
     orders_today: number;
@@ -48,67 +47,39 @@ type QuickAction = {
 };
 
 /**
- * The staff dashboard. The Specialist's (6 Dec 2026, the user's approved
- * picture): Quick Actions, Today, the Sales graph and the Highlights. The
- * School Admin's monitors the eStore orders (SchoolAdminOverview).
+ * The Specialist's dashboard (6 Dec 2026, the user's approved picture):
+ * Quick Actions, Today, the Sales graph and the Highlights. The School Admin
+ * has their own (school-admin/dashboard).
  */
 export default function Dashboard({
     today: todayCounts,
     salesGraph,
-    overview,
     stockCards,
-    lockedAccounts,
 }: {
-    /** The Specialist's order counts for today; null for the School Admin. */
-    today: TodayCounts | null;
-    /** The Specialist's sales graph; null for the School Admin. */
-    salesGraph: SalesGraphData | null;
-    overview: SchoolAdminOverviewData | null;
-    /** The Highlights (reorder, best seller, top buyer, preorders); null for the School Admin. */
-    stockCards: StockCardsData | null;
-    /** For the School Admin: the Specialist's or the cashier's account when locked. */
-    lockedAccounts: LockedAccount[];
+    /** The order counts for today. */
+    today: TodayCounts;
+    salesGraph: SalesGraphData;
+    /** The Highlights (reorder, best seller, top buyer, preorders). */
+    stockCards: StockCardsData;
 }) {
     const { auth, menu_counts: counts } = usePage<{
         auth: Auth;
         menu_counts: Record<string, number> | null;
     }>().props;
     const firstName = auth.user.name.split(' ')[0];
-    const isSpecialist = todayCounts !== null;
 
-    // The Specialist's dashboard checks every 30 seconds for new orders,
-    // sales, the badges and notices (the bell), without reloading the page.
-    usePoll(
-        30000,
-        {
-            only: [
-                'today',
-                'salesGraph',
-                'stockCards',
-                'menu_counts',
-                'notifications',
-            ],
-        },
-        { autoStart: isSpecialist },
-    );
+    // Checks every 30 seconds for new orders, sales, the badges and notices
+    // (the bell), without reloading the page.
+    usePoll(30000, {
+        only: [
+            'today',
+            'salesGraph',
+            'stockCards',
+            'menu_counts',
+            'notifications',
+        ],
+    });
 
-    if (todayCounts === null || salesGraph === null || stockCards === null) {
-        return overview === null ? null : (
-            <SchoolAdminOverview
-                firstName={firstName}
-                overview={overview}
-                lockedAccounts={lockedAccounts}
-            />
-        );
-    }
-
-    const hour = new Date().getHours();
-    const greeting =
-        hour < 12
-            ? 'Good morning'
-            : hour < 18
-              ? 'Good afternoon'
-              : 'Good evening';
     const todayText = new Intl.DateTimeFormat('en-PH', {
         weekday: 'long',
         month: 'long',
@@ -185,7 +156,7 @@ export default function Dashboard({
 
             <div className="space-y-5">
                 <PageHeader
-                    title={`${greeting}, ${firstName}`}
+                    title={`${greeting()}, ${firstName}`}
                     description={`${todayText} · Orders, sales and stock`}
                 />
 

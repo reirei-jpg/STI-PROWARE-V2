@@ -30,21 +30,10 @@ import PaymentListDialog from '@/components/payment-list-dialog';
 import type { PaymentListRequest } from '@/components/payment-list-dialog';
 import SlipScanBox from '@/components/slip-scan-box';
 import StaffTag from '@/components/staff-tag';
-import { daysWaiting, todayIso } from '@/lib/dates';
+import { daysWaiting, greeting, todayIso } from '@/lib/dates';
 import { formatDateOrdered, formatPeso, receiptCount } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Auth, AwaitingRow, PaymentRow, PaymentTotals } from '@/types';
-
-/** "Good morning", "Good afternoon" or "Good evening", by the clock of the computer. */
-function greeting(): string {
-    const hour = new Date().getHours();
-
-    return hour < 12
-        ? 'Good morning'
-        : hour < 18
-          ? 'Good afternoon'
-          : 'Good evening';
-}
 
 /**
  * What the cashier sees on opening the account (the new look, 11 Dec 2026,

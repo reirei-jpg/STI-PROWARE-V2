@@ -1,8 +1,9 @@
 import { router, usePage } from '@inertiajs/react';
-import { BellRing, LoaderCircle, X } from 'lucide-react';
+import { Bell, BellRing, LoaderCircle, X } from 'lucide-react';
 import { useState } from 'react';
 import PurchaseOrderReminderController from '@/actions/App/Http/Controllers/PurchaseOrderReminderController';
 import InputError from '@/components/input-error';
+import { LINE_BUTTON, SOLID_BUTTON } from '@/components/new-look';
 import {
     Dialog,
     DialogClose,
@@ -42,7 +43,7 @@ export default function RemindSpecialist({
     order: ReminderOrder;
     onSent?: () => void;
     className?: string;
-    /** In a short table row: only a small Remind button. */
+    /** In a row of the School Admin's dashboard: only a small Remind button, in the new look. */
     compact?: boolean;
 }) {
     const { auth } = usePage().props;
@@ -90,12 +91,14 @@ export default function RemindSpecialist({
                         setError(null);
                         setOpen(true);
                     }}
-                    className={cn(
-                        'inline-flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 text-sm font-black whitespace-nowrap text-red-700 transition hover:bg-red-100',
-                        compact ? 'h-9 px-3' : 'h-10 px-3.5',
-                    )}
+                    data-test="remind"
+                    className={
+                        compact
+                            ? cn(SOLID_BUTTON, 'h-8 gap-1.5 px-3 text-[13.5px]')
+                            : 'inline-flex h-10 items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 text-sm font-black whitespace-nowrap text-red-700 transition hover:bg-red-100'
+                    }
                 >
-                    {!compact && <BellRing size={16} />}
+                    {compact ? <Bell size={14} /> : <BellRing size={16} />}
                     {compact ? 'Remind' : 'Remind Specialist'}
                 </button>
             )}
@@ -111,10 +114,20 @@ export default function RemindSpecialist({
             )}
 
             <Dialog open={open} onOpenChange={setOpen}>
-                <DialogContent className="gap-0 overflow-hidden rounded-3xl border-slate-200 p-0 sm:max-w-lg [&>button:last-child]:hidden">
+                <DialogContent
+                    className={cn(
+                        'gap-0 overflow-hidden border-slate-200 p-0 sm:max-w-lg [&>button:last-child]:hidden',
+                        compact ? 'rounded-[22px]' : 'rounded-3xl',
+                    )}
+                >
                     <div className="flex items-start justify-between gap-4 px-6 pt-5">
                         <div>
-                            <DialogTitle className="text-lg font-black text-slate-900">
+                            <DialogTitle
+                                className={cn(
+                                    'text-lg text-slate-900',
+                                    compact ? 'font-semibold' : 'font-black',
+                                )}
+                            >
                                 Remind the Specialist?
                             </DialogTitle>
                             <DialogDescription className="mt-1 text-sm text-slate-600">
@@ -145,14 +158,28 @@ export default function RemindSpecialist({
                     </div>
 
                     <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50/60 px-6 py-3">
-                        <DialogClose className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50">
+                        <DialogClose
+                            className={
+                                compact
+                                    ? cn(LINE_BUTTON, 'h-9.5 px-4 text-sm')
+                                    : 'rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50'
+                            }
+                        >
                             Cancel
                         </DialogClose>
                         <button
                             type="button"
                             onClick={send}
                             disabled={sending}
-                            className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-black text-white transition hover:bg-red-700 disabled:opacity-60"
+                            data-test="send-reminder"
+                            className={
+                                compact
+                                    ? cn(
+                                          SOLID_BUTTON,
+                                          'h-9.5 px-4 text-sm disabled:opacity-60',
+                                      )
+                                    : 'inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-black text-white transition hover:bg-red-700 disabled:opacity-60'
+                            }
                         >
                             {sending ? (
                                 <LoaderCircle
