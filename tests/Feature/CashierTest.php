@@ -499,7 +499,7 @@ test('Pending Payment lists who still has to pay, the oldest first, and finds th
     $this->get(route('cashier.awaiting.index', ['search' => '999888']))->assertInertia(fn (Assert $page) => $page->where('pending.total', 1));
     $this->get(route('cashier.awaiting.index', ['search' => strtolower((string) $first->number)]))->assertInertia(fn (Assert $page) => $page->where('pending.data.0.number', $first->number));
     $this->get(route('cashier.awaiting.index', ['search' => str_repeat('x', 101)]))->assertInertiaFlash('toast.message', 'The search may not be longer than 100 characters. The list is shown without its filters.');
-    $this->get(route('cashier.awaiting.index', ['show' => 'paid']))->assertInertiaFlash('toast.message', 'Choose All Pending, Orders or Preorder Slips. The list is shown without its filters.');
+    $this->get(route('cashier.awaiting.index', ['show' => 'paid']))->assertInertiaFlash('toast.message', 'Choose All, Orders or Preorder Slips. The list is shown without its filters.');
 });
 
 test('Pending Payment lists orders and preorder slips together, the longest waiting first; the cards show only orders or only preorder slips, with how much to collect', function () {

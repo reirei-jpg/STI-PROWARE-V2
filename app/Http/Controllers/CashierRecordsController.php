@@ -34,7 +34,7 @@ class CashierRecordsController extends Controller
             'show' => ['nullable', 'string', Rule::in(CashierRecords::PENDING_SHOWS)],
         ], [
             'search.max' => 'The search may not be longer than 100 characters.',
-            'show.in' => 'Choose All Pending, Orders or Preorder Slips.',
+            'show.in' => 'Choose All, Orders or Preorder Slips.',
         ]);
         $search = trim((string) ($filters['search'] ?? ''));
         $show = (string) ($filters['show'] ?? 'all');

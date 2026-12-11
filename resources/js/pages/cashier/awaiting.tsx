@@ -1,21 +1,22 @@
 import { Head, Link, router } from '@inertiajs/react';
-import type { LucideIcon } from 'lucide-react';
 import {
     Banknote,
-    ClipboardList,
-    Hourglass,
+    ClipboardCheck,
+    LoaderCircle,
     Search,
-    ShoppingBag,
+    SearchX,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import CashierController from '@/actions/App/Http/Controllers/CashierController';
 import CashierRecordsController from '@/actions/App/Http/Controllers/CashierRecordsController';
-import PageHeader from '@/components/page-header';
+import BuyerCircle from '@/components/buyer-circle';
 import Pagination from '@/components/pagination';
-import Panel, { TableHeading, TableScroll } from '@/components/panel';
 import StaffTag from '@/components/staff-tag';
+import { NAVY_BUTTON, SOFT_BOX } from '@/lib/cashier-look';
 import { daysWaiting } from '@/lib/dates';
-import { formatDateOrdered, formatDateTime, formatPeso } from '@/lib/format';
+import { formatDateOrdered, formatPeso } from '@/lib/format';
 import { cn, isSameSearch } from '@/lib/utils';
 import type { AwaitingRow, Paginated } from '@/types';
 
@@ -29,60 +30,26 @@ type Summary = {
     slips_centavos: number;
 };
 
-/** The cards that choose the list, each in its own colour with its own icon. */
-const cards: {
-    value: Show;
-    label: string;
-    icon: LucideIcon;
-    tone: string;
-    iconBox: string;
-    chosen: string;
-}[] = [
-    {
-        value: 'all',
-        label: 'All Pending',
-        icon: Hourglass,
-        tone: 'text-slate-700',
-        iconBox: 'bg-slate-100',
-        chosen: 'border-slate-400 bg-slate-50 ring-2 ring-slate-200 hover:bg-slate-50',
-    },
-    {
-        value: 'orders',
-        label: 'Orders',
-        icon: ShoppingBag,
-        tone: 'text-amber-700',
-        iconBox: 'bg-amber-100',
-        chosen: 'border-amber-500 bg-amber-50 ring-2 ring-amber-100 hover:bg-amber-50',
-    },
+/** The buttons that choose the list, and what its rows are called. */
+const tabs: { value: Show; label: string; one: string; many: string }[] = [
+    { value: 'all', label: 'All', one: 'slip', many: 'slips' },
+    { value: 'orders', label: 'Orders', one: 'order', many: 'orders' },
     {
         value: 'slips',
         label: 'Preorder Slips',
-        icon: ClipboardList,
-        tone: 'text-blue-700',
-        iconBox: 'bg-blue-100',
-        chosen: 'border-blue-500 bg-blue-50 ring-2 ring-blue-100 hover:bg-blue-50',
+        one: 'preorder slip',
+        many: 'preorder slips',
     },
 ];
 
-const notes: Record<Show, string> = {
-    all: 'All orders and preorder slips not paid yet. First to pay, first served.',
-    orders: 'Orders placed and not paid yet. First to pay, first served.',
-    slips: 'Preorder slips not paid yet, for preorders still waiting for their items.',
-};
-
-const itemNames: Record<Show, string> = {
-    all: 'orders and preorder slips',
-    orders: 'orders',
-    slips: 'preorder slips',
-};
-
 /**
- * Pending Payment (new look 6 Dec 2026, from the approved picture): one
- * search box (slip number, buyer name or ID, for a buyer without the slip),
- * three cards that choose the list (All Pending, Orders, Preorder Slips,
- * each with how many and how much to collect), and one table of the orders
- * and preorder slips not paid yet, the longest waiting first. Record
- * Payment opens the slip, ready to collect.
+ * Pending Payment (the look of the slips since 11 Dec 2026, from the approved
+ * picture): one wide box with a navy top (how many slips are waiting and
+ * their total), the buttons All / Orders / Preorder Slips, one search box
+ * (slip number, buyer name or ID, for a buyer without the slip), and the
+ * orders and preorder slips not paid yet, the longest waiting first. Record
+ * Payment opens the slip. The words "to collect" are not used: buyers are
+ * not pressed to pay (at the user's word).
  */
 export default function PendingPayment({
     search: currentSearch,
@@ -96,6 +63,7 @@ export default function PendingPayment({
     summary: Summary;
 }) {
     const [search, setSearch] = useState(currentSearch);
+    const [loading, setLoading] = useState(false);
     const firstRender = useRef(true);
 
     const visit = (show: Show, typed: string) =>
@@ -105,7 +73,12 @@ export default function PendingPayment({
                 ...(show === 'all' ? {} : { show }),
                 ...(typed.trim() === '' ? {} : { search: typed.trim() }),
             },
-            { preserveState: true, replace: true },
+            {
+                preserveState: true,
+                replace: true,
+                onStart: () => setLoading(true),
+                onFinish: () => setLoading(false),
+            },
         );
 
     useEffect(() => {
@@ -134,118 +107,134 @@ export default function PendingPayment({
         orders: { count: summary.orders, centavos: summary.orders_centavos },
         slips: { count: summary.slips, centavos: summary.slips_centavos },
     };
+    const tab = tabs.find((one) => one.value === currentShow) ?? tabs[0];
+    const { count, centavos } = counts[tab.value];
+    const waiting = `${count.toLocaleString('en-PH')} ${count === 1 ? tab.one : tab.many}`;
 
     return (
         <>
             <Head title="Pending Payment" />
 
-            <div className="space-y-5">
-                <PageHeader
-                    title="Pending Payment"
-                    description="Orders and preorder slips not paid yet, the longest waiting first."
-                />
+            <section className={cn(SOFT_BOX, '-mt-3.5 overflow-hidden')}>
+                <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 bg-[linear-gradient(115deg,#0b1f4d_0%,#16397f_55%,#2160c9_100%)] px-5 py-3.5 text-white sm:px-7">
+                    <div>
+                        <h1 className="text-[21px] leading-snug font-black">
+                            Pending Payment
+                        </h1>
+                        <p
+                            data-test="pending-summary"
+                            className="text-[13.5px] font-semibold text-white/80"
+                        >
+                            {count === 0
+                                ? `No ${tab.many} are waiting.`
+                                : currentSearch !== ''
+                                  ? `${pending.total.toLocaleString('en-PH')} of ${waiting} found.`
+                                  : `${waiting} waiting.${count > 1 ? ' The longest waiting is first.' : ''}`}
+                        </p>
+                    </div>
+                    <div className="sm:text-right">
+                        <p className="text-[13px] font-bold text-white/80">
+                            Total
+                        </p>
+                        <p
+                            data-test="pending-total"
+                            className="text-[26px] leading-tight font-black whitespace-nowrap text-[#FFD400]"
+                        >
+                            {formatPeso(centavos)}
+                        </p>
+                    </div>
+                </header>
 
-                <section className="rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm">
-                    <label className="flex h-11 items-center gap-2 rounded-xl border border-slate-200 px-3 text-slate-400 focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100">
-                        <Search size={18} className="shrink-0" />
+                <div className="space-y-3 px-5 pt-4 pb-3 sm:px-7">
+                    <div
+                        role="group"
+                        aria-label="Show"
+                        className="inline-flex max-w-full overflow-x-auto rounded-full bg-slate-200/70 p-1"
+                    >
+                        {tabs.map(({ value, label }) => {
+                            const active = value === currentShow;
+
+                            return (
+                                <button
+                                    key={value}
+                                    type="button"
+                                    data-test={`tab-${value}`}
+                                    aria-pressed={active}
+                                    onClick={() =>
+                                        !active && visit(value, search)
+                                    }
+                                    className={cn(
+                                        'inline-flex h-9.5 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-black whitespace-nowrap transition outline-none focus-visible:ring-4 focus-visible:ring-blue-200 active:scale-[0.98] sm:gap-2 sm:px-4.5 sm:text-sm',
+                                        active
+                                            ? 'bg-[#16397f] text-white shadow-[0_6px_14px_-6px_rgba(15,42,99,0.6)]'
+                                            : 'text-slate-600 hover:bg-white hover:text-slate-900',
+                                    )}
+                                >
+                                    {label}
+                                    <span
+                                        className={cn(
+                                            'rounded-full px-2 py-px text-[12.5px]',
+                                            active
+                                                ? 'bg-white/20'
+                                                : 'bg-white text-slate-700',
+                                        )}
+                                    >
+                                        {counts[value].count.toLocaleString(
+                                            'en-PH',
+                                        )}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <label className="flex h-11 max-w-110 items-center gap-2.5 rounded-full bg-slate-100 px-4.5 text-slate-500 transition focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-400 hover:bg-slate-200/60 focus-within:hover:bg-white">
+                        {loading ? (
+                            <LoaderCircle
+                                size={18}
+                                className="shrink-0 animate-spin"
+                            />
+                        ) : (
+                            <Search size={18} className="shrink-0" />
+                        )}
                         <input
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
                             maxLength={100}
                             autoFocus
                             placeholder="Search a slip number, buyer name or ID"
-                            className="w-full min-w-0 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
+                            className="w-full min-w-0 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-500"
                             aria-label="Search pending payment"
                         />
                     </label>
-                </section>
+                </div>
 
-                <section className="grid gap-4 sm:grid-cols-3">
-                    {cards.map((card) => {
-                        const active = currentShow === card.value;
-                        const Icon = card.icon;
-
-                        return (
-                            <button
-                                key={card.value}
-                                type="button"
-                                data-test={`card-${card.value}`}
-                                // The chosen card clicked again shows them all.
-                                onClick={() =>
-                                    visit(
-                                        active ? 'all' : card.value,
-                                        currentSearch,
-                                    )
-                                }
-                                aria-pressed={active}
-                                className={cn(
-                                    'flex items-center justify-between gap-3 rounded-2xl border bg-white px-5 py-3 text-left shadow-sm transition hover:bg-slate-50',
-                                    active ? card.chosen : 'border-slate-200',
-                                )}
-                            >
-                                <span className="flex flex-col">
-                                    <span
-                                        className={cn(
-                                            'text-xs font-black tracking-wide uppercase',
-                                            card.tone,
-                                        )}
-                                    >
-                                        {card.label}
-                                    </span>
-                                    <span className="mt-0.5 text-2xl font-black tracking-tight text-slate-900">
-                                        {counts[
-                                            card.value
-                                        ].count.toLocaleString('en-PH')}
-                                    </span>
-                                    <span className="text-xs font-bold text-slate-500">
-                                        {formatPeso(
-                                            counts[card.value].centavos,
-                                        )}{' '}
-                                        to collect
-                                    </span>
-                                </span>
-                                <span
-                                    className={cn(
-                                        'flex size-10 shrink-0 items-center justify-center rounded-xl',
-                                        card.iconBox,
-                                        card.tone,
-                                    )}
-                                >
-                                    <Icon size={20} />
-                                </span>
-                            </button>
-                        );
-                    })}
-                </section>
-
-                <Panel>
-                    <p className="border-b border-slate-100 px-5 py-3 text-sm font-semibold text-slate-500">
-                        {notes[currentShow]}
-                    </p>
-
-                    {pending.data.length === 0 ? (
-                        <p className="px-6 py-10 text-center text-sm text-slate-500">
-                            {currentSearch !== ''
-                                ? `No ${itemNames[currentShow]} pending payment match "${currentSearch}".`
-                                : `No ${itemNames[currentShow]} are pending payment.`}
-                        </p>
-                    ) : (
-                        <TableScroll stickyActions>
-                            <table className="w-full">
-                                <thead className="bg-slate-50">
-                                    <tr>
-                                        <TableHeading>Slip</TableHeading>
-                                        <TableHeading>Buyer</TableHeading>
-                                        <TableHeading>For</TableHeading>
-                                        <TableHeading>Waiting</TableHeading>
-                                        <TableHeading align="right">
-                                            Amount Due
-                                        </TableHeading>
-                                        <TableHeading align="right">
+                <div
+                    aria-busy={loading}
+                    className={cn(
+                        'transition-opacity',
+                        loading && 'pointer-events-none opacity-50',
+                    )}
+                >
+                    {pending.data.length > 0 ? (
+                        <div className="overflow-x-auto pb-2">
+                            <table className="w-full min-w-215 text-sm">
+                                <thead>
+                                    <tr className="text-[13px] text-slate-500 [&>th]:px-2.5 [&>th]:py-2 [&>th]:font-bold">
+                                        <th className="pl-5! text-left sm:pl-7!">
+                                            Slip
+                                        </th>
+                                        <th className="text-left">Buyer</th>
+                                        <th className="text-left">Items</th>
+                                        <th className="text-left">Waiting</th>
+                                        <th className="text-right">
+                                            Amount due
+                                        </th>
+                                        <th className="sticky right-0 bg-white pr-5! sm:pr-7!">
                                             <span className="sr-only">
-                                                Record
+                                                Record Payment
                                             </span>
-                                        </TableHeading>
+                                        </th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -257,82 +246,151 @@ export default function PendingPayment({
                                     ))}
                                 </tbody>
                             </table>
-                        </TableScroll>
+                        </div>
+                    ) : currentSearch !== '' ? (
+                        <Nothing
+                            icon={SearchX}
+                            title={`No ${tab.many} match "${currentSearch}"`}
+                            detail="Check the slip number, buyer name or ID. A paid slip is in Payment History."
+                        >
+                            <button
+                                type="button"
+                                data-test="clear-search"
+                                onClick={() => {
+                                    setSearch('');
+                                    visit(currentShow, '');
+                                }}
+                                className={cn(
+                                    NAVY_BUTTON,
+                                    'mt-4 h-10 px-5 text-sm',
+                                )}
+                            >
+                                Clear search
+                            </button>
+                        </Nothing>
+                    ) : counts.all.count === 0 ? (
+                        <Nothing
+                            icon={ClipboardCheck}
+                            title="Everything is paid"
+                            detail="New orders and preorder slips will appear here until they are paid."
+                        />
+                    ) : (
+                        <Nothing
+                            icon={ClipboardCheck}
+                            title={`No ${tab.many} are waiting`}
+                            detail={`New ${tab.many} will appear here until they are paid.`}
+                        />
                     )}
-                    <Pagination
-                        pagination={pending}
-                        itemName={itemNames[currentShow]}
-                    />
-                </Panel>
-            </div>
+                    <Pagination pagination={pending} itemName={tab.many} />
+                </div>
+            </section>
         </>
     );
 }
 
-/** One slip not paid yet: number and kind, buyer and ID, what for, how long, amount, Record Payment. */
+/** One slip not paid yet: number and kind, buyer and ID, items, how long, amount, Record Payment. */
 function PendingRow({ row }: { row: AwaitingRow }) {
-    const days = row.since === null ? null : daysWaiting(row.since);
-
     return (
-        <tr className="border-t border-slate-100 transition hover:bg-slate-50/70">
-            <td className="px-5 py-3 whitespace-nowrap">
-                <span className="font-mono text-sm font-black text-blue-700">
+        <tr
+            data-test="pending-row"
+            className="group border-t border-slate-100 transition hover:bg-[#f5f8fe] [&>td]:h-16 [&>td]:px-2.5 [&>td]:py-2"
+        >
+            <td className="pl-5! whitespace-nowrap sm:pl-7!">
+                <span className="block text-[15px] font-black text-[#16397f]">
                     {row.number}
                 </span>
-                <span
-                    className={cn(
-                        'ml-2 rounded-full px-2 py-0.5 text-xs font-black',
-                        row.kind === 'order'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-blue-100 text-blue-700',
-                    )}
-                >
+                <span className="block text-[13px] text-slate-500">
                     {row.kind === 'order' ? 'Order' : 'Preorder'}
                 </span>
             </td>
-            <td className="px-5 py-3">
-                <span className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-slate-800">
-                    {row.buyer_name}
-                    {row.is_staff && <StaffTag />}
-                </span>
-                {row.buyer_id && (
-                    <span className="block text-xs text-slate-500">
-                        {row.buyer_id}
-                    </span>
-                )}
+            <td className="min-w-44">
+                <div className="flex items-center gap-3">
+                    <BuyerCircle name={row.buyer_name} />
+                    <div className="min-w-0">
+                        <p className="flex flex-wrap items-center gap-1.5 text-[15px] leading-snug font-black text-slate-900">
+                            {row.buyer_name}
+                            {row.is_staff && <StaffTag />}
+                        </p>
+                        {row.buyer_id && (
+                            <p className="text-[13px] text-slate-500">
+                                {row.buyer_id}
+                            </p>
+                        )}
+                    </div>
+                </div>
             </td>
-            <td className="px-5 py-3 text-sm text-slate-700">
-                <span className="block max-w-64 truncate">{row.for}</span>
+            <td>
+                <span
+                    title={row.for}
+                    className="line-clamp-2 max-w-72 font-bold text-slate-800"
+                >
+                    {row.for}
+                </span>
                 {row.pay_until && (
-                    <span className="block text-xs font-bold text-amber-700">
+                    <span className="block text-[13px] font-bold whitespace-nowrap text-amber-700">
                         Pay by {formatDateOrdered(row.pay_until)}
                     </span>
                 )}
             </td>
-            <td className="px-5 py-3 text-sm whitespace-nowrap">
-                {days !== null && (
-                    <span className="block font-black text-amber-700">
-                        {days}
-                    </span>
+            <td className="whitespace-nowrap">
+                {row.since && (
+                    <>
+                        <span className="block text-[15px] font-black text-amber-700">
+                            {daysWaiting(row.since)}
+                        </span>
+                        <span className="block text-[13px] text-slate-500">
+                            Placed {formatDateOrdered(row.since)}
+                        </span>
+                    </>
                 )}
-                <span className="block text-xs text-slate-500">
-                    since {formatDateTime(row.since)}
-                </span>
             </td>
-            <td className="px-5 py-3 text-right text-sm font-black whitespace-nowrap text-slate-900">
+            <td className="text-right text-base font-black whitespace-nowrap text-slate-900">
                 {formatPeso(row.amount_centavos)}
             </td>
-            <td className="px-5 py-3 text-right">
+            <td className="sticky right-0 bg-white pr-5! text-right transition group-hover:bg-[#f5f8fe] sm:pr-7!">
                 <Link
                     href={CashierController.record({
                         query: { code: row.number ?? '' },
                     })}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0D6EFD] px-3.5 text-sm font-black whitespace-nowrap text-white transition hover:bg-blue-700"
+                    aria-label={`Record Payment for ${row.number}`}
+                    className={cn(
+                        NAVY_BUTTON,
+                        'inline-flex h-10 items-center gap-2 px-3 text-sm outline-none focus-visible:ring-4 focus-visible:ring-blue-200 sm:px-4.5',
+                    )}
                 >
-                    <Banknote size={15} />
-                    Record Payment
+                    <Banknote size={17} />
+                    <span className="hidden sm:inline">Record Payment</span>
                 </Link>
             </td>
         </tr>
+    );
+}
+
+/** What is shown in place of an empty list. */
+function Nothing({
+    icon: Icon,
+    title,
+    detail,
+    children,
+}: {
+    icon: LucideIcon;
+    title: string;
+    detail: string;
+    children?: ReactNode;
+}) {
+    return (
+        <div
+            data-test="nothing-pending"
+            className="flex flex-col items-center px-6 pt-10 pb-14 text-center"
+        >
+            <span className="flex size-18 items-center justify-center rounded-full bg-blue-50 text-[#16397f]">
+                <Icon size={32} />
+            </span>
+            <p className="mt-3.5 max-w-full text-lg font-black break-words text-slate-900">
+                {title}
+            </p>
+            <p className="mt-1 text-[14.5px] text-slate-500">{detail}</p>
+            {children}
+        </div>
     );
 }
