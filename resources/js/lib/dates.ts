@@ -25,3 +25,14 @@ export function daysWaiting(since: string): string {
 export function todayIso(): string {
     return new Date().toLocaleDateString('en-CA');
 }
+
+/** "Good morning", "Good afternoon" or "Good evening", by the clock of the computer. */
+export function greeting(): string {
+    const hour = new Date().getHours();
+
+    return hour < 12
+        ? 'Good morning'
+        : hour < 18
+          ? 'Good afternoon'
+          : 'Good evening';
+}

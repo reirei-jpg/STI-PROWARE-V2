@@ -294,8 +294,8 @@ test('the school admin dashboard has no Today cards, sales graph or highlights',
         ->get(route('dashboard', ['sales' => 'last_year']))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('dashboard')
-            ->where('today', null)
-            ->where('salesGraph', null)
-            ->where('stockCards', null));
+            ->component('school-admin/dashboard')
+            ->missing('today')
+            ->missing('salesGraph')
+            ->missing('stockCards'));
 });
