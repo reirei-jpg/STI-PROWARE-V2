@@ -198,7 +198,7 @@ export default function CashierDashboard({
                         href={CashierRecordsController.awaiting()}
                         icon={Clock}
                         label="Pending Payment"
-                        detail="Slips to collect"
+                        detail="Slips waiting"
                         count={waitingCount}
                     />
                     <PageLink
