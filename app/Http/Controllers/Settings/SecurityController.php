@@ -13,14 +13,14 @@ use Inertia\Response;
 
 /**
  * Your password: changed with the current one. Students change it on their
- * My Account page. (Two-step login and passkeys are not used in PROWARE for
- * now.)
+ * My Account page, the cashier on Account Settings. (Two-step login and
+ * passkeys are not used in PROWARE for now.)
  */
 class SecurityController extends Controller
 {
     public function edit(Request $request): Response|RedirectResponse
     {
-        if ($request->user()->isBuyer()) {
+        if ($request->user()->isBuyer() || $request->user()->isCashier()) {
             return to_route('profile.edit');
         }
 
