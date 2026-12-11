@@ -20,7 +20,8 @@ const MOST_BARS = 31;
 const STEPS = [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10];
 
 /**
- * One bar a day (or month) with payments, the oldest first. Pointing at a
+ * One navy bar a day (or month) with payments, the oldest first; the highest
+ * is yellow. Pointing at a
  * bar, or going to it with Tab, shows its amount; every amount is also in the
  * table above it.
  */
@@ -46,6 +47,7 @@ export default function CollectedBars({
         STEPS,
     );
     const top = ticks[ticks.length - 1];
+    const highest = Math.max(...bars.map((bar) => bar.centavos));
     const every = Math.ceil(bars.length / 10);
 
     return (
@@ -56,9 +58,11 @@ export default function CollectedBars({
             <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                 <h2 className="text-base font-semibold">{title}</h2>
                 <p className="text-[13px] text-slate-500">
-                    {all.length > MOST_BARS
-                        ? `The latest ${MOST_BARS} of ${all.length.toLocaleString('en-PH')} ${unit} with ${kept}`
-                        : `Only ${unit} with ${kept}`}
+                    {`${
+                        all.length > MOST_BARS
+                            ? `The latest ${MOST_BARS} of ${all.length.toLocaleString('en-PH')} ${unit} with ${kept}`
+                            : `Only ${unit} with ${kept}`
+                    }.${bars.length > 1 ? ` Highest ${unit === 'days' ? 'day' : 'month'} in yellow.` : ''}`}
                 </p>
             </div>
 
@@ -97,9 +101,14 @@ export default function CollectedBars({
                                     <span
                                         className={cn(
                                             'w-[54%] max-w-16 min-w-1 rounded-t transition-colors',
-                                            open
-                                                ? 'bg-slate-600'
-                                                : 'bg-slate-900',
+                                            bars.length > 1 &&
+                                                bar.centavos === highest
+                                                ? open
+                                                    ? 'bg-[#e6bf00]'
+                                                    : 'bg-[#FFD400]'
+                                                : open
+                                                  ? 'bg-[#2160c9]'
+                                                  : 'bg-[#16397f]',
                                         )}
                                         style={{ height: `${height}%` }}
                                     />

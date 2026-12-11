@@ -161,9 +161,9 @@
     }
 }
 
-/* The staff pages in the new look (11 Dec 2026): their own letters, pop-ups included. */
+/* The staff pages in the new look (11 Dec 2026): navy around the page, and their own letters, pop-ups included. */
 html:has([data-new-look]) {
-    background-color: #f8fafc;
+    background-color: #0b1f4d;
 }
 
 body:has([data-new-look]) {

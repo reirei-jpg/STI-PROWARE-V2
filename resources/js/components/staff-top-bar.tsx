@@ -20,16 +20,16 @@ import { cn } from '@/lib/utils';
  * the menu on the left (e.g. Inventory › Stock In › Stock Movements), today's
  * date and the notifications on the right. The user's name and account menu
  * are at the bottom of the sidebar. On small screens it also opens the menu.
- * Light (11 Dec 2026, the new look): it is the top of the page's white box,
+ * In the new look (11 Dec 2026) it is the top of the page's white box,
  * its first button hides or shows the menu, and the user's circle on the
  * right opens Settings and Log out.
  */
 export default function StaffTopBar({
-    light = false,
+    newLook = false,
     menuHidden = false,
     onToggleMenu,
 }: {
-    light?: boolean;
+    newLook?: boolean;
     menuHidden?: boolean;
     onToggleMenu?: () => void;
 }) {
@@ -49,25 +49,21 @@ export default function StaffTopBar({
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
             <SheetContent
                 side="left"
-                className={
-                    light
-                        ? 'w-72 border-none p-0'
-                        : 'w-72 border-none p-0 [&>button]:text-white'
-                }
+                className="w-72 border-none p-0 [&>button]:text-white"
             >
                 <SheetTitle className="sr-only">Menu</SheetTitle>
                 <SheetDescription className="sr-only">
                     Go to another page
                 </SheetDescription>
                 <StaffSidebarContent
-                    light={light}
+                    newLook={newLook}
                     onNavigate={() => setMenuOpen(false)}
                 />
             </SheetContent>
         </Sheet>
     );
 
-    if (light) {
+    if (newLook) {
         const menuButton =
             'size-8 items-center justify-center rounded-lg text-slate-950 transition outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-slate-400';
 

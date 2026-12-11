@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 /*
  * The parts of the staff pages in the new look (11 Dec 2026, from the two
  * online templates the user picked; Collection Report first): white boxes
- * with a thin line, dark navy buttons and grey tabs.
+ * with a thin line, dark buttons and grey tabs, in PROWARE's navy and yellow.
  */
 
 /** A white box with a thin line around it. */
@@ -13,7 +13,7 @@ export const BOX =
 const BUTTON =
     'inline-flex items-center justify-center gap-2 rounded-[9px] border font-medium whitespace-nowrap transition outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1 active:scale-[0.98]';
 
-/** The main button: dark navy. */
+/** The main button: dark. */
 export const SOLID_BUTTON = cn(
     BUTTON,
     'border-slate-900 bg-slate-900 text-slate-50 hover:border-slate-700 hover:bg-slate-700',

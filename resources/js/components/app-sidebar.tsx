@@ -288,10 +288,11 @@ function useStaffMenuSections(): NavSection[] {
     ];
 }
 
-/** A link of the light menu, and the page that is open. */
-const LIGHT_LINK =
-    'flex items-center rounded-lg text-slate-950 transition outline-none hover:bg-slate-200/60 focus-visible:ring-2 focus-visible:ring-slate-400';
-const LIGHT_LINK_ON = 'bg-[#e8edf4] font-semibold hover:bg-[#e8edf4]';
+/** A link of the new look's navy menu, and the page that is open (yellow). */
+const NAVY_LINK =
+    'flex items-center rounded-lg text-[#dbe6fb] transition outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/60';
+const NAVY_LINK_ON =
+    'bg-[#FFD400] font-semibold text-[#0b1f4d] hover:bg-[#FFD400] hover:text-[#0b1f4d]';
 
 const OPEN_GROUPS_KEY = 'proware.sidebar.open-groups';
 
@@ -324,11 +325,11 @@ function saveOpenGroups(groups: string[]): void {
 function Badge({
     count,
     onWhite,
-    light,
+    newLook,
 }: {
     count?: number;
     onWhite: boolean;
-    light: boolean;
+    newLook: boolean;
 }) {
     if (!count) {
         return null;
@@ -338,8 +339,10 @@ function Badge({
         <span
             className={cn(
                 'inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-black',
-                light
-                    ? 'bg-slate-900 font-semibold text-white'
+                newLook
+                    ? onWhite
+                        ? 'bg-[#0b1f4d] font-semibold text-white'
+                        : 'bg-white font-semibold text-[#0b1f4d]'
                     : onWhite
                       ? 'bg-[#0D6EFD] text-white'
                       : 'bg-white text-[#0D6EFD]',
@@ -418,10 +421,10 @@ export function useMenuTrail(): string[] {
 
 export function StaffMenu({
     onNavigate,
-    light = false,
+    newLook = false,
 }: {
     onNavigate?: () => void;
-    light?: boolean;
+    newLook?: boolean;
 }) {
     const sections = useStaffMenuSections();
     const { currentUrl } = useCurrentUrl();
@@ -464,19 +467,19 @@ export function StaffMenu({
         );
 
     return (
-        <nav className={light ? 'space-y-5' : 'space-y-4'}>
+        <nav className={newLook ? 'space-y-5' : 'space-y-4'}>
             {sections.map((section) => (
                 <div key={section.title}>
                     <p
                         className={
-                            light
-                                ? 'mb-2 px-2 text-xs font-medium text-slate-500'
+                            newLook
+                                ? 'mb-2 px-2 text-xs font-medium text-[#9fb3df]'
                                 : 'mb-1 px-3 text-[11px] font-black tracking-[0.14em] text-blue-100/70 uppercase'
                         }
                     >
                         {section.title}
                     </p>
-                    <div className={light ? 'space-y-0.5' : 'space-y-1'}>
+                    <div className={newLook ? 'space-y-0.5' : 'space-y-1'}>
                         {section.items.map((item) => {
                             const Icon = item.icon;
                             const children = item.children ?? [];
@@ -486,13 +489,14 @@ export function StaffMenu({
                             const holdsCurrent = item.title === currentGroup;
                             const active =
                                 !isGroup && toUrl(item.href) === activePath;
-                            const rowClasses = light
+                            const rowClasses = newLook
                                 ? cn(
-                                      LIGHT_LINK,
+                                      NAVY_LINK,
                                       'h-8.5 w-full gap-2.5 px-2.25 text-left text-sm',
                                       active
-                                          ? LIGHT_LINK_ON
-                                          : holdsCurrent && 'font-semibold',
+                                          ? NAVY_LINK_ON
+                                          : holdsCurrent &&
+                                                'font-semibold text-white',
                                   )
                                 : cn(
                                       'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold transition',
@@ -506,7 +510,7 @@ export function StaffMenu({
                                 <>
                                     {Icon && (
                                         <Icon
-                                            size={light ? 16 : 18}
+                                            size={newLook ? 16 : 18}
                                             className="shrink-0"
                                         />
                                     )}
@@ -518,7 +522,7 @@ export function StaffMenu({
                                         <Badge
                                             count={item.badge}
                                             onWhite={active}
-                                            light={light}
+                                            newLook={newLook}
                                         />
                                     )}
                                     {/* Every row keeps the arrow's space, so the badges line up. */}
@@ -568,8 +572,8 @@ export function StaffMenu({
                                         <div
                                             className={cn(
                                                 'mt-1 space-y-0.5 border-l',
-                                                light
-                                                    ? 'ml-4 border-slate-200 pl-2.5'
+                                                newLook
+                                                    ? 'ml-4 border-white/20 pl-2.5'
                                                     : 'ml-5 border-white/25 pl-3',
                                             )}
                                         >
@@ -589,12 +593,12 @@ export function StaffMenu({
                                                                 : undefined
                                                         }
                                                         className={
-                                                            light
+                                                            newLook
                                                                 ? cn(
-                                                                      LIGHT_LINK,
+                                                                      NAVY_LINK,
                                                                       'h-8 gap-2 px-2 text-[13.5px]',
                                                                       childActive &&
-                                                                          LIGHT_LINK_ON,
+                                                                          NAVY_LINK_ON,
                                                                   )
                                                                 : cn(
                                                                       'flex items-center gap-3 rounded-lg px-3 py-1.5 text-[13px] font-semibold transition',
@@ -612,7 +616,7 @@ export function StaffMenu({
                                                             onWhite={
                                                                 childActive
                                                             }
-                                                            light={light}
+                                                            newLook={newLook}
                                                         />
                                                         {/* Same space as the arrow above, so the badges line up. */}
                                                         <span
@@ -666,7 +670,7 @@ function SidebarProfile() {
     );
 }
 
-/** The signed-in user's initials on the light top bar; opens Settings and Log out. */
+/** The signed-in user's initials on the new look's top bar; opens Settings and Log out. */
 export function AccountCircle() {
     const { auth } = usePage<{ auth: Auth }>().props;
     const getInitials = useInitials();
@@ -746,24 +750,24 @@ function AccountMenu({
 
 /**
  * The blue sidebar content: logo, the grouped menu (scrolls when long) and
- * the signed-in user at the bottom. Light (11 Dec 2026, the new look): dark
- * on the page's light grey, and the user is on the top bar (AccountCircle).
+ * the signed-in user at the bottom. In the new look (11 Dec 2026): dark navy,
+ * and the user is on the top bar (AccountCircle).
  */
 export function StaffSidebarContent({
     onNavigate,
-    light = false,
+    newLook = false,
 }: {
     onNavigate?: () => void;
-    light?: boolean;
+    newLook?: boolean;
 }) {
     const workspaceName = useWorkspaceName();
 
-    if (light) {
+    if (newLook) {
         return (
-            <div className="flex h-full flex-col gap-6 bg-slate-50 px-4 py-5.5 text-slate-950">
-                <SidebarBrand subtitle={workspaceName} light />
+            <div className="flex h-full flex-col gap-6 bg-[#0b1f4d] px-4 py-5.5 text-white">
+                <SidebarBrand subtitle={workspaceName} newLook />
                 <div className="min-h-0 flex-1 overflow-y-auto">
-                    <StaffMenu onNavigate={onNavigate} light />
+                    <StaffMenu onNavigate={onNavigate} newLook />
                 </div>
             </div>
         );
@@ -789,18 +793,18 @@ export function StaffSidebarContent({
 }
 
 /**
- * The fixed sidebar shown on larger screens: blue, or light for the pages
+ * The fixed sidebar shown on larger screens: blue, or dark navy for the pages
  * in the new look.
  */
-export function AppSidebar({ light = false }: { light?: boolean }) {
+export function AppSidebar({ newLook = false }: { newLook?: boolean }) {
     return (
         <aside
             className={cn(
                 'fixed inset-y-0 left-0 z-30 hidden md:block',
-                light ? 'w-64' : 'w-72',
+                newLook ? 'w-64' : 'w-72',
             )}
         >
-            <StaffSidebarContent light={light} />
+            <StaffSidebarContent newLook={newLook} />
         </aside>
     );
 }

@@ -1,12 +1,12 @@
-/** The logo, PROWARE and the workspace; smaller and dark on the light menu. */
+/** The logo, PROWARE and the workspace; smaller on the new look's navy menu. */
 export default function SidebarBrand({
     subtitle,
-    light = false,
+    newLook = false,
 }: {
     subtitle: string;
-    light?: boolean;
+    newLook?: boolean;
 }) {
-    if (light) {
+    if (newLook) {
         return (
             <div className="flex items-center gap-2.5 px-2">
                 <img
@@ -15,10 +15,10 @@ export default function SidebarBrand({
                     className="size-9 shrink-0 rounded-lg object-cover"
                 />
                 <div className="min-w-0 leading-tight">
-                    <p className="text-[15px] font-semibold text-slate-950">
+                    <p className="text-[15px] font-semibold text-white">
                         PROWARE
                     </p>
-                    <p className="truncate text-xs text-slate-500">
+                    <p className="truncate text-xs text-[#b9c8ea]">
                         {subtitle}
                     </p>
                 </div>

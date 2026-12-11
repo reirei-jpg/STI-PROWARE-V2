@@ -188,7 +188,7 @@ const columns: Record<Card, Column[]> = {
 };
 
 /**
- * Collection Report (the new look, 11 Dec 2026, from the approved picture):
+ * Collection Report (the new look, 11 Dec 2026, from the approved pictures):
  * the money collected for PROWARE, All Time by default. One row of four
  * totals (Total collected, Cash, GCash, Voided) shows the whole period and
  * chooses the table and the graph on this page. Under it the periods, By Day
@@ -277,7 +277,7 @@ export default function CollectionReport({
 
             <div className="space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight">
+                    <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight text-[#0b1f4d]">
                         Collection Report
                         {readOnly && (
                             <span className="rounded-lg border border-slate-200 px-2 py-0.5 text-xs font-medium tracking-normal text-slate-500">
@@ -353,7 +353,7 @@ export default function CollectionReport({
                                 className={cn(
                                     'px-4.5 py-3.75 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-inset',
                                     active
-                                        ? 'bg-slate-100'
+                                        ? 'bg-[linear-gradient(115deg,#0b1f4d_0%,#16397f_60%,#2160c9_100%)] text-white'
                                         : 'bg-white hover:bg-slate-50',
                                 )}
                             >
@@ -366,13 +366,29 @@ export default function CollectionReport({
                                     {label}
                                     <Icon
                                         size={16}
-                                        className="text-slate-500"
+                                        className={
+                                            active
+                                                ? 'text-white/80'
+                                                : 'text-slate-500'
+                                        }
                                     />
                                 </span>
-                                <span className="mt-1 block text-2xl font-bold tracking-tight whitespace-nowrap tabular-nums">
+                                <span
+                                    className={cn(
+                                        'mt-1 block text-2xl font-bold tracking-tight whitespace-nowrap tabular-nums',
+                                        active && 'text-[#FFD400]',
+                                    )}
+                                >
                                     {formatPeso(cards[card].amount(cardTotals))}
                                 </span>
-                                <span className="mt-0.5 block text-[13px] text-slate-500">
+                                <span
+                                    className={cn(
+                                        'mt-0.5 block text-[13px]',
+                                        active
+                                            ? 'text-white/80'
+                                            : 'text-slate-500',
+                                    )}
+                                >
                                     {detail(cardTotals)}
                                 </span>
                             </button>
@@ -646,7 +662,7 @@ function CashAndGcash({ totals }: { totals: PaymentTotals }) {
                             </div>
                             <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
                                 <div
-                                    className="h-full rounded-full bg-slate-900 transition-[width] duration-300"
+                                    className="h-full rounded-full bg-[#16397f] transition-[width] duration-300"
                                     style={{
                                         width: `${totals.total_centavos > 0 ? (centavos / totals.total_centavos) * 100 : 0}%`,
                                     }}
@@ -699,4 +715,4 @@ function formatDay(period: string, parts: Intl.DateTimeFormatOptions): string {
     );
 }
 
-CollectionReport.layout = { look: 'light' };
+CollectionReport.layout = { newLook: true };
