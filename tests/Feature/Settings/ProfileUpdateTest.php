@@ -130,8 +130,8 @@ class ProfileUpdateTest extends TestCase
         $this->actingAs($cashier)
             ->get(route('profile.edit'))
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->component('settings/profile'));
-        $this->get(route('security.edit'))->assertOk();
+            ->assertInertia(fn (Assert $page) => $page->component('cashier/account')->has('passwordRules'));
+        $this->get(route('security.edit'))->assertRedirect(route('profile.edit'));
 
         $this->patch(route('profile.update'), ['name' => 'Ana Cruz'])
             ->assertSessionHasNoErrors()

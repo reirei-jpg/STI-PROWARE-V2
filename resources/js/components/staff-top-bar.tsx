@@ -27,10 +27,13 @@ import { cn } from '@/lib/utils';
  */
 export default function StaffTopBar({
     newLook = false,
+    pageName,
     menuHidden = false,
     onToggleMenu,
 }: {
     newLook?: boolean;
+    /** The name of a page that is not in the menu. */
+    pageName?: string;
     menuHidden?: boolean;
     onToggleMenu?: () => void;
 }) {
@@ -43,8 +46,8 @@ export default function StaffTopBar({
         day: 'numeric',
         year: 'numeric',
     }).format(new Date());
-    // A page not in the menu (e.g. Settings) shows the workspace's name.
-    const shown = trail.length > 0 ? trail : [workspaceName];
+    // A page not in the menu (e.g. Settings) shows its own name, or the workspace's.
+    const shown = trail.length > 0 ? trail : [pageName ?? workspaceName];
 
     const menu = (
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>

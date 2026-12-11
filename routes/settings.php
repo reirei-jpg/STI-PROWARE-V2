@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Settings\OtherDevicesController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
 use Illuminate\Support\Facades\Route;
@@ -21,3 +22,8 @@ Route::middleware(['auth', 'verified', 'role:specialist,school_admin,cashier,stu
         ->middleware('throttle:password-update')
         ->name('user-password.update');
 });
+
+// Where the cashier is signed in: every other browser and the phone app are signed out.
+Route::delete('settings/other-devices', [OtherDevicesController::class, 'destroy'])
+    ->middleware(['auth', 'verified', 'role:cashier'])
+    ->name('other-devices.destroy');

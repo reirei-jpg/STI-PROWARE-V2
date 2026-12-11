@@ -8,13 +8,16 @@ import { cn } from '@/lib/utils';
  * and a light grey-blue page background. A page asks for the new look
  * (11 Dec 2026, the user's approved picture; Collection Report first) with
  * `Page.layout = { newLook: true }`: a dark navy menu and top bar, and the
- * page in a white box beside and under them.
+ * page in a white box beside and under them. A page that is not in the menu
+ * (Account Settings) gives its `name` for the top bar.
  */
 export default function AppLayout({
     newLook = false,
+    name,
     children,
 }: {
     newLook?: boolean;
+    name?: string;
     children: React.ReactNode;
 }) {
     const [menuHidden, setMenuHidden] = useState(false);
@@ -34,6 +37,7 @@ export default function AppLayout({
                 >
                     <StaffTopBar
                         newLook
+                        pageName={name}
                         menuHidden={menuHidden}
                         onToggleMenu={() => setMenuHidden(!menuHidden)}
                     />
