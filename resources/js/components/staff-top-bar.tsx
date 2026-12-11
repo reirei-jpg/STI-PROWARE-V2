@@ -32,7 +32,7 @@ export default function StaffTopBar({
     onToggleMenu,
 }: {
     newLook?: boolean;
-    /** The name of a page that is not in the menu. */
+    /** The name of a page that is not in the menu, e.g. Edit Product. */
     pageName?: string;
     menuHidden?: boolean;
     onToggleMenu?: () => void;
@@ -46,8 +46,14 @@ export default function StaffTopBar({
         day: 'numeric',
         year: 'numeric',
     }).format(new Date());
-    // A page not in the menu (e.g. Settings) shows its own name, or the workspace's.
-    const shown = trail.length > 0 ? trail : [pageName ?? workspaceName];
+    // A page not in the menu (e.g. Settings) shows its own name, or the
+    // workspace's; one opened from a menu page (Edit Product) takes its place.
+    const shown =
+        trail.length === 0
+            ? [pageName ?? workspaceName]
+            : pageName
+              ? [...trail.slice(0, -1), pageName]
+              : trail;
 
     const menu = (
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
