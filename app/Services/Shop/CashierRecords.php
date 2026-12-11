@@ -350,7 +350,7 @@ final class CashierRecords
      *
      * @return LengthAwarePaginator<int, AwaitingRow>
      */
-    public static function pending(string $show, string $search): LengthAwarePaginator
+    public static function pending(string $show, string $search, ?int $page = null): LengthAwarePaginator
     {
         $parts = [];
 
@@ -372,7 +372,7 @@ final class CashierRecords
 
         $page = DB::query()->fromSub($union, 'pending')
             ->orderBy('since')->orderBy('kind')->orderBy('id')
-            ->paginate(self::PER_PAGE)
+            ->paginate(self::PER_PAGE, page: $page)
             ->withQueryString();
 
         $rows = collect($page->items());
@@ -437,26 +437,79 @@ final class CashierRecords
             ->through(fn (PreorderSlip $slip): array => self::awaitingSlipRow($slip));
     }
 
-    /** Waiting for payment on the cashier's dashboard: this many of each. */
-    public const WAITING_ON_DASHBOARD = 8;
+    /** Waiting for payment on the cashier's web dashboard: this many slips. */
+    public const WAITING_ON_DASHBOARD = 3;
 
     /**
-     * Waiting for payment on the cashier's web dashboard (6 Dec 2026): the
-     * orders and the preorder slips waiting the longest, up to 8 of each, so
-     * its All / Orders / Preorder Slips filter always has rows to show.
+     * Waiting for payment on the cashier's web dashboard: the orders and
+     * preorder slips waiting the longest, together (11 Dec 2026). All of
+     * them are in Pending Payment.
      *
-     * @return array{orders: list<AwaitingRow>, slips: list<AwaitingRow>}
+     * @return list<AwaitingRow>
      */
     public static function waiting(): array
     {
-        return [
-            'orders' => array_values(self::awaitingOrdersQuery('')->with('student')->oldest('created_at')->oldest('id')
-                ->limit(self::WAITING_ON_DASHBOARD)->get()
-                ->map(fn (Order $order): array => self::awaitingOrderRow($order))->all()),
-            'slips' => array_values(self::awaitingSlipsQuery('')->with(['student', 'product'])->oldest('created_at')->oldest('id')
-                ->limit(self::WAITING_ON_DASHBOARD)->get()
-                ->map(fn (PreorderSlip $slip): array => self::awaitingSlipRow($slip))->all()),
-        ];
+        return array_slice(self::pending('all', '', page: 1)->items(), 0, self::WAITING_ON_DASHBOARD);
+    }
+
+    /**
+     * The payment recorded last, of any day, for the cashier's web
+     * dashboard; void ones are left out.
+     *
+     * @return PaymentRow|null
+     */
+    public static function lastPayment(): ?array
+    {
+        $payment = Payment::query()
+            ->with(['cashier', 'voider', 'buyer', 'order', 'preorderSlip.preorders'])
+            ->whereNull('voided_at')
+            ->latest('paid_at')
+            ->latest('id')
+            ->first();
+
+        return $payment === null ? null : self::row($payment);
+    }
+
+    /** The Collections graph's periods, as they are written in the page address (?collections=). */
+    public const GRAPH_PERIODS = ['last_7_days', 'last_30_days', 'this_month'];
+
+    public const DEFAULT_GRAPH_PERIOD = 'this_month';
+
+    /**
+     * The Collections graph on the cashier's web dashboard (11 Dec 2026):
+     * one point per day up to today, paid or not. Void payments are not
+     * counted, as in the Collection Report.
+     *
+     * @return array{period: string, days: list<array{date: string, label: string, count: int, total_centavos: int}>, totals: Totals}
+     */
+    public static function collectionsGraph(string $period): array
+    {
+        $today = CarbonImmutable::today();
+        $from = match ($period) {
+            'last_7_days' => $today->subDays(6),
+            'last_30_days' => $today->subDays(29),
+            default => $today->startOfMonth(),
+        };
+        $payments = self::query([...self::todayFilters(), 'date_from' => $from->toDateString()]);
+        $byDay = (clone $payments)->toBase()
+            ->whereNull('voided_at')
+            ->selectRaw('date(paid_at) as day, count(*) as count, sum(amount_centavos) as total')
+            ->groupByRaw('date(paid_at)')
+            ->get()
+            ->keyBy('day');
+        $days = [];
+
+        for ($day = $from; $day <= $today; $day = $day->addDay()) {
+            $paid = $byDay->get($day->toDateString());
+            $days[] = [
+                'date' => $day->toDateString(),
+                'label' => $day->format('M j'),
+                'count' => (int) ($paid->count ?? 0),
+                'total_centavos' => (int) ($paid->total ?? 0),
+            ];
+        }
+
+        return ['period' => $period, 'days' => $days, 'totals' => self::totals($payments)];
     }
 
     /**

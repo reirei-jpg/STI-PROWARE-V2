@@ -1,5 +1,12 @@
 import { router, usePage } from '@inertiajs/react';
-import { Camera, FileText, QrCode, Search } from 'lucide-react';
+import {
+    ArrowRight,
+    Camera,
+    FileText,
+    QrCode,
+    ScanLine,
+    Search,
+} from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -18,6 +25,8 @@ import { cn } from '@/lib/utils';
  * title (the Specialist's Orders pages; the user found the title useless).
  * No coloured edge (the user finds it weird, 6 Dec 2026). The Orders list
  * gives its own value and onOpen, so the one box also searches the list.
+ * OnBanner: one wide white box for the navy banner of the cashier's
+ * Dashboard (11 Dec 2026); its open button is there once something is typed.
  */
 export default function SlipScanBox({
     initialCode = '',
@@ -28,6 +37,7 @@ export default function SlipScanBox({
     description = "Scan the QR on the buyer's slip, or type the order number (PW-0042), the preorder slip number (PR-0007) or the OR# on the official receipt.",
     openLabel = 'Open slip',
     compact = false,
+    onBanner = false,
     openIcon: OpenIcon = FileText,
     value,
     onValueChange,
@@ -44,6 +54,8 @@ export default function SlipScanBox({
     openLabel?: string;
     /** One row, without the title and the description. */
     compact?: boolean;
+    /** The wide white box on a dark banner (the cashier's Dashboard). */
+    onBanner?: boolean;
     openIcon?: LucideIcon;
     /** The typed text, when the page keeps it (e.g. to search a list as it is typed). */
     value?: string;
@@ -71,6 +83,78 @@ export default function SlipScanBox({
             router.get(openUrl, { code: value.trim() });
         }
     };
+
+    const camera = (
+        <CameraScanDialog
+            open={scanning}
+            onClose={() => setScanning(false)}
+            onScanned={(scanned) => {
+                setScanning(false);
+                open(scanned);
+            }}
+        />
+    );
+
+    if (onBanner) {
+        return (
+            <div className={className}>
+                <form
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        open(code);
+                    }}
+                    className="flex items-center gap-2 rounded-full bg-white p-1.5 pl-5 shadow-[0_14px_30px_-14px_rgba(0,0,0,0.5)] ring-blue-300/70 transition focus-within:ring-4"
+                >
+                    <label className="flex h-11 min-w-0 flex-1 cursor-text items-center gap-3">
+                        <ScanLine
+                            size={20}
+                            className="shrink-0 text-[#0D6EFD]"
+                        />
+                        <input
+                            value={code}
+                            onChange={(event) => setCode(event.target.value)}
+                            // Ready for the scanner without a click.
+                            autoFocus
+                            maxLength={120}
+                            placeholder={placeholder}
+                            className="w-full min-w-0 bg-transparent text-[15px] font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
+                            aria-label={title}
+                        />
+                    </label>
+                    {code.trim() !== '' && (
+                        <button
+                            type="submit"
+                            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-[#16397f] px-5 text-sm font-black text-white transition hover:bg-[#0f2a63] active:scale-[0.98]"
+                        >
+                            {openLabel}
+                            <ArrowRight size={16} />
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        onClick={() => setScanning(true)}
+                        title="Scan with camera"
+                        className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-[#FFD400] px-4 text-sm font-black text-[#0f2a63] transition hover:bg-[#ffdf3d] active:scale-[0.98] sm:px-5.5"
+                    >
+                        <Camera size={18} />
+                        <span className="sr-only sm:not-sr-only">
+                            Scan with camera
+                        </span>
+                    </button>
+                </form>
+                {refusal && (
+                    <p
+                        role="alert"
+                        className="mt-2 w-fit rounded-xl bg-red-50 px-3.5 py-1.5 text-sm font-bold text-red-700"
+                    >
+                        {refusal}
+                    </p>
+                )}
+                {children}
+                {camera}
+            </div>
+        );
+    }
 
     return (
         <section
@@ -132,14 +216,7 @@ export default function SlipScanBox({
             <InputError message={refusal} className="mt-2 font-semibold" />
             {children}
 
-            <CameraScanDialog
-                open={scanning}
-                onClose={() => setScanning(false)}
-                onScanned={(scanned) => {
-                    setScanning(false);
-                    open(scanned);
-                }}
-            />
+            {camera}
         </section>
     );
 }
