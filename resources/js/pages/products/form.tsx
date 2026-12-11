@@ -2,33 +2,52 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     ArrowLeft,
     ArrowRight,
-    Boxes,
-    Flame,
+    CircleAlert,
+    History,
     ImagePlus,
     Link2,
     LoaderCircle,
+    Package,
     Plus,
     Save,
-    Trash2,
-    X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent, ReactNode } from 'react';
-import StockHistoryDialog from '@/components/stock-history-dialog';
+import type { ReactNode } from 'react';
 import ProductController from '@/actions/App/Http/Controllers/ProductController';
 import ConfirmDialog from '@/components/confirm-dialog';
 import DraftRestoredNotice from '@/components/draft-restored-notice';
-import RequiredLabel, { RequiredNote } from '@/components/required-label';
 import EndSaleButton from '@/components/end-sale-button';
-import InputError from '@/components/input-error';
-import PageHeader from '@/components/page-header';
-import Panel, { TableHeading } from '@/components/panel';
+import {
+    BOX,
+    LINE_BUTTON,
+    PageTop,
+    SOLID_BUTTON,
+    StatusTag,
+    TAB_ROW,
+    tabClassName,
+} from '@/components/new-look';
+import type { StatusTone } from '@/components/new-look';
+import {
+    Field,
+    FormCard,
+    HelpTip,
+    InputBox,
+    Note,
+    OptionChoices,
+    PesoBox,
+    Problem,
+    SelectBox,
+    SmallButton,
+    TickBox,
+} from '@/components/product-form-parts';
+import RequiredLabel from '@/components/required-label';
+import StockHistoryDialog from '@/components/stock-history-dialog';
 import { useFormDraft } from '@/hooks/use-form-draft';
 import { useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 import { formatDateTime, formatPeso } from '@/lib/format';
 import { nextProductCode, variantCodes } from '@/lib/item-codes';
-import { priceInput, wholeNumberInput } from '@/lib/number-input';
-import { optionPresets, presetChoices } from '@/lib/product-option-presets';
+import { wholeNumberInput } from '@/lib/number-input';
+import { optionPresets } from '@/lib/product-option-presets';
 import { variantCombinations } from '@/lib/product-variants';
 import { tidyProductName } from '@/lib/product-name';
 import { formatUnits } from '@/lib/units';
@@ -43,6 +62,9 @@ import type {
 } from '@/types';
 
 const MAX_PHOTOS = 6;
+/** The largest photo the server takes (SaveProductRequest::MAX_PHOTO_KB). */
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_OPTIONS = 3;
 const MAX_PACKS = 5;
 
@@ -69,6 +91,7 @@ function formatDay(date: string): string {
         year: 'numeric',
     });
 }
+
 type PhotoInput = {
     id: number | null;
     url: string;
@@ -151,14 +174,26 @@ const statuses: { value: VariantStatus; label: string; description: string }[] =
         },
     ];
 
-const inputClasses =
-    'h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 aria-invalid:border-red-400 aria-invalid:ring-2 aria-invalid:ring-red-100';
+const statusTones: Record<ProductStatus, StatusTone> = {
+    draft: 'grey',
+    preorder: 'blue',
+    available: 'green',
+    on_sale: 'red',
+};
+
+/** Why a status cannot be given to every variant at once. */
+const notForEveryVariant: Record<VariantStatus, string> = {
+    draft: 'Draft cannot be chosen while there is stock in the store.',
+    preorder: 'Preorder cannot be chosen while there is stock.',
+    available: 'Available can be chosen once there is stock.',
+};
 
 /** The form's sections, top to bottom, to jump to a box with a problem. */
 const SECTIONS = [
-    'product-photos',
     'product-details',
     'product-packs',
+    'product-photos',
+    'product-limits',
     'product-options',
     'product-variants',
     'product-status',
@@ -320,6 +355,7 @@ export default function ProductForm({
     // Leaving with unsaved changes asks first (the draft keeps them, not new photos).
     const unsaved = useUnsavedChanges(form.isDirty && !processing, {
         discardDraft: draft.discard,
+        newLook: true,
     });
 
     // The expected arrival follows the close date until the Specialist
@@ -343,7 +379,8 @@ export default function ProductForm({
                           ARRIVAL_ENDS_AFTER_DAYS,
                       ),
                   }),
-        })); // A saved product without options: when options are added, the
+        }));
+    // A saved product without options: when options are added, the
     // Specialist says which new variant its stock (and history) is.
     const withoutOptions =
         product !== null &&
@@ -515,6 +552,8 @@ export default function ProductForm({
     const submit = () => {
         form.transform((current) => ({
             name: current.name,
+            category: current.category,
+            store_type: current.store_type,
             item_code: productCode,
             sold_by_piece: current.sold_by_piece,
             price: current.sold_by_piece ? current.price : '',
@@ -588,16 +627,30 @@ export default function ProductForm({
         );
     };
 
+    // Why some of the photos just chosen were not added.
+    const [photosRefused, setPhotosRefused] = useState<string>();
     const addPhotos = (files: FileList | null) => {
         const room = MAX_PHOTOS - data.photos.length;
-        const added = Array.from(files ?? [])
-            .slice(0, room)
-            .map((file) => {
-                const url = URL.createObjectURL(file);
-                previews.current.push(url);
+        const chosen = Array.from(files ?? []);
+        const right = chosen.filter(
+            (file) =>
+                PHOTO_TYPES.includes(file.type) && file.size <= MAX_PHOTO_BYTES,
+        );
+        const wrong = chosen.filter((file) => !right.includes(file));
+        const reasons = [
+            wrong.length > 0 &&
+                `${wrong.map((file) => file.name).join(', ')} ${wrong.length === 1 ? 'was' : 'were'} not added. Each photo must be a JPG, PNG or WEBP picture of 10 MB or smaller.`,
+            right.length > room &&
+                `Only ${MAX_PHOTOS} photos are allowed, so ${right.length - room} ${right.length - room === 1 ? 'was' : 'were'} not added.`,
+        ].filter(Boolean);
+        setPhotosRefused(reasons.length > 0 ? reasons.join(' ') : undefined);
 
-                return { id: null, url, file, label: '' };
-            });
+        const added = right.slice(0, room).map((file) => {
+            const url = URL.createObjectURL(file);
+            previews.current.push(url);
+
+            return { id: null, url, file, label: '' };
+        });
 
         setData('photos', [...data.photos, ...added]);
     };
@@ -760,7 +813,7 @@ export default function ProductForm({
                     section: 'product-photos',
                 };
             case 'name':
-                return { place: 'Product name', section: 'product-details' };
+                return { place: 'Product Name', section: 'product-details' };
             case 'category':
                 return { place: 'Category', section: 'product-details' };
             case 'store_type':
@@ -774,18 +827,18 @@ export default function ProductForm({
                 };
             case 'sold_by_piece':
                 return {
-                    place: 'Students can buy it',
+                    place: 'Students Can Buy It',
                     section: 'product-packs',
                 };
             case 'low_stock_alert_at':
                 return {
-                    place: 'Safety stock',
-                    section: 'product-packs',
+                    place: 'Safety Stock',
+                    section: 'product-limits',
                 };
             case 'most_per_buyer':
                 return {
-                    place: 'Most per buyer',
-                    section: 'product-packs',
+                    place: 'Most per Buyer',
+                    section: 'product-limits',
                 };
             case 'packs': {
                 const packName =
@@ -816,7 +869,9 @@ export default function ProductForm({
                                 ? `Price for ${variant}`
                                 : part === 'status'
                                   ? `Status of ${variant}`
-                                  : 'Variants',
+                                  : part === 'reorder_point'
+                                    ? `Reorder Point of ${variant}`
+                                    : 'Variants',
                     section: 'product-variants',
                 };
             }
@@ -827,23 +882,23 @@ export default function ProductForm({
                 };
             case 'preorders_close_on':
                 return {
-                    place: 'Preorders close on',
+                    place: 'Preorders Close On',
                     section: 'product-status',
                 };
             case 'expected_arrival_from':
             case 'expected_arrival_to':
                 return {
-                    place: 'Expected arrival',
+                    place: 'Expected Arrival',
                     section: 'product-status',
                 };
             case 'early_bird_price':
             case 'early_bird_pieces':
                 return {
-                    place: 'Early-bird price',
+                    place: 'Early-Bird Price',
                     section: 'product-status',
                 };
             default:
-                return { place: 'Where it shows', section: 'product-status' };
+                return { place: 'Where It Shows', section: 'product-status' };
         }
     };
 
@@ -863,10 +918,20 @@ export default function ProductForm({
             (a, b) => SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section),
         );
 
+    /** Goes to the first red box of the part, or to the part itself. */
     const jumpTo = (section: Section) =>
-        document
-            .getElementById(section)
-            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        window.requestAnimationFrame(() => {
+            const part = document.getElementById(section);
+            const box = part?.querySelector<HTMLElement>(
+                '[aria-invalid="true"]',
+            );
+
+            (box ?? part)?.scrollIntoView({
+                behavior: 'smooth',
+                block: box ? 'center' : 'start',
+            });
+            box?.focus({ preventScroll: true });
+        });
 
     // When saving is refused, go up to the first box with a problem.
     const jumpToFirstProblem = useRef(false);
@@ -922,21 +987,22 @@ export default function ProductForm({
         );
 
     // What pressing Save will save, e.g. "BP-01 Bagong Product · 12
-    // variants (2 Preorder, 10 Draft) · Preorder: open until Nov 30, 2026".
-    const summary = [
-        [productCode, tidyProductName(data.name) || 'This product']
-            .filter(Boolean)
-            .join(' '),
+    // variants" over "2 Preorder, 10 Draft · Open until Nov 30, 2026".
+    const summaryName = [
+        [productCode, tidyProductName(data.name)].filter(Boolean).join(' '),
+        hasVariants && `${combinations.length} variants`,
+    ]
+        .filter(Boolean)
+        .join(' · ');
+    const summaryStatus = [
+        // One without options says only its status, not "1 Draft".
         hasVariants
-            ? `${combinations.length} variants (${statusCounts})`
-            : null,
+            ? statusCounts
+            : status !== 'on_sale' && statusCounts.replace('1 ', ''),
         {
-            draft: 'Draft: not visible to students',
-            preorder:
-                data.preorders_close_on === ''
-                    ? 'Preorder: choose the closing date'
-                    : `Preorder: open until ${formatDay(data.preorders_close_on)}${data.expected_arrival_from && data.expected_arrival_to ? `, expected ${formatDay(data.expected_arrival_from)} to ${formatDay(data.expected_arrival_to)}` : ''}`,
-            available: 'Available: visible to students',
+            draft: 'Not visible to students',
+            preorder: `Open until ${formatDay(data.preorders_close_on)}, expected ${formatDay(data.expected_arrival_from)} to ${formatDay(data.expected_arrival_to)}`,
+            available: 'Visible to students',
             on_sale: 'On Sale: visible to students',
         }[status],
     ]
@@ -1005,7 +1071,7 @@ export default function ProductForm({
             key: 'low_stock_alert_at',
             label: 'Safety stock',
             message: 'Enter the safety stock, the pieces always kept, e.g. 5.',
-            section: 'product-packs',
+            section: 'product-limits',
         },
         data.most_per_buyer.trim() !== '' &&
             (Number(data.most_per_buyer) < 1 ||
@@ -1016,7 +1082,8 @@ export default function ProductForm({
                     Number(data.most_per_buyer) < 1
                         ? 'The most per buyer must be at least 1, or leave it empty for no limit.'
                         : `The most per buyer cannot be more than ${MOST_PER_BUYER_MAX.toLocaleString('en-PH')}.`,
-                section: 'product-packs',
+                section: 'product-limits',
+                wrong: true,
             },
         data.options.some(
             (option) => option.choices.length > 0 && option.name.trim() === '',
@@ -1068,6 +1135,7 @@ export default function ProductForm({
             label: 'Preorder dates',
             message: 'Correct the preorder dates shown in red.',
             section: 'product-status',
+            wrong: true,
         },
     ].filter(
         (
@@ -1077,10 +1145,13 @@ export default function ProductForm({
             label: string;
             message: string;
             section: Section;
+            /** Filled in, but not right. */
+            wrong?: boolean;
         } => typeof item === 'object' && item !== null,
     );
+    const empty = missing.filter((item) => !item.wrong).length;
 
-    /** "*… required" shows while the box is empty or wrong, and goes once it is right. */
+    /** The red star shows while the box is empty or wrong, and goes once it is right. */
     const stillNeeded = (...keys: string[]) =>
         missing.some((item) => keys.includes(item.key));
 
@@ -1098,7 +1169,7 @@ export default function ProductForm({
             : undefined;
     // Save Product first asks "Save this product?".
     const [confirming, setConfirming] = useState(false);
-    // The product's Stock History pop-up (Edit only).
+    // The product's Stock History window (Edit only).
     const [showingHistory, setShowingHistory] = useState(false);
     /** Every message under its box, and the first box still to fill in. */
     const showWhatIsNeeded = () => {
@@ -1120,45 +1191,77 @@ export default function ProductForm({
         }
     };
 
+    // Shown under the prices: about the packs, or how students buy it.
+    const packsMessage =
+        errors.sold_by_piece ??
+        errors.packs ??
+        requiredMessage('sold_by_piece') ??
+        requiredMessage('packs');
+
+    const title = product ? 'Edit Product' : 'Add Product';
+    const statusTag = showsOutOfStock ? (
+        <StatusTag tone="red" testId="shows-as">
+            Out of stock
+        </StatusTag>
+    ) : (
+        <StatusTag tone={statusTones[status]} testId="shows-as">
+            {status === 'on_sale'
+                ? 'On Sale'
+                : statuses.find((choice) => choice.value === status)?.label}
+        </StatusTag>
+    );
+    // Why a status cannot be given to any variant, beside its greyed button.
+    const everyVariantBlocked = statuses.filter((choice) =>
+        combinations.every(
+            (combination) =>
+                statusBlockedBecause(combination.key, choice.value) !== null,
+        ),
+    );
+
     return (
         <>
-            <Head title={product ? 'Edit Product' : 'Add Product'} />
+            <Head title={title} />
 
             <form
                 onSubmit={(event) => {
                     event.preventDefault();
                     askToSave();
                 }}
-                className="space-y-7"
+                // Going from box to box never hides one behind the top bar
+                // or the Save bar.
+                className={cn(
+                    'space-y-4 [&_:is(a,input,select,button,label)]:scroll-mt-20',
+                    problems.length > 0
+                        ? '[&_:is(a,input,select,button,label)]:scroll-mb-72'
+                        : '[&_:is(a,input,select,button,label)]:scroll-mb-28',
+                )}
             >
-                <PageHeader
-                    title={product ? 'Edit Product' : 'Add Product'}
-                    description="Students and STI staff see the photos, name, price and options on the storefront."
-                    actions={
-                        <>
-                            <Link
-                                href={ProductController.index()}
-                                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
+                <PageTop title={title}>
+                    <div className="flex flex-wrap gap-2">
+                        <Link
+                            href={ProductController.index()}
+                            className={cn(LINE_BUTTON, 'h-9 px-3.75 text-sm')}
+                        >
+                            <ArrowLeft size={16} />
+                            Back to All Products
+                        </Link>
+                        {product && (
+                            // Opens the Stock History window here, without leaving the form.
+                            <button
+                                type="button"
+                                data-test="stock-history"
+                                onClick={() => setShowingHistory(true)}
+                                className={cn(
+                                    LINE_BUTTON,
+                                    'h-9 px-3.75 text-sm',
+                                )}
                             >
-                                <ArrowLeft size={18} />
-                                Back to Products
-                            </Link>
-                            {product && (
-                                // Opens the Stock History pop-up here, without leaving the form.
-                                <button
-                                    type="button"
-                                    onClick={() => setShowingHistory(true)}
-                                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
-                                >
-                                    <Boxes size={18} />
-                                    Stock History
-                                </button>
-                            )}
-                        </>
-                    }
-                />
-
-                <RequiredNote saveLabel="Save Product" />
+                                <History size={16} />
+                                Stock History
+                            </button>
+                        )}
+                    </div>
+                </PageTop>
 
                 {product && (
                     <StockHistoryDialog
@@ -1170,839 +1273,746 @@ export default function ProductForm({
                 {unsaved.prompt}
                 {draft.restored && (
                     <DraftRestoredNotice
+                        newLook
                         onDiscard={draft.discard}
                         onDismiss={draft.dismiss}
                     />
                 )}
 
                 {fromItem && (
-                    <section className="flex items-start gap-3 rounded-3xl border border-blue-200 bg-blue-50 p-5 text-sm text-blue-900">
-                        <Link2 size={20} className="mt-0.5 shrink-0" />
-                        <div>
-                            <p className="font-black">
+                    <p className="flex items-start gap-2.5 rounded-xl bg-blue-50 px-3.5 py-2.5 text-sm leading-5.5 text-[#16397f]">
+                        <Link2 size={16} className="mt-1 shrink-0" />
+                        <span>
+                            <b className="font-semibold">
                                 New product from eStore item{' '}
-                                <span className="font-mono">
-                                    {fromItem.item_code}
-                                </span>{' '}
-                                · {fromItem.description}
-                            </p>
-                            <p className="mt-1 leading-6">
-                                Its Item Code is already on the variant below,
-                                so its deliveries go into stock when you save.
-                                If the item comes in sizes or colors, add the
-                                options first, then put{' '}
-                                <span className="font-mono">
-                                    {fromItem.item_code}
-                                </span>{' '}
-                                on the right variant.
-                            </p>
-                        </div>
-                    </section>
+                                {fromItem.item_code} · {fromItem.description}.
+                            </b>{' '}
+                            Its Item Code is already on the variant below, so
+                            its deliveries go into stock when you save. If the
+                            item comes in sizes or colors, add the options
+                            first, then put {fromItem.item_code} on the right
+                            variant.
+                        </span>
+                    </p>
                 )}
 
-                <Panel
-                    id="product-photos"
-                    className="scroll-mt-24"
-                    title={
-                        <RequiredLabel required={stillNeeded('photos')}>
-                            Photos
-                        </RequiredLabel>
-                    }
-                    description={`Up to ${MAX_PHOTOS} photos, e.g. the front, back and side of a shirt. The first photo is the main one shown on the storefront. JPG, PNG or WEBP, up to 10 MB each.`}
-                >
-                    <div className="grid gap-4 p-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                        {data.photos.map((photo, index) => (
-                            <div
-                                key={photo.url}
-                                className={cn(
-                                    'overflow-hidden rounded-2xl border bg-white',
-                                    errors[`photos.${index}.file`]
-                                        ? 'border-red-300'
-                                        : 'border-slate-200',
-                                )}
-                            >
-                                <div className="relative aspect-square bg-slate-100">
-                                    <img
-                                        src={photo.url}
-                                        alt={
-                                            photo.label || `Photo ${index + 1}`
-                                        }
-                                        className="h-full w-full object-cover"
-                                    />
-                                    {index === 0 && (
-                                        <span className="absolute top-2 left-2 rounded-lg bg-[#0D6EFD] px-2 py-1 text-[11px] font-black text-white">
-                                            MAIN PHOTO
-                                        </span>
-                                    )}
-                                </div>
-                                <div className="space-y-2 p-3">
-                                    <input
-                                        value={photo.label}
+                <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_372px]">
+                    <div className="min-w-0 space-y-4">
+                        <FormCard id="product-details" title="Product Details">
+                            <div className="grid gap-x-4.5 gap-y-3.75 px-5 pt-3.25 pb-4.75 md:grid-cols-2">
+                                <Field
+                                    id="name"
+                                    label="Product Name"
+                                    required={stillNeeded('name')}
+                                    error={
+                                        errors.name ?? requiredMessage('name')
+                                    }
+                                    hint={
+                                        data.name.trim() !== '' &&
+                                        tidyProductName(data.name) !==
+                                            data.name.trim() && (
+                                            <>
+                                                Will be saved as:{' '}
+                                                <b className="font-medium text-slate-950">
+                                                    {tidyProductName(data.name)}
+                                                </b>
+                                            </>
+                                        )
+                                    }
+                                >
+                                    <InputBox
+                                        id="name"
+                                        value={data.name}
                                         onChange={(event) =>
+                                            setData('name', event.target.value)
+                                        }
+                                        onBlur={() => touch('name')}
+                                        maxLength={120}
+                                        placeholder="e.g. 42nd Anniversary Shirt"
+                                        invalid={Boolean(
+                                            errors.name ??
+                                            requiredMessage('name'),
+                                        )}
+                                    />
+                                </Field>
+                                <Field
+                                    id="item_code"
+                                    label="Item Code"
+                                    hint={
+                                        data.item_code_typed
+                                            ? "Each variant's code starts with it."
+                                            : 'Made from the name. It can be changed.'
+                                    }
+                                    error={errors.item_code}
+                                >
+                                    <div className="flex gap-2">
+                                        <InputBox
+                                            id="item_code"
+                                            value={productCode}
+                                            onChange={(event) =>
+                                                setData((current) => ({
+                                                    ...current,
+                                                    item_code:
+                                                        event.target.value.toUpperCase(),
+                                                    item_code_typed: true,
+                                                }))
+                                            }
+                                            maxLength={30}
+                                            placeholder="Type the product name first"
+                                            invalid={Boolean(errors.item_code)}
+                                            className="uppercase placeholder:normal-case"
+                                        />
+                                        {data.item_code_typed &&
+                                            !product?.item_code && (
+                                                <SmallButton
+                                                    onClick={() =>
+                                                        setData((current) => ({
+                                                            ...current,
+                                                            item_code: '',
+                                                            item_code_typed: false,
+                                                        }))
+                                                    }
+                                                    className="h-10"
+                                                >
+                                                    Make It Again
+                                                </SmallButton>
+                                            )}
+                                    </div>
+                                </Field>
+                                <Field
+                                    id="category"
+                                    label="Category"
+                                    hint="As on Head Office's eStore order."
+                                    required={stillNeeded('category')}
+                                    error={
+                                        errors.category ??
+                                        requiredMessage('category')
+                                    }
+                                >
+                                    <SelectBox
+                                        id="category"
+                                        value={data.category}
+                                        chosen={data.category !== ''}
+                                        onChange={(event) =>
+                                            setData((current) => ({
+                                                ...current,
+                                                category: event.target.value,
+                                                // A uniform's type is known already.
+                                                store_type:
+                                                    current.store_type ||
+                                                    (event.target.value.endsWith(
+                                                        '_uniform',
+                                                    )
+                                                        ? 'uniforms'
+                                                        : ''),
+                                            }))
+                                        }
+                                        onBlur={() => touch('category')}
+                                        invalid={Boolean(
+                                            errors.category ??
+                                            requiredMessage('category'),
+                                        )}
+                                    >
+                                        <option value="" disabled>
+                                            Choose the category
+                                        </option>
+                                        {categories.map((category) => (
+                                            <option
+                                                key={category.value}
+                                                value={category.value}
+                                            >
+                                                {category.label}
+                                            </option>
+                                        ))}
+                                    </SelectBox>
+                                </Field>
+                                <Field
+                                    id="store_type"
+                                    label="Type"
+                                    hint="Where buyers find it in All Merchandise."
+                                    required={stillNeeded('store_type')}
+                                    error={
+                                        errors.store_type ??
+                                        requiredMessage('store_type')
+                                    }
+                                >
+                                    <SelectBox
+                                        id="store_type"
+                                        value={data.store_type ?? ''}
+                                        chosen={Boolean(data.store_type)}
+                                        onChange={(event) =>
+                                            setData(
+                                                'store_type',
+                                                event.target.value,
+                                            )
+                                        }
+                                        onBlur={() => touch('store_type')}
+                                        invalid={Boolean(
+                                            errors.store_type ??
+                                            requiredMessage('store_type'),
+                                        )}
+                                    >
+                                        <option value="" disabled>
+                                            Choose the type
+                                        </option>
+                                        {storeTypes.map((type) => (
+                                            <option
+                                                key={type.value}
+                                                value={type.value}
+                                            >
+                                                {type.label}
+                                            </option>
+                                        ))}
+                                    </SelectBox>
+                                </Field>
+                            </div>
+                        </FormCard>
+
+                        <FormCard
+                            id="product-packs"
+                            title="Selling Price"
+                            description="Set by Head Office. It cannot be lower than the Cost."
+                            right={
+                                <SmallButton
+                                    data-test="add-pack"
+                                    onClick={addPack}
+                                    disabled={data.packs.length >= MAX_PACKS}
+                                >
+                                    <Plus size={16} />
+                                    {data.packs.length >= MAX_PACKS
+                                        ? `Up to ${MAX_PACKS} packs`
+                                        : 'Add a Pack'}
+                                </SmallButton>
+                            }
+                        >
+                            <div className="mt-3 overflow-x-auto">
+                                <table className="w-full min-w-165 text-sm">
+                                    <thead className="bg-slate-50">
+                                        <tr className="border-t border-slate-100">
+                                            <Heading>Sold As</Heading>
+                                            <Heading>Pieces in One</Heading>
+                                            <Heading>
+                                                Students Can Buy It
+                                            </Heading>
+                                            <Heading>
+                                                <RequiredLabel
+                                                    starOnly
+                                                    required={stillNeeded(
+                                                        'price',
+                                                    )}
+                                                >
+                                                    Selling Price
+                                                </RequiredLabel>
+                                            </Heading>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr className="border-t border-slate-100 align-top">
+                                            <Cell>
+                                                <Line className="font-semibold">
+                                                    Piece
+                                                </Line>
+                                            </Cell>
+                                            <Cell>
+                                                <Line>1 pc</Line>
+                                            </Cell>
+                                            <Cell>
+                                                <TickBox
+                                                    checked={data.sold_by_piece}
+                                                    onChange={(checked) =>
+                                                        setData(
+                                                            'sold_by_piece',
+                                                            checked,
+                                                        )
+                                                    }
+                                                >
+                                                    By the piece
+                                                </TickBox>
+                                            </Cell>
+                                            <Cell className="w-72">
+                                                <PesoBox
+                                                    value={data.price}
+                                                    onChange={(value) =>
+                                                        setData('price', value)
+                                                    }
+                                                    placeholder={
+                                                        data.sold_by_piece
+                                                            ? 'e.g. 350'
+                                                            : 'Not sold by the piece'
+                                                    }
+                                                    disabled={
+                                                        !data.sold_by_piece
+                                                    }
+                                                    onBlur={() =>
+                                                        touch('price')
+                                                    }
+                                                    invalid={Boolean(
+                                                        errors.price ??
+                                                        requiredMessage(
+                                                            'price',
+                                                        ),
+                                                    )}
+                                                    aria-label={
+                                                        hasVariants
+                                                            ? 'Default Selling Price per piece'
+                                                            : 'Selling Price per piece'
+                                                    }
+                                                    boxClass="w-45"
+                                                />
+                                                <Problem
+                                                    message={
+                                                        errors.price ??
+                                                        requiredMessage('price')
+                                                    }
+                                                />
+                                                {costPerPiece !== null && (
+                                                    <CostLine
+                                                        cost={costPerPiece}
+                                                        price={
+                                                            data.sold_by_piece &&
+                                                            !errors.price
+                                                                ? pesosToCentavos(
+                                                                      data.price,
+                                                                  )
+                                                                : null
+                                                        }
+                                                    />
+                                                )}
+                                                {hasVariants &&
+                                                    data.sold_by_piece && (
+                                                        <Note>
+                                                            {everyVariantPriced
+                                                                ? 'Used only by a variant left without its own price.'
+                                                                : 'Used by every variant without its own price.'}
+                                                        </Note>
+                                                    )}
+                                            </Cell>
+                                        </tr>
+
+                                        {data.packs.map((pack, index) => {
+                                            const usedBy = variantsUsingPack(
+                                                pack.key,
+                                            );
+                                            const packName =
+                                                pack.name.trim() || 'pack';
+                                            const packError = (part: string) =>
+                                                errors[
+                                                    `packs.${index}.${part}`
+                                                ];
+
+                                            return (
+                                                <tr
+                                                    key={pack.key}
+                                                    className="border-t border-slate-100 align-top"
+                                                >
+                                                    <Cell>
+                                                        <InputBox
+                                                            value={pack.name}
+                                                            onChange={(event) =>
+                                                                updatePack(
+                                                                    pack.key,
+                                                                    {
+                                                                        name: event
+                                                                            .target
+                                                                            .value,
+                                                                    },
+                                                                )
+                                                            }
+                                                            list="pack-names"
+                                                            maxLength={30}
+                                                            placeholder="e.g. Pack"
+                                                            invalid={Boolean(
+                                                                packError(
+                                                                    'name',
+                                                                ) ??
+                                                                (pack.name.trim() ===
+                                                                    '' &&
+                                                                    requiredMessage(
+                                                                        'packs',
+                                                                    )),
+                                                            )}
+                                                            aria-label={`Name of pack ${index + 1}`}
+                                                            boxClass="w-32"
+                                                        />
+                                                        <Problem
+                                                            message={packError(
+                                                                'name',
+                                                            )}
+                                                        />
+                                                    </Cell>
+                                                    <Cell>
+                                                        <InputBox
+                                                            value={pack.pieces}
+                                                            onChange={(event) =>
+                                                                updatePack(
+                                                                    pack.key,
+                                                                    {
+                                                                        pieces: digitsOnly(
+                                                                            event
+                                                                                .target
+                                                                                .value,
+                                                                        ),
+                                                                    },
+                                                                )
+                                                            }
+                                                            inputMode="numeric"
+                                                            placeholder="50"
+                                                            after="pcs"
+                                                            invalid={Boolean(
+                                                                packError(
+                                                                    'pieces',
+                                                                ) ??
+                                                                (pack.pieces.trim() ===
+                                                                    '' &&
+                                                                    requiredMessage(
+                                                                        'packs',
+                                                                    )),
+                                                            )}
+                                                            aria-label={`Pieces in one ${packName}`}
+                                                            boxClass="w-24"
+                                                            className="text-right"
+                                                        />
+                                                        <Problem
+                                                            message={packError(
+                                                                'pieces',
+                                                            )}
+                                                        />
+                                                    </Cell>
+                                                    <Cell>
+                                                        <TickBox
+                                                            checked={
+                                                                pack.sold_to_students
+                                                            }
+                                                            onChange={(
+                                                                checked,
+                                                            ) =>
+                                                                updatePack(
+                                                                    pack.key,
+                                                                    {
+                                                                        sold_to_students:
+                                                                            checked,
+                                                                    },
+                                                                )
+                                                            }
+                                                        >
+                                                            The whole{' '}
+                                                            {packName.toLowerCase()}
+                                                        </TickBox>
+                                                    </Cell>
+                                                    <Cell className="w-72">
+                                                        <div className="flex items-center gap-2">
+                                                            <PesoBox
+                                                                value={
+                                                                    pack.price
+                                                                }
+                                                                onChange={(
+                                                                    value,
+                                                                ) =>
+                                                                    updatePack(
+                                                                        pack.key,
+                                                                        {
+                                                                            price: value,
+                                                                        },
+                                                                    )
+                                                                }
+                                                                placeholder={
+                                                                    pack.sold_to_students
+                                                                        ? 'e.g. 900'
+                                                                        : 'Not sold'
+                                                                }
+                                                                disabled={
+                                                                    !pack.sold_to_students
+                                                                }
+                                                                invalid={Boolean(
+                                                                    packError(
+                                                                        'price',
+                                                                    ) ??
+                                                                    (pack.sold_to_students &&
+                                                                        pack.price.trim() ===
+                                                                            '' &&
+                                                                        requiredMessage(
+                                                                            'packs',
+                                                                        )),
+                                                                )}
+                                                                aria-label={`Selling Price of one ${packName}`}
+                                                                boxClass="w-45 shrink-0"
+                                                            />
+                                                            <SmallButton
+                                                                red
+                                                                disabled={
+                                                                    usedBy.length >
+                                                                    0
+                                                                }
+                                                                onClick={() =>
+                                                                    setData(
+                                                                        'packs',
+                                                                        data.packs.filter(
+                                                                            (
+                                                                                current,
+                                                                            ) =>
+                                                                                current.key !==
+                                                                                pack.key,
+                                                                        ),
+                                                                    )
+                                                                }
+                                                                className="h-10 px-2.75"
+                                                            >
+                                                                Remove
+                                                            </SmallButton>
+                                                        </div>
+                                                        <Problem
+                                                            message={packError(
+                                                                'price',
+                                                            )}
+                                                        />
+                                                        {costPerPiece !==
+                                                            null &&
+                                                            pack.sold_to_students &&
+                                                            Number(
+                                                                pack.pieces,
+                                                            ) > 0 && (
+                                                                <CostLine
+                                                                    cost={
+                                                                        costPerPiece *
+                                                                        Number(
+                                                                            pack.pieces,
+                                                                        )
+                                                                    }
+                                                                    price={
+                                                                        packError(
+                                                                            'price',
+                                                                        )
+                                                                            ? null
+                                                                            : pesosToCentavos(
+                                                                                  pack.price,
+                                                                              )
+                                                                    }
+                                                                    unit={packName.toLowerCase()}
+                                                                />
+                                                            )}
+                                                        {usedBy.length > 0 && (
+                                                            <Note>
+                                                                It cannot be
+                                                                removed: Head
+                                                                Office sends the
+                                                                item in it.
+                                                            </Note>
+                                                        )}
+                                                    </Cell>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                            <datalist id="pack-names">
+                                <option value="Pack" />
+                                <option value="Box" />
+                                <option value="Bundle" />
+                                <option value="Dozen" />
+                                <option value="Set" />
+                            </datalist>
+                            {packsMessage && (
+                                <div className="border-t border-slate-100 px-5 pt-1.5 pb-3.5">
+                                    <Problem message={packsMessage} />
+                                </div>
+                            )}
+                        </FormCard>
+                    </div>
+
+                    <div className="min-w-0 space-y-4">
+                        <FormCard
+                            id="product-photos"
+                            title={
+                                <RequiredLabel
+                                    starOnly
+                                    required={stillNeeded('photos')}
+                                >
+                                    Photos
+                                </RequiredLabel>
+                            }
+                            description="The first photo is the main one in the store."
+                        >
+                            <div className="grid grid-cols-2 items-start gap-3 px-5 pt-3 sm:grid-cols-3 xl:grid-cols-2">
+                                {data.photos.map((photo, index) => (
+                                    <Photo
+                                        key={photo.url}
+                                        photo={photo}
+                                        number={index + 1}
+                                        last={index === data.photos.length - 1}
+                                        error={errors[`photos.${index}.file`]}
+                                        onLabel={(label) =>
                                             setData(
                                                 'photos',
                                                 data.photos.map((current, i) =>
                                                     i === index
-                                                        ? {
-                                                              ...current,
-                                                              label: event
-                                                                  .target.value,
-                                                          }
+                                                        ? { ...current, label }
                                                         : current,
                                                 ),
                                             )
                                         }
-                                        list="photo-labels"
-                                        maxLength={40}
-                                        placeholder="Label, e.g. Front"
-                                        className={inputClasses}
-                                        aria-label={`Label for photo ${index + 1}`}
-                                    />
-                                    <div className="flex items-center justify-between gap-2">
-                                        <div className="flex gap-1">
-                                            <IconButton
-                                                label="Move earlier"
-                                                disabled={index === 0}
-                                                onClick={() =>
-                                                    movePhoto(index, -1)
-                                                }
-                                            >
-                                                <ArrowLeft size={16} />
-                                            </IconButton>
-                                            <IconButton
-                                                label="Move later"
-                                                disabled={
-                                                    index ===
-                                                    data.photos.length - 1
-                                                }
-                                                onClick={() =>
-                                                    movePhoto(index, 1)
-                                                }
-                                            >
-                                                <ArrowRight size={16} />
-                                            </IconButton>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                setData(
-                                                    'photos',
-                                                    data.photos.filter(
-                                                        (_, i) => i !== index,
-                                                    ),
-                                                )
-                                            }
-                                            className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-sm font-black text-red-700 transition hover:bg-red-100"
-                                        >
-                                            <Trash2 size={14} />
-                                            Remove
-                                        </button>
-                                    </div>
-                                    <InputError
-                                        message={errors[`photos.${index}.file`]}
-                                    />
-                                </div>
-                            </div>
-                        ))}
-
-                        {data.photos.length < MAX_PHOTOS && (
-                            <label className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 text-center text-sm font-bold text-slate-500 transition hover:border-blue-300 hover:bg-blue-50/40 hover:text-blue-700">
-                                <ImagePlus size={30} />
-                                Add photos
-                                <span className="text-xs font-medium text-slate-400">
-                                    {MAX_PHOTOS - data.photos.length} more
-                                    allowed
-                                </span>
-                                <input
-                                    type="file"
-                                    accept="image/jpeg,image/png,image/webp"
-                                    multiple
-                                    className="sr-only"
-                                    onChange={(event) => {
-                                        addPhotos(event.target.files);
-                                        event.target.value = '';
-                                    }}
-                                />
-                            </label>
-                        )}
-                    </div>
-                    <datalist id="photo-labels">
-                        <option value="Front" />
-                        <option value="Back" />
-                        <option value="Side" />
-                        <option value="Detail" />
-                    </datalist>
-                    <div className="px-6 pb-6">
-                        <InputError
-                            message={
-                                errors.photos ??
-                                firstPhotoError ??
-                                requiredMessage('photos')
-                            }
-                        />
-                    </div>
-                </Panel>
-
-                <Panel
-                    id="product-details"
-                    className="scroll-mt-24"
-                    title="Details"
-                >
-                    <div className="grid gap-5 p-6 md:grid-cols-2">
-                        <Field
-                            label="Product name"
-                            required={stillNeeded('name')}
-                            error={errors.name ?? requiredMessage('name')}
-                        >
-                            <input
-                                value={data.name}
-                                onChange={(event) =>
-                                    setData('name', event.target.value)
-                                }
-                                onBlur={() => touch('name')}
-                                maxLength={120}
-                                placeholder="e.g. 42nd Anniversary Shirt"
-                                aria-invalid={Boolean(
-                                    errors.name ?? requiredMessage('name'),
-                                )}
-                                className={inputClasses}
-                            />
-                            {data.name.trim() !== '' &&
-                                tidyProductName(data.name) !==
-                                    data.name.trim() && (
-                                    <p className="mt-1.5 text-xs text-slate-500">
-                                        Will be saved as:{' '}
-                                        <span className="font-bold text-slate-700">
-                                            {tidyProductName(data.name)}
-                                        </span>
-                                    </p>
-                                )}
-                        </Field>
-                        <Field
-                            label="Category"
-                            hint="As on Head Office's eStore order."
-                            required={stillNeeded('category')}
-                            error={
-                                errors.category ?? requiredMessage('category')
-                            }
-                        >
-                            <select
-                                value={data.category}
-                                onChange={(event) =>
-                                    setData((current) => ({
-                                        ...current,
-                                        category: event.target.value,
-                                        // A uniform's type is known already.
-                                        store_type:
-                                            current.store_type ||
-                                            (event.target.value.endsWith(
-                                                '_uniform',
+                                        onMove={(direction) =>
+                                            movePhoto(index, direction)
+                                        }
+                                        onRemove={() =>
+                                            setData(
+                                                'photos',
+                                                data.photos.filter(
+                                                    (_, i) => i !== index,
+                                                ),
                                             )
-                                                ? 'uniforms'
-                                                : ''),
-                                    }))
-                                }
-                                onBlur={() => touch('category')}
-                                aria-invalid={Boolean(
-                                    errors.category ??
-                                    requiredMessage('category'),
-                                )}
-                                className={inputClasses}
-                            >
-                                <option value="" disabled>
-                                    Choose the category
-                                </option>
-                                {categories.map((category) => (
-                                    <option
-                                        key={category.value}
-                                        value={category.value}
+                                        }
+                                    />
+                                ))}
+
+                                {data.photos.length < MAX_PHOTOS && (
+                                    <label
+                                        className={cn(
+                                            'flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[13px] border-2 border-dashed bg-slate-50 text-center transition focus-within:border-[#16397f] focus-within:ring-4 focus-within:ring-blue-100 hover:border-slate-400 hover:bg-slate-100 active:scale-[0.99]',
+                                            data.photos.length === 0
+                                                ? 'col-span-full h-43'
+                                                : data.photos.length % 2 === 0
+                                                  ? 'h-23 max-sm:col-span-full xl:col-span-full'
+                                                  : 'aspect-square',
+                                            requiredMessage('photos') ||
+                                                errors.photos
+                                                ? 'border-red-300'
+                                                : 'border-slate-300',
+                                        )}
                                     >
-                                        {category.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                        <Field
-                            label="Type"
-                            hint="Where buyers find it in All Merchandise."
-                            required={stillNeeded('store_type')}
-                            error={
-                                errors.store_type ??
-                                requiredMessage('store_type')
-                            }
-                        >
-                            <select
-                                value={data.store_type ?? ''}
-                                onChange={(event) =>
-                                    setData('store_type', event.target.value)
-                                }
-                                onBlur={() => touch('store_type')}
-                                aria-invalid={Boolean(
-                                    errors.store_type ??
-                                    requiredMessage('store_type'),
+                                        <ImagePlus
+                                            size={26}
+                                            className="text-[#0b1f4d]"
+                                        />
+                                        <span className="text-sm font-semibold">
+                                            Add Photos
+                                        </span>
+                                        <span className="text-[13px] text-slate-500">
+                                            {data.photos.length === 0
+                                                ? `Up to ${MAX_PHOTOS} photos`
+                                                : `${MAX_PHOTOS - data.photos.length} more allowed`}
+                                        </span>
+                                        <input
+                                            type="file"
+                                            accept="image/jpeg,image/png,image/webp"
+                                            multiple
+                                            className="sr-only"
+                                            onChange={(event) => {
+                                                addPhotos(event.target.files);
+                                                event.target.value = '';
+                                            }}
+                                        />
+                                    </label>
                                 )}
-                                className={inputClasses}
-                            >
-                                <option value="" disabled>
-                                    Choose the type
-                                </option>
-                                {storeTypes.map((type) => (
-                                    <option key={type.value} value={type.value}>
-                                        {type.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-                        <Field
-                            label="Item Code"
-                            hint={
-                                data.item_code_typed
-                                    ? 'Each variant’s code starts with it, e.g. BP-01-S-RED.'
-                                    : 'Made from the name. Each variant’s code starts with it, e.g. BP-01-S-RED. You can change it.'
-                            }
-                            error={errors.item_code}
-                        >
-                            <div className="flex gap-2">
-                                <input
-                                    value={productCode}
-                                    onChange={(event) =>
-                                        setData((current) => ({
-                                            ...current,
-                                            item_code:
-                                                event.target.value.toUpperCase(),
-                                            item_code_typed: true,
-                                        }))
-                                    }
-                                    maxLength={30}
-                                    placeholder="Type the product name first"
-                                    aria-invalid={Boolean(errors.item_code)}
-                                    className={cn(
-                                        inputClasses,
-                                        'font-mono uppercase placeholder:font-sans placeholder:normal-case',
-                                    )}
-                                />
-                                {data.item_code_typed &&
-                                    !product?.item_code && (
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                setData((current) => ({
-                                                    ...current,
-                                                    item_code: '',
-                                                    item_code_typed: false,
-                                                }))
-                                            }
-                                            className="shrink-0 rounded-xl border border-slate-200 bg-white px-3 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
-                                        >
-                                            Make it again
-                                        </button>
-                                    )}
                             </div>
-                        </Field>
-                    </div>
-                </Panel>
+                            <datalist id="photo-labels">
+                                <option value="Front" />
+                                <option value="Back" />
+                                <option value="Side" />
+                                <option value="Detail" />
+                            </datalist>
+                            <div className="px-5 pt-2.5 pb-4 text-[13px] leading-4.5 text-slate-500">
+                                JPG, PNG or WEBP, up to 10 MB each.
+                                <Problem
+                                    message={
+                                        photosRefused ??
+                                        errors.photos ??
+                                        firstPhotoError ??
+                                        requiredMessage('photos')
+                                    }
+                                />
+                            </div>
+                        </FormCard>
 
-                <Panel
-                    id="product-packs"
-                    className="scroll-mt-24"
-                    title="Pieces and Packs"
-                    description="Stock is always counted in pieces. Add a pack when Head Office sends this item in packs, or when students can buy a whole pack, e.g. Pack = 50 pieces. The Selling Price is the price Head Office set; it cannot be below the Cost (what PROWARE paid on the eStore order)."
-                >
-                    <div className="overflow-x-auto">
-                        <table className="w-full min-w-175">
-                            <thead className="bg-slate-50">
-                                <tr>
-                                    <TableHeading>Sold as</TableHeading>
-                                    <TableHeading>Pieces in one</TableHeading>
-                                    <TableHeading>
-                                        Students can buy it
-                                    </TableHeading>
-                                    <TableHeading>
-                                        <RequiredLabel
-                                            required={stillNeeded('price')}
-                                        >
-                                            Selling Price (set by Head Office)
-                                        </RequiredLabel>
-                                    </TableHeading>
-                                    <TableHeading align="right">
-                                        <span className="sr-only">Actions</span>
-                                    </TableHeading>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr className="border-t border-slate-100 align-top">
-                                    <td className="px-5 py-4">
-                                        <p className="flex h-11 items-center font-black text-slate-900">
-                                            Piece
-                                        </p>
-                                    </td>
-                                    <td className="px-5 py-4">
-                                        <p className="flex h-11 items-center font-bold text-slate-500">
-                                            1
-                                        </p>
-                                    </td>
-                                    <td className="px-5 py-4">
-                                        <SellCheckbox
-                                            checked={data.sold_by_piece}
-                                            onChange={(checked) =>
-                                                setData(
-                                                    'sold_by_piece',
-                                                    checked,
-                                                )
-                                            }
-                                            label="Sell by the piece"
-                                        />
-                                    </td>
-                                    <td className="px-5 py-4">
-                                        <PesoInput
-                                            value={data.price}
-                                            onChange={(value) =>
-                                                setData('price', value)
-                                            }
-                                            placeholder={
-                                                data.sold_by_piece
-                                                    ? '350'
-                                                    : 'Not sold by the piece'
-                                            }
-                                            disabled={!data.sold_by_piece}
-                                            onBlur={() => touch('price')}
-                                            invalid={Boolean(
-                                                errors.price ??
-                                                requiredMessage('price'),
-                                            )}
-                                            label={
-                                                hasVariants
-                                                    ? 'Default Selling Price per piece'
-                                                    : 'Selling Price per piece'
-                                            }
-                                        />
-                                        {costPerPiece !== null && (
-                                            <CostLine
-                                                cost={costPerPiece}
-                                                price={
-                                                    data.sold_by_piece
-                                                        ? pesosToCentavos(
-                                                              data.price,
-                                                          )
-                                                        : null
-                                                }
-                                                unit="piece"
-                                            />
-                                        )}
-                                        {hasVariants && data.sold_by_piece && (
-                                            <p className="mt-1 max-w-56 text-xs leading-5 text-slate-500">
-                                                {everyVariantPriced
-                                                    ? 'Default price. Every variant below has its own price, so this is only used for a variant you leave empty or add later.'
-                                                    : 'Default price, used for every variant below without a price of its own.'}
-                                            </p>
-                                        )}
-                                        <InputError
-                                            className="mt-1"
-                                            message={
-                                                errors.price ??
-                                                requiredMessage('price')
-                                            }
-                                        />
-                                    </td>
-                                    <td className="px-5 py-4" />
-                                </tr>
-
-                                {data.packs.map((pack, index) => {
-                                    const usedBy = variantsUsingPack(pack.key);
-
-                                    return (
-                                        <tr
-                                            key={pack.key}
-                                            className="border-t border-slate-100 align-top"
-                                        >
-                                            <td className="px-5 py-4">
-                                                <input
-                                                    value={pack.name}
-                                                    onChange={(event) =>
-                                                        updatePack(pack.key, {
-                                                            name: event.target
-                                                                .value,
-                                                        })
-                                                    }
-                                                    list="pack-names"
-                                                    maxLength={30}
-                                                    placeholder="e.g. Pack"
-                                                    aria-invalid={Boolean(
-                                                        errors[
-                                                            `packs.${index}.name`
-                                                        ],
-                                                    )}
-                                                    className={cn(
-                                                        inputClasses,
-                                                        'w-40',
-                                                    )}
-                                                    aria-label={`Name of pack ${index + 1}`}
-                                                />
-                                                <InputError
-                                                    className="mt-1"
-                                                    message={
-                                                        errors[
-                                                            `packs.${index}.name`
-                                                        ]
-                                                    }
-                                                />
-                                            </td>
-                                            <td className="px-5 py-4">
-                                                <span className="flex items-center gap-2">
-                                                    <input
-                                                        value={pack.pieces}
-                                                        onChange={(event) =>
-                                                            updatePack(
-                                                                pack.key,
-                                                                {
-                                                                    pieces: digitsOnly(
-                                                                        event
-                                                                            .target
-                                                                            .value,
-                                                                    ),
-                                                                },
-                                                            )
-                                                        }
-                                                        inputMode="numeric"
-                                                        placeholder="50"
-                                                        aria-invalid={Boolean(
-                                                            errors[
-                                                                `packs.${index}.pieces`
-                                                            ],
-                                                        )}
-                                                        className={cn(
-                                                            inputClasses,
-                                                            'w-28 text-right',
-                                                        )}
-                                                        aria-label={`Pieces in one ${pack.name || 'pack'}`}
-                                                    />
-                                                    <span className="text-sm text-slate-500">
-                                                        pcs
-                                                    </span>
-                                                </span>
-                                                <InputError
-                                                    className="mt-1"
-                                                    message={
-                                                        errors[
-                                                            `packs.${index}.pieces`
-                                                        ]
-                                                    }
-                                                />
-                                            </td>
-                                            <td className="px-5 py-4">
-                                                <SellCheckbox
-                                                    checked={
-                                                        pack.sold_to_students
-                                                    }
-                                                    onChange={(checked) =>
-                                                        updatePack(pack.key, {
-                                                            sold_to_students:
-                                                                checked,
-                                                        })
-                                                    }
-                                                    label={`Sell the whole ${pack.name.trim() || 'pack'}`}
-                                                />
-                                            </td>
-                                            <td className="px-5 py-4">
-                                                <PesoInput
-                                                    value={pack.price}
-                                                    onChange={(value) =>
-                                                        updatePack(pack.key, {
-                                                            price: value,
-                                                        })
-                                                    }
-                                                    placeholder={
-                                                        pack.sold_to_students
-                                                            ? '900'
-                                                            : 'Not sold to students'
-                                                    }
-                                                    disabled={
-                                                        !pack.sold_to_students
-                                                    }
-                                                    invalid={Boolean(
-                                                        errors[
-                                                            `packs.${index}.price`
-                                                        ],
-                                                    )}
-                                                    label={`Selling Price of one ${pack.name || 'pack'}`}
-                                                />
-                                                {costPerPiece !== null &&
-                                                    pack.sold_to_students &&
-                                                    Number(pack.pieces) > 0 && (
-                                                        <CostLine
-                                                            cost={
-                                                                costPerPiece *
-                                                                Number(
-                                                                    pack.pieces,
-                                                                )
-                                                            }
-                                                            price={pesosToCentavos(
-                                                                pack.price,
-                                                            )}
-                                                            unit={
-                                                                pack.name.trim() ||
-                                                                'pack'
-                                                            }
-                                                        />
-                                                    )}
-                                                <InputError
-                                                    className="mt-1"
-                                                    message={
-                                                        errors[
-                                                            `packs.${index}.price`
-                                                        ]
-                                                    }
-                                                />
-                                            </td>
-                                            <td className="px-5 py-4 text-right">
-                                                <button
-                                                    type="button"
-                                                    disabled={usedBy.length > 0}
-                                                    title={
-                                                        usedBy.length > 0
-                                                            ? `Head Office sends ${usedBy.map((combination) => combination.label).join(', ')} in this pack. Change that in Variants first.`
-                                                            : undefined
-                                                    }
-                                                    onClick={() =>
-                                                        setData(
-                                                            'packs',
-                                                            data.packs.filter(
-                                                                (current) =>
-                                                                    current.key !==
-                                                                    pack.key,
-                                                            ),
-                                                        )
-                                                    }
-                                                    className="inline-flex h-11 items-center gap-1 rounded-lg px-2 text-sm font-black text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
-                                                >
-                                                    <Trash2 size={15} />
-                                                    Remove
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
-                    <datalist id="pack-names">
-                        <option value="Pack" />
-                        <option value="Box" />
-                        <option value="Bundle" />
-                        <option value="Dozen" />
-                        <option value="Set" />
-                    </datalist>
-                    <div className="flex flex-col gap-2 border-t border-slate-100 px-6 py-4">
-                        <button
-                            type="button"
-                            onClick={addPack}
-                            disabled={data.packs.length >= MAX_PACKS}
-                            className="inline-flex items-center gap-1 self-start rounded-full border border-dashed border-slate-300 px-3 py-1.5 text-sm font-bold text-slate-600 transition hover:border-blue-300 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                            <Plus size={14} />
-                            Add a pack
-                        </button>
-                        <InputError
-                            message={
-                                errors.sold_by_piece ??
-                                errors.packs ??
-                                requiredMessage('sold_by_piece') ??
-                                requiredMessage('packs')
-                            }
-                        />
-                    </div>
-                    <div className="border-t border-slate-100 bg-amber-50/40 px-6 py-5">
-                        <label className="grid gap-1.5">
-                            <span className="flex flex-wrap items-center gap-2 text-sm font-black text-slate-700">
-                                <RequiredLabel
+                        <FormCard id="product-limits" title="Stock Limits">
+                            <div className="grid grid-cols-2 gap-3 px-5 pt-3 pb-4.25">
+                                <Field
+                                    id="low_stock_alert_at"
+                                    label="Safety Stock"
                                     required={stillNeeded('low_stock_alert_at')}
-                                >
-                                    Safety stock
-                                </RequiredLabel>
-                                <input
-                                    value={data.low_stock_alert_at}
-                                    onBlur={() => touch('low_stock_alert_at')}
-                                    onChange={(event) =>
-                                        setData(
-                                            'low_stock_alert_at',
-                                            digitsOnly(event.target.value),
-                                        )
-                                    }
-                                    inputMode="numeric"
-                                    placeholder="5"
-                                    aria-invalid={Boolean(
+                                    hint="Always kept on the shelf, for each variant."
+                                    error={
                                         errors.low_stock_alert_at ??
-                                        requiredMessage('low_stock_alert_at'),
-                                    )}
-                                    className={cn(
-                                        inputClasses,
-                                        'w-24 text-right',
-                                    )}
-                                    aria-label="Safety stock in pieces"
-                                />
-                                pcs
-                            </span>
-                            <span className="text-xs leading-5 text-slate-500">
-                                The pieces of each variant always kept on the
-                                shelf. It is part of the suggested Reorder Point
-                                below, and a new variant&apos;s Reorder Point
-                                starts at it.
-                            </span>
-                            <InputError
-                                message={
-                                    errors.low_stock_alert_at ??
-                                    requiredMessage('low_stock_alert_at')
-                                }
-                            />
-                        </label>
-
-                        {/* Each variant's Reorder Point, set by the Specialist (1 Dec 2026). */}
-                        <div className="mt-5 grid gap-2">
-                            <p className="text-sm font-black text-slate-700">
-                                Reorder Point
-                            </p>
-                            <p className="text-xs leading-5 text-slate-500">
-                                When a variant&apos;s pieces free to sell fall
-                                to its Reorder Point, you are notified once with
-                                a suggested order. PROWARE never changes it on
-                                its own. The suggestion is from the last 30
-                                days: pieces used per day × the days Head Office
-                                takes to deliver (Maintenance) + the safety
-                                stock. Only Available and On Sale products are
-                                watched.
-                            </p>
-                            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                                {combinations.map((combination, index) => {
-                                    const input =
-                                        data.variant_inputs[combination.key] ??
-                                        emptyVariantInput;
-                                    const saved = savedVariants.find(
-                                        (variant) =>
-                                            variant.combination ===
-                                            combination.key,
-                                    );
-                                    const name =
-                                        combination.label ||
-                                        data.name ||
-                                        'This product';
-                                    const pointError =
-                                        errors[
-                                            `variants.${index}.reorder_point`
-                                        ];
-
-                                    return (
-                                        <label
-                                            key={combination.key}
-                                            className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2"
-                                        >
-                                            <span className="min-w-0">
-                                                <span className="block truncate text-sm font-bold text-slate-800">
-                                                    {name}
-                                                </span>
-                                                <span className="block text-xs text-slate-500">
-                                                    {saved
-                                                        ? `Suggested: ${formatUnits(saved.suggested_reorder_point, 'Piece')}`
-                                                        : 'New: starts at the safety stock'}
-                                                </span>
-                                                <InputError
-                                                    message={pointError}
-                                                />
-                                            </span>
-                                            <span className="flex shrink-0 items-center gap-1.5 text-sm text-slate-500">
-                                                <input
-                                                    value={input.reorder_point}
-                                                    onChange={(event) =>
-                                                        updateVariant(
-                                                            combination.key,
-                                                            {
-                                                                reorder_point:
-                                                                    digitsOnly(
-                                                                        event
-                                                                            .target
-                                                                            .value,
-                                                                    ),
-                                                            },
-                                                        )
-                                                    }
-                                                    inputMode="numeric"
-                                                    placeholder={
-                                                        data.low_stock_alert_at ||
-                                                        '5'
-                                                    }
-                                                    aria-label={`Reorder Point of ${name}`}
-                                                    aria-invalid={Boolean(
-                                                        pointError,
-                                                    )}
-                                                    className={cn(
-                                                        inputClasses,
-                                                        'h-10 w-20 text-right',
-                                                    )}
-                                                />
-                                                pcs
-                                            </span>
-                                        </label>
-                                    );
-                                })}
-                            </div>
-                        </div>
-                    </div>
-                    <div className="border-t border-slate-100 px-6 py-5">
-                        <label className="grid gap-1.5">
-                            <span className="flex flex-wrap items-center gap-2 text-sm font-black text-slate-700">
-                                Most per buyer (optional)
-                                <input
-                                    value={data.most_per_buyer}
-                                    onBlur={() => touch('most_per_buyer')}
-                                    onChange={(event) => {
-                                        setData(
-                                            'most_per_buyer',
-                                            digitsOnly(event.target.value),
-                                        );
-                                        touch('most_per_buyer');
-                                    }}
-                                    inputMode="numeric"
-                                    placeholder="No limit"
-                                    data-test="most-per-buyer"
-                                    aria-invalid={Boolean(
+                                        requiredMessage('low_stock_alert_at')
+                                    }
+                                >
+                                    <InputBox
+                                        id="low_stock_alert_at"
+                                        value={data.low_stock_alert_at}
+                                        onBlur={() =>
+                                            touch('low_stock_alert_at')
+                                        }
+                                        onChange={(event) =>
+                                            setData(
+                                                'low_stock_alert_at',
+                                                digitsOnly(event.target.value),
+                                            )
+                                        }
+                                        inputMode="numeric"
+                                        placeholder="5"
+                                        after="pcs"
+                                        invalid={Boolean(
+                                            errors.low_stock_alert_at ??
+                                            requiredMessage(
+                                                'low_stock_alert_at',
+                                            ),
+                                        )}
+                                    />
+                                </Field>
+                                <Field
+                                    id="most_per_buyer"
+                                    label="Most per Buyer"
+                                    help={
+                                        <HelpTip about="Most per Buyer">
+                                            All sizes and colors together,
+                                            counting the buyer&apos;s cart,
+                                            orders and preorders. Use it when
+                                            stock is few, e.g. 2, so more buyers
+                                            get one. Uniform sets are not
+                                            counted.
+                                        </HelpTip>
+                                    }
+                                    hint="Optional. The most one buyer can get."
+                                    error={
                                         errors.most_per_buyer ??
-                                        requiredMessage('most_per_buyer'),
-                                    )}
-                                    className={cn(
-                                        inputClasses,
-                                        'w-28 text-right',
-                                    )}
-                                    aria-label="Most pieces per buyer"
-                                />
-                                pcs
-                            </span>
-                            <span className="text-xs leading-5 text-slate-500">
-                                The most pieces one buyer can get, all sizes and
-                                colors together, counting their cart, orders and
-                                preorders. Use it when stock is few, e.g. 2, so
-                                more buyers get one. Leave it empty for no
-                                limit. Uniform sets are not counted.
-                            </span>
-                            <InputError
-                                message={
-                                    errors.most_per_buyer ??
-                                    requiredMessage('most_per_buyer')
-                                }
-                            />
-                        </label>
+                                        requiredMessage('most_per_buyer')
+                                    }
+                                >
+                                    <InputBox
+                                        id="most_per_buyer"
+                                        value={data.most_per_buyer}
+                                        onBlur={() => touch('most_per_buyer')}
+                                        onChange={(event) => {
+                                            setData(
+                                                'most_per_buyer',
+                                                digitsOnly(event.target.value),
+                                            );
+                                            touch('most_per_buyer');
+                                        }}
+                                        inputMode="numeric"
+                                        placeholder="No limit"
+                                        after="pcs"
+                                        data-test="most-per-buyer"
+                                        invalid={Boolean(
+                                            errors.most_per_buyer ??
+                                            requiredMessage('most_per_buyer'),
+                                        )}
+                                    />
+                                </Field>
+                            </div>
+                        </FormCard>
                     </div>
-                </Panel>
+                </div>
 
-                <Panel
+                <FormCard
                     id="product-options"
-                    className="scroll-mt-24"
                     title="Options"
-                    description={`Optional, up to ${MAX_OPTIONS}. Click an option to choose its choices; click another to switch. Size, Program, Color and Capacity have ready-made choices.`}
-                >
-                    <div className="space-y-4 p-6">
+                    description={`Optional, up to ${MAX_OPTIONS}. Choose the sizes, colors or programs this product comes in.`}
+                    right={
                         <div
-                            role="tablist"
+                            role="group"
                             aria-label="Options"
-                            className="flex flex-wrap items-center gap-2"
+                            className={TAB_ROW}
                         >
                             {Object.keys(optionPresets).map((key) => {
                                 const name =
@@ -2053,7 +2063,7 @@ export default function ProductForm({
                                     <OptionTab
                                         key={`other-${index}`}
                                         label={
-                                            option.name.trim() || 'New option'
+                                            option.name.trim() || 'New Option'
                                         }
                                         count={option.choices.length}
                                         active={index === activeOption}
@@ -2069,17 +2079,18 @@ export default function ProductForm({
                                 ),
                             )}
 
-                            <button
-                                type="button"
+                            <OptionTab
+                                label="Other Option"
+                                count={null}
+                                active={false}
+                                hasError={false}
                                 disabled={data.options.length >= MAX_OPTIONS}
                                 onClick={() => showOption(() => false, '')}
-                                className="inline-flex items-center gap-1 rounded-full border border-dashed border-slate-300 px-3 py-1.5 text-sm font-bold text-slate-600 transition hover:border-blue-300 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                                <Plus size={14} />
-                                Other option
-                            </button>
+                            />
                         </div>
-
+                    }
+                >
+                    <div className="px-5 pt-3.5 pb-4.5">
                         {activeOption === null ||
                         data.options[activeOption] === undefined ? (
                             <p className="text-sm text-slate-500">
@@ -2088,11 +2099,15 @@ export default function ProductForm({
                                     : 'Click an option above to see its choices.'}
                             </p>
                         ) : (
-                            <OptionEditor
+                            <OptionChoices
                                 key={activeOption}
                                 option={data.options[activeOption]}
                                 nameError={
-                                    errors[`options.${activeOption}.name`]
+                                    errors[`options.${activeOption}.name`] ??
+                                    (data.options[activeOption].name.trim() ===
+                                    ''
+                                        ? requiredMessage('options')
+                                        : undefined)
                                 }
                                 choicesError={
                                     errors[`options.${activeOption}.choices`] ??
@@ -2112,11 +2127,7 @@ export default function ProductForm({
                             />
                         )}
 
-                        <InputError
-                            message={
-                                errors.options ?? requiredMessage('options')
-                            }
-                        />
+                        <Problem message={errors.options} />
                     </div>
                     <datalist id="option-names">
                         <option value="Size" />
@@ -2124,30 +2135,27 @@ export default function ProductForm({
                         <option value="Color" />
                         <option value="Capacity" />
                     </datalist>
-                </Panel>
+                </FormCard>
 
-                <Panel
+                <FormCard
                     id="product-variants"
-                    className="scroll-mt-24"
                     title="Variants"
-                    description={`Every combination of the options (sizes, colors, departments). Each has its own Item Code, made from the product's code, and its own status: a Draft is hidden from students. Give a variant its own Selling Price when it costs more or less (e.g. a bigger size); leave it empty to use the default${data.sold_by_piece && data.price ? ` (₱${data.price})` : ''}.`}
-                >
-                    {fromItemCodeMissing && fromItem && (
-                        <p className="border-b border-amber-100 bg-amber-50 px-6 py-3 text-sm text-amber-800">
-                            This product was started from eStore item{' '}
-                            <span className="font-mono font-black">
-                                {fromItem.item_code}
-                            </span>
-                            , but no variant below has that Item Code.
-                        </p>
-                    )}
-                    <div className="space-y-3 border-b border-slate-100 px-6 py-5">
-                        <div className="grid gap-4 md:grid-cols-2">
-                            <label className="grid gap-1.5">
-                                <span className="text-sm font-black text-slate-700">
-                                    Head Office sends it by
-                                </span>
-                                <select
+                    description={[
+                        data.sold_by_piece
+                            ? `Own Price is optional: leave it empty to use ${data.price.trim() === '' ? 'the Selling Price' : `₱${data.price.trim()}`}.`
+                            : 'It is not sold by the piece, so there is no price per piece.',
+                        'A Draft is hidden from students.',
+                        product
+                            ? null
+                            : 'Reorder Point starts at the safety stock.',
+                    ]
+                        .filter(Boolean)
+                        .join(' ')}
+                    right={
+                        <div>
+                            <label className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm font-medium text-slate-700">
+                                Head Office sends it by
+                                <SelectBox
                                     value={data.shared_pack_key}
                                     onChange={(event) =>
                                         setData(
@@ -2155,8 +2163,9 @@ export default function ProductForm({
                                             event.target.value,
                                         )
                                     }
-                                    aria-invalid={Boolean(sharedPackError)}
-                                    className={inputClasses}
+                                    invalid={Boolean(sharedPackError)}
+                                    aria-label="Head Office sends it by"
+                                    boxClass="w-40"
                                 >
                                     <option value="">Piece</option>
                                     {data.packs.map((pack) => (
@@ -2164,40 +2173,41 @@ export default function ProductForm({
                                             {packLabel(pack)}
                                         </option>
                                     ))}
-                                </select>
-                                <InputError message={sharedPackError} />
+                                </SelectBox>
                             </label>
-                            {someCodesDiffer && productCode !== '' && (
-                                <div className="grid content-end gap-1.5">
-                                    <span className="text-xs leading-5 text-slate-500">
-                                        Some Item Codes below are not made from{' '}
-                                        {productCode}. This button makes them
-                                        all again, e.g. {productCode}-S-RED.
-                                    </span>
-                                    <button
-                                        type="button"
-                                        onClick={useAutomaticCodes}
-                                        className="inline-flex h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
-                                    >
-                                        Remake all codes from {productCode}
-                                    </button>
-                                </div>
-                            )}
+                            <Problem message={sharedPackError} />
                         </div>
+                    }
+                >
+                    <div className="space-y-3 px-5 pt-3 empty:hidden">
+                        {fromItemCodeMissing && fromItem && (
+                            <p className="rounded-xl bg-amber-50 px-3.5 py-2 text-sm leading-5.5 text-amber-800">
+                                This product was started from eStore item{' '}
+                                <b className="font-semibold">
+                                    {fromItem.item_code}
+                                </b>
+                                , but no variant below has that Item Code.
+                            </p>
+                        )}
                         {withoutOptions !== null &&
                             combinations[0]?.key !== '' && (
-                                <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-                                    <label className="grid gap-1.5">
-                                        <span className="text-sm font-black text-amber-900">
-                                            The{' '}
-                                            {formatUnits(
-                                                withoutOptions.stock_on_hand,
-                                                'Piece',
-                                            )}{' '}
-                                            already in stock: which variant are
-                                            they?
-                                        </span>
-                                        <select
+                                <div className="rounded-xl bg-amber-50 px-3.5 py-3">
+                                    <Field
+                                        id="existing_stock_combination"
+                                        label={`The ${formatUnits(withoutOptions.stock_on_hand, 'Piece')} already in stock: which variant are they?`}
+                                        required={stillNeeded(
+                                            'existing_stock_combination',
+                                        )}
+                                        hint="They keep their stock history and preorders. The other variants start at 0 pcs. If the pieces are mixed, correct each variant's stock after saving."
+                                        error={
+                                            errors.existing_stock_combination ??
+                                            requiredMessage(
+                                                'existing_stock_combination',
+                                            )
+                                        }
+                                    >
+                                        <SelectBox
+                                            id="existing_stock_combination"
                                             value={
                                                 data.existing_stock_combination
                                             }
@@ -2207,13 +2217,25 @@ export default function ProductForm({
                                                     event.target.value,
                                                 )
                                             }
-                                            aria-invalid={Boolean(
-                                                errors.existing_stock_combination,
+                                            onBlur={() =>
+                                                touch(
+                                                    'existing_stock_combination',
+                                                )
+                                            }
+                                            invalid={Boolean(
+                                                errors.existing_stock_combination ??
+                                                requiredMessage(
+                                                    'existing_stock_combination',
+                                                ),
                                             )}
-                                            className={inputClasses}
+                                            chosen={
+                                                data.existing_stock_combination !==
+                                                ''
+                                            }
+                                            boxClass="max-w-100"
                                         >
                                             <option value="">
-                                                Choose the variant…
+                                                Choose the variant
                                             </option>
                                             {combinations.map((combination) => (
                                                 <option
@@ -2223,63 +2245,110 @@ export default function ProductForm({
                                                     {combination.label}
                                                 </option>
                                             ))}
-                                        </select>
-                                    </label>
-                                    <p className="text-xs leading-5 text-amber-800">
-                                        They keep their stock history and
-                                        preorders. The other variants start at 0
-                                        pcs. If the pieces are mixed, correct
-                                        each variant's stock after saving.
-                                    </p>
-                                    <InputError
-                                        message={
-                                            errors.existing_stock_combination ??
-                                            requiredMessage(
-                                                'existing_stock_combination',
-                                            )
-                                        }
-                                    />
+                                        </SelectBox>
+                                    </Field>
                                 </div>
                             )}
+                        {hasVariants && status !== 'on_sale' && (
+                            <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-700">
+                                Set every variant to
+                                {statuses.map((choice) => (
+                                    <SmallButton
+                                        key={choice.value}
+                                        data-test={`set-every-${choice.value}`}
+                                        disabled={everyVariantBlocked.includes(
+                                            choice,
+                                        )}
+                                        onClick={() =>
+                                            setEveryStatus(choice.value)
+                                        }
+                                        className="h-8.5"
+                                    >
+                                        {choice.label}
+                                    </SmallButton>
+                                ))}
+                                {everyVariantBlocked.length > 0 && (
+                                    <span className="text-[13px] font-normal text-slate-500">
+                                        {everyVariantBlocked
+                                            .map(
+                                                (choice) =>
+                                                    notForEveryVariant[
+                                                        choice.value
+                                                    ],
+                                            )
+                                            .join(' ')}
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                        {someCodesDiffer && productCode !== '' && (
+                            <div className="flex flex-wrap items-center gap-2 text-[13px] text-slate-500">
+                                Some Item Codes below are not made from{' '}
+                                {productCode}.
+                                <SmallButton
+                                    data-test="remake-codes"
+                                    onClick={useAutomaticCodes}
+                                    className="h-8.5"
+                                >
+                                    Remake All Codes from {productCode}
+                                </SmallButton>
+                            </div>
+                        )}
                     </div>
-                    <div className="overflow-x-auto">
-                        <table className="w-full min-w-200">
+                    <div className="mt-3.25 overflow-x-auto">
+                        <table className="w-full min-w-225 text-sm">
                             <thead className="bg-slate-50">
-                                <tr>
-                                    <TableHeading>Item Code</TableHeading>
-                                    <TableHeading>Variant</TableHeading>
-                                    <TableHeading>Status</TableHeading>
-                                    <TableHeading>
-                                        Own Selling Price per piece (optional)
-                                    </TableHeading>
+                                <tr className="border-t border-slate-100">
+                                    <Heading>Variant</Heading>
+                                    <Heading>Item Code</Heading>
+                                    <Heading>Status</Heading>
+                                    <Heading>Own Price</Heading>
+                                    <Heading>
+                                        <span className="inline-flex items-center gap-1.5">
+                                            Reorder Point
+                                            <HelpTip about="Reorder Point">
+                                                When the pieces free to sell
+                                                fall to this number, you are
+                                                notified once with a suggested
+                                                order. PROWARE never changes it
+                                                on its own. Suggested = pieces
+                                                used per day in the last 30 days
+                                                × the days Head Office takes to
+                                                deliver (Maintenance) + the
+                                                safety stock. Only Available and
+                                                On Sale products are watched.
+                                            </HelpTip>
+                                        </span>
+                                    </Heading>
                                     {product && (
-                                        <TableHeading align="right">
-                                            Stock
-                                        </TableHeading>
+                                        <Heading right>Stock on Hand</Heading>
                                     )}
                                 </tr>
                             </thead>
                             <tbody>
                                 {combinations.map((combination, index) => {
                                     const input = variantInput(combination.key);
-                                    const isDraft = input.status === 'draft';
-                                    const codeError =
-                                        errors[
-                                            `variants.${index}.estore_item_code`
-                                        ];
-                                    const statusError =
-                                        errors[`variants.${index}.status`];
+                                    const variantError = (part: string) =>
+                                        errors[`variants.${index}.${part}`];
+                                    const saved = savedVariants.find(
+                                        (variant) =>
+                                            variant.combination ===
+                                            combination.key,
+                                    );
 
                                     return (
                                         <tr
                                             key={combination.key}
-                                            className={cn(
-                                                'border-t border-slate-100 align-top',
-                                                isDraft && 'bg-slate-50/80',
-                                            )}
+                                            data-test="variant-row"
+                                            className="border-t border-slate-100 align-top"
                                         >
-                                            <td className="px-5 py-4">
-                                                <input
+                                            <Cell>
+                                                <Line className="min-w-25 font-semibold">
+                                                    {combination.label}
+                                                </Line>
+                                            </Cell>
+                                            <Cell>
+                                                <InputBox
                                                     value={codeOf(
                                                         combination.key,
                                                     )}
@@ -2295,38 +2364,22 @@ export default function ProductForm({
                                                     maxLength={40}
                                                     placeholder="Item Code"
                                                     aria-label={`Item Code of ${combination.label}`}
-                                                    aria-invalid={Boolean(
-                                                        codeError,
+                                                    invalid={Boolean(
+                                                        variantError(
+                                                            'estore_item_code',
+                                                        ),
                                                     )}
-                                                    className={cn(
-                                                        inputClasses,
-                                                        'w-52 font-mono text-xs uppercase',
+                                                    boxClass="w-50"
+                                                    className="uppercase placeholder:normal-case"
+                                                />
+                                                <Problem
+                                                    message={variantError(
+                                                        'estore_item_code',
                                                     )}
                                                 />
-                                                <InputError
-                                                    className="mt-1"
-                                                    message={codeError}
-                                                />
-                                            </td>
-                                            <td
-                                                className={cn(
-                                                    'px-5 py-4 font-black',
-                                                    isDraft
-                                                        ? 'text-slate-500'
-                                                        : 'text-slate-900',
-                                                )}
-                                            >
-                                                <span className="flex min-h-11 items-center">
-                                                    {combination.label}
-                                                </span>
-                                                {isDraft && (
-                                                    <span className="block text-xs font-semibold text-slate-500">
-                                                        Hidden from students
-                                                    </span>
-                                                )}
-                                            </td>
-                                            <td className="px-5 py-4">
-                                                <select
+                                            </Cell>
+                                            <Cell>
+                                                <SelectBox
                                                     value={input.status}
                                                     onChange={(event) =>
                                                         updateVariant(
@@ -2339,13 +2392,10 @@ export default function ProductForm({
                                                         )
                                                     }
                                                     aria-label={`Status of ${combination.label}`}
-                                                    aria-invalid={Boolean(
-                                                        statusError,
+                                                    invalid={Boolean(
+                                                        variantError('status'),
                                                     )}
-                                                    className={cn(
-                                                        inputClasses,
-                                                        'w-56',
-                                                    )}
+                                                    boxClass="w-42"
                                                 >
                                                     {statuses.map((choice) => {
                                                         const blocked =
@@ -2384,14 +2434,15 @@ export default function ProductForm({
                                                             </option>
                                                         );
                                                     })}
-                                                </select>
-                                                <InputError
-                                                    className="mt-1"
-                                                    message={statusError}
+                                                </SelectBox>
+                                                <Problem
+                                                    message={variantError(
+                                                        'status',
+                                                    )}
                                                 />
-                                            </td>
-                                            <td className="px-5 py-4">
-                                                <PesoInput
+                                            </Cell>
+                                            <Cell>
+                                                <PesoBox
                                                     value={input.price}
                                                     onChange={(value) =>
                                                         updateVariant(
@@ -2402,46 +2453,86 @@ export default function ProductForm({
                                                     placeholder={
                                                         data.sold_by_piece
                                                             ? data.price ||
-                                                              'Price per piece'
-                                                            : 'Not sold by the piece'
+                                                              'Price'
+                                                            : 'Not sold'
                                                     }
                                                     disabled={
                                                         !data.sold_by_piece
                                                     }
                                                     invalid={Boolean(
-                                                        errors[
-                                                            `variants.${index}.price`
-                                                        ],
+                                                        variantError('price'),
                                                     )}
-                                                    label={`Price for ${combination.label}`}
+                                                    aria-label={`Price for ${combination.label}`}
+                                                    boxClass="w-32"
                                                 />
-                                                <InputError
-                                                    className="mt-1"
-                                                    message={
-                                                        errors[
-                                                            `variants.${index}.price`
-                                                        ]
+                                                <Problem
+                                                    message={variantError(
+                                                        'price',
+                                                    )}
+                                                />
+                                            </Cell>
+                                            <Cell>
+                                                <InputBox
+                                                    value={input.reorder_point}
+                                                    onChange={(event) =>
+                                                        updateVariant(
+                                                            combination.key,
+                                                            {
+                                                                reorder_point:
+                                                                    digitsOnly(
+                                                                        event
+                                                                            .target
+                                                                            .value,
+                                                                    ),
+                                                            },
+                                                        )
                                                     }
+                                                    inputMode="numeric"
+                                                    placeholder={
+                                                        data.low_stock_alert_at ||
+                                                        '5'
+                                                    }
+                                                    after="pcs"
+                                                    aria-label={`Reorder Point of ${combination.label}`}
+                                                    invalid={Boolean(
+                                                        variantError(
+                                                            'reorder_point',
+                                                        ),
+                                                    )}
+                                                    boxClass="w-26"
+                                                    className="text-right"
                                                 />
-                                            </td>
+                                                <Problem
+                                                    message={variantError(
+                                                        'reorder_point',
+                                                    )}
+                                                />
+                                                {product && (
+                                                    <Note>
+                                                        {saved
+                                                            ? `Suggested: ${saved.suggested_reorder_point.toLocaleString('en-PH')}`
+                                                            : 'New'}
+                                                    </Note>
+                                                )}
+                                            </Cell>
                                             {product && (
-                                                <td className="px-5 py-4 text-right">
-                                                    <p className="flex h-11 items-center justify-end gap-1">
-                                                        <span className="font-black text-slate-900">
-                                                            {(
-                                                                stockByCombination[
-                                                                    combination
-                                                                        .key
-                                                                ] ?? 0
-                                                            ).toLocaleString(
-                                                                'en-PH',
-                                                            )}
-                                                        </span>
-                                                        <span className="text-xs text-slate-500">
-                                                            pcs
-                                                        </span>
-                                                    </p>
-                                                </td>
+                                                <Cell right>
+                                                    <Line
+                                                        className={cn(
+                                                            'justify-end font-semibold whitespace-nowrap tabular-nums',
+                                                            isOutOfStockRow(
+                                                                combination.key,
+                                                            ) && 'text-red-700',
+                                                        )}
+                                                    >
+                                                        {formatUnits(
+                                                            stockByCombination[
+                                                                combination.key
+                                                            ] ?? 0,
+                                                            'Piece',
+                                                        )}
+                                                    </Line>
+                                                </Cell>
                                             )}
                                         </tr>
                                     );
@@ -2449,437 +2540,472 @@ export default function ProductForm({
                             </tbody>
                         </table>
                     </div>
-                </Panel>
-                <Panel
+                </FormCard>
+
+                <FormCard
                     id="product-status"
-                    className="scroll-mt-24"
-                    title="Where it shows"
-                    description="Set each variant's status in the Variants table. The product shows as Available when any variant is, else as a Preorder when any variant is, else it stays a Draft. To put it on sale, use Put on Sale on the Products list."
-                >
-                    {status === 'on_sale' ? (
-                        <div className="m-6 flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 sm:flex-row sm:items-start sm:justify-between">
-                            <div className="flex items-start gap-3">
-                                <Flame size={20} className="mt-0.5 shrink-0" />
-                                <div>
-                                    <p className="font-black">
-                                        On Sale
-                                        {product?.sale_ends_at &&
-                                            ` until ${formatDateTime(product.sale_ends_at)}`}
-                                    </p>
-                                    <p className="mt-1 leading-6">
-                                        It goes back to Available by itself when
-                                        the sale ends. To end it now, press End
-                                        sale. To change the sale price or the
-                                        days, use Change sale on the Products
-                                        list.
-                                    </p>
-                                </div>
-                            </div>
-                            {product && (
-                                <EndSaleButton
-                                    productId={product.id}
-                                    productName={product.name}
-                                    onEnded={() =>
-                                        setData('status', 'available')
-                                    }
-                                    className="shrink-0 self-start"
-                                />
-                            )}
-                        </div>
-                    ) : (
-                        <div className="space-y-4 p-6">
-                            <div className="rounded-2xl border-2 border-[#0D6EFD] bg-blue-50 p-4">
-                                <p className="font-black text-slate-900">
-                                    Shows as:{' '}
-                                    {showsOutOfStock
-                                        ? 'Out of stock'
-                                        : statuses.find(
-                                              (choice) =>
-                                                  choice.value === status,
-                                          )?.label}
-                                    {hasVariants && (
-                                        <span className="font-semibold text-slate-600">
-                                            {' '}
-                                            ({statusCounts})
-                                        </span>
-                                    )}
-                                </p>
-                                <p className="mt-1 text-sm leading-5 text-slate-600">
-                                    {
-                                        statuses.find(
+                    title={
+                        <>
+                            Where It Shows
+                            {statusTag}
+                        </>
+                    }
+                    description={
+                        status === 'on_sale'
+                            ? `${product?.sale_ends_at ? `Until ${formatDateTime(product.sale_ends_at)}, then it` : 'When the sale ends, it'} goes back to Available by itself. Use Change Sale in All Products to change the price or the days.`
+                            : [
+                                  showsOutOfStock
+                                      ? 'Shown in All Merchandise as out of stock until pieces arrive.'
+                                      : statuses.find(
                                             (choice) => choice.value === status,
-                                        )?.description
-                                    }
-                                </p>
-                            </div>
-                            {hasVariants && (
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <span className="text-sm font-black text-slate-700">
-                                        Set every variant to:
-                                    </span>
-                                    {statuses.map((choice) => (
-                                        <button
-                                            key={choice.value}
-                                            type="button"
-                                            disabled={combinations.every(
-                                                (combination) =>
-                                                    statusBlockedBecause(
-                                                        combination.key,
-                                                        choice.value,
-                                                    ) !== null,
-                                            )}
-                                            onClick={() =>
-                                                setEveryStatus(choice.value)
-                                            }
-                                            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-                                        >
-                                            {choice.label}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                            {!hasVariants && (
-                                <p className="text-sm text-slate-500">
-                                    Change it with the Status in the Variants
-                                    table above.
-                                </p>
-                            )}
-                        </div>
-                    )}{' '}
+                                        )?.description,
+                                  !hasVariants
+                                      ? 'Change it with the Status in the Variants table above.'
+                                      : // Only said when they are not all the same.
+                                        statusCounts.includes(',') &&
+                                        `${combinations.length} variants: ${statusCounts}.`,
+                              ]
+                                  .filter(Boolean)
+                                  .join(' ')
+                    }
+                    right={
+                        status === 'on_sale' &&
+                        product && (
+                            <EndSaleButton
+                                newLook
+                                productId={product.id}
+                                productName={product.name}
+                                onEnded={() => setData('status', 'available')}
+                            />
+                        )
+                    }
+                >
                     {status === 'preorder' && (
-                        <div className="border-t border-slate-100 bg-amber-50/40 px-6 py-5">
-                            <div className="max-w-md space-y-4">
-                                <Field
-                                    label="Preorders close on"
-                                    required={
-                                        stillNeeded('preorders_close_on') ||
-                                        closeDateInPast
+                        <div className="grid gap-x-5 gap-y-3.75 px-5 pt-3.5 lg:grid-cols-[210px_minmax(0,380px)_auto]">
+                            <Field
+                                id="preorders_close_on"
+                                label="Preorders Close On"
+                                required={
+                                    stillNeeded('preorders_close_on') ||
+                                    closeDateInPast
+                                }
+                                hint="The last day students can preorder. It can be moved later on the Preorders page."
+                                error={
+                                    closeDateInPast
+                                        ? 'The close date cannot be in the past.'
+                                        : (errors.preorders_close_on ??
+                                          requiredMessage('preorders_close_on'))
+                                }
+                            >
+                                <InputBox
+                                    id="preorders_close_on"
+                                    type="date"
+                                    value={data.preorders_close_on}
+                                    min={today}
+                                    onChange={(event) =>
+                                        changeCloseDate(event.target.value)
                                     }
-                                    hint="The last day students can preorder. You can move it later on the Preorders page to collect more."
-                                    error={
-                                        closeDateInPast
-                                            ? 'The close date cannot be in the past.'
-                                            : (errors.preorders_close_on ??
-                                              requiredMessage(
-                                                  'preorders_close_on',
-                                              ))
+                                    onBlur={() => touch('preorders_close_on')}
+                                    invalid={
+                                        closeDateInPast ||
+                                        Boolean(
+                                            errors.preorders_close_on ??
+                                            requiredMessage(
+                                                'preorders_close_on',
+                                            ),
+                                        )
                                     }
-                                >
-                                    <input
+                                />
+                            </Field>
+                            <Field
+                                id="expected_arrival_from"
+                                label="Expected Arrival"
+                                required={
+                                    stillNeeded('expected_arrival') ||
+                                    arrivalProblem !== undefined ||
+                                    arrivalEndProblem !== undefined
+                                }
+                                hint="Filled in as 2 to 3 weeks after the close date. It can be changed; students who preordered are notified."
+                                error={
+                                    arrivalProblem ??
+                                    arrivalEndProblem ??
+                                    errors.expected_arrival_from ??
+                                    errors.expected_arrival_to ??
+                                    requiredMessage('expected_arrival')
+                                }
+                            >
+                                <div className="flex items-center gap-2">
+                                    <InputBox
+                                        id="expected_arrival_from"
                                         type="date"
-                                        value={data.preorders_close_on}
-                                        min={today}
-                                        onChange={(event) =>
-                                            changeCloseDate(event.target.value)
+                                        value={data.expected_arrival_from}
+                                        min={data.preorders_close_on || today}
+                                        onChange={(event) => {
+                                            setArrivalChosen(true);
+                                            setData(
+                                                'expected_arrival_from',
+                                                event.target.value,
+                                            );
+                                        }}
+                                        onBlur={() => touch('expected_arrival')}
+                                        aria-label="Expected arrival, first day"
+                                        invalid={Boolean(
+                                            arrivalProblem ??
+                                            errors.expected_arrival_from ??
+                                            (data.expected_arrival_from === ''
+                                                ? requiredMessage(
+                                                      'expected_arrival',
+                                                  )
+                                                : undefined),
+                                        )}
+                                    />
+                                    <span className="text-sm text-slate-500">
+                                        to
+                                    </span>
+                                    <InputBox
+                                        type="date"
+                                        value={data.expected_arrival_to}
+                                        min={
+                                            data.expected_arrival_from || today
+                                        }
+                                        onChange={(event) => {
+                                            setArrivalChosen(true);
+                                            setData(
+                                                'expected_arrival_to',
+                                                event.target.value,
+                                            );
+                                        }}
+                                        onBlur={() => touch('expected_arrival')}
+                                        aria-label="Expected arrival, last day"
+                                        invalid={Boolean(
+                                            arrivalEndProblem ??
+                                            errors.expected_arrival_to ??
+                                            (data.expected_arrival_to === ''
+                                                ? requiredMessage(
+                                                      'expected_arrival',
+                                                  )
+                                                : undefined),
+                                        )}
+                                    />
+                                </div>
+                            </Field>
+                            <Field
+                                id="early_bird_price"
+                                label="Early-Bird Price"
+                                hint="Optional. A lower price per piece, first come, first served."
+                                error={
+                                    errors.early_bird_price ??
+                                    errors.early_bird_pieces ??
+                                    requiredMessage('early_bird')
+                                }
+                            >
+                                <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+                                    <PesoBox
+                                        id="early_bird_price"
+                                        value={data.early_bird_price}
+                                        onChange={(value) =>
+                                            setData('early_bird_price', value)
                                         }
                                         onBlur={() =>
-                                            touch('preorders_close_on')
+                                            data.early_bird_pieces !== '' &&
+                                            touch('early_bird')
                                         }
-                                        aria-invalid={
-                                            closeDateInPast ||
-                                            Boolean(
-                                                errors.preorders_close_on ??
-                                                requiredMessage(
-                                                    'preorders_close_on',
-                                                ),
+                                        placeholder="300"
+                                        aria-label="Early-bird price per piece"
+                                        invalid={Boolean(
+                                            errors.early_bird_price ??
+                                            (data.early_bird_price.trim() === ''
+                                                ? requiredMessage('early_bird')
+                                                : undefined),
+                                        )}
+                                        boxClass="w-28"
+                                    />
+                                    for the first
+                                    <InputBox
+                                        value={data.early_bird_pieces}
+                                        onChange={(event) =>
+                                            setData(
+                                                'early_bird_pieces',
+                                                digitsOnly(event.target.value),
                                             )
                                         }
-                                        className={inputClasses}
+                                        onBlur={() => touch('early_bird')}
+                                        inputMode="numeric"
+                                        placeholder="20"
+                                        after="pcs"
+                                        aria-label="Pieces at the early-bird price"
+                                        invalid={Boolean(
+                                            errors.early_bird_pieces ??
+                                            (data.early_bird_pieces.trim() ===
+                                            ''
+                                                ? requiredMessage('early_bird')
+                                                : undefined),
+                                        )}
+                                        boxClass="w-25"
                                     />
-                                </Field>
-                                <Field
-                                    label="Expected arrival"
-                                    required={
-                                        stillNeeded('expected_arrival') ||
-                                        arrivalProblem !== undefined ||
-                                        arrivalEndProblem !== undefined
-                                    }
-                                    hint="Filled in as 2 to 3 weeks after the close date. Change it when Head Office says otherwise; students who preordered are notified."
-                                    error={
-                                        arrivalProblem ??
-                                        arrivalEndProblem ??
-                                        errors.expected_arrival_from ??
-                                        errors.expected_arrival_to ??
-                                        requiredMessage('expected_arrival')
-                                    }
-                                >
-                                    <div className="flex items-center gap-2">
-                                        <input
-                                            type="date"
-                                            value={data.expected_arrival_from}
-                                            min={
-                                                data.preorders_close_on || today
-                                            }
-                                            onChange={(event) => {
-                                                setArrivalChosen(true);
-                                                setData(
-                                                    'expected_arrival_from',
-                                                    event.target.value,
-                                                );
-                                            }}
-                                            onBlur={() =>
-                                                touch('expected_arrival')
-                                            }
-                                            aria-label="Expected arrival, first day"
-                                            aria-invalid={
-                                                Boolean(arrivalProblem) ||
-                                                Boolean(
-                                                    errors.expected_arrival_from,
-                                                )
-                                            }
-                                            className={inputClasses}
-                                        />
-                                        <span className="text-sm font-bold text-slate-500">
-                                            to
-                                        </span>
-                                        <input
-                                            type="date"
-                                            value={data.expected_arrival_to}
-                                            min={
-                                                data.expected_arrival_from ||
-                                                today
-                                            }
-                                            onChange={(event) => {
-                                                setArrivalChosen(true);
-                                                setData(
-                                                    'expected_arrival_to',
-                                                    event.target.value,
-                                                );
-                                            }}
-                                            onBlur={() =>
-                                                touch('expected_arrival')
-                                            }
-                                            aria-label="Expected arrival, last day"
-                                            aria-invalid={
-                                                Boolean(arrivalEndProblem) ||
-                                                Boolean(
-                                                    errors.expected_arrival_to,
-                                                )
-                                            }
-                                            className={inputClasses}
-                                        />
-                                    </div>
-                                </Field>
-                                <Field
-                                    label="Early-bird price (optional)"
-                                    hint="A lower price per piece for the first pieces preordered, first come, first served. Leave both empty for no early-bird price."
-                                    error={
-                                        errors.early_bird_price ??
-                                        errors.early_bird_pieces ??
-                                        requiredMessage('early_bird')
-                                    }
-                                >
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <span className="w-32">
-                                            <PesoInput
-                                                value={data.early_bird_price}
-                                                onChange={(value) =>
-                                                    setData(
-                                                        'early_bird_price',
-                                                        value,
-                                                    )
-                                                }
-                                                placeholder="300"
-                                                label="Early-bird price per piece"
-                                                invalid={Boolean(
-                                                    errors.early_bird_price,
-                                                )}
-                                            />
-                                        </span>
-                                        <span className="text-sm font-bold text-slate-500">
-                                            for the first
-                                        </span>
-                                        <input
-                                            value={data.early_bird_pieces}
-                                            onChange={(event) =>
-                                                setData(
-                                                    'early_bird_pieces',
-                                                    digitsOnly(
-                                                        event.target.value,
-                                                    ),
-                                                )
-                                            }
-                                            inputMode="numeric"
-                                            placeholder="20"
-                                            aria-label="Pieces at the early-bird price"
-                                            aria-invalid={Boolean(
-                                                errors.early_bird_pieces,
-                                            )}
-                                            className={cn(inputClasses, 'w-24')}
-                                        />
-                                        <span className="text-sm font-bold text-slate-500">
-                                            pcs
-                                        </span>
-                                    </div>
-                                </Field>
-                            </div>
+                                </div>
+                            </Field>
                         </div>
                     )}
-                    <div className="px-6 pb-6">
-                        <InputError message={errors.status} />
+                    <div className="px-5 pb-4">
+                        <Problem message={errors.status} />
                     </div>
-                </Panel>
+                </FormCard>
 
-                {problems.length > 0 && (
-                    <section
-                        role="alert"
-                        className="rounded-3xl border border-red-200 bg-red-50 p-5 text-sm text-red-900"
-                    >
-                        <p className="font-black">
-                            {problems.length === 1
-                                ? 'Correct the following field before saving:'
-                                : `Correct the following ${problems.length} fields before saving:`}
-                        </p>
-                        <ul className="mt-3 space-y-2">
-                            {problems.map((problem) => (
-                                <li
-                                    key={problem.key}
-                                    className="flex flex-col gap-2 rounded-2xl border border-red-100 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                                >
-                                    <span>
-                                        <span className="font-black">
-                                            {problem.place}:
-                                        </span>{' '}
-                                        {problem.message}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        onClick={() => jumpTo(problem.section)}
-                                        className="shrink-0 self-start rounded-xl border border-red-300 bg-white px-3 py-1.5 text-sm font-black text-red-700 transition hover:bg-red-50 sm:self-auto"
-                                    >
-                                        Go to field
-                                    </button>
-                                </li>
-                            ))}
-                        </ul>
-                    </section>
-                )}
-
-                <p className="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm text-slate-600 shadow-sm">
-                    <span className="font-black text-slate-800">Summary:</span>{' '}
-                    {summary}
-                </p>
-
-                {/* No list of what is missing: each box shows its own red
-                    "*… required" and message (user's decision, 20 Nov). */}
-                {missing.length > 0 && (
-                    <p
-                        className="text-right text-xs font-bold text-amber-700"
-                        data-test="save-product-missing"
-                    >
-                        Save Product works once{' '}
-                        {missing.length === 1
-                            ? '1 field is'
-                            : `${missing.length} fields are`}{' '}
-                        filled in correctly.
-                    </p>
-                )}
-
-                <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                    {/* Cancel throws what was typed away (asks first);
-                        Back to Products keeps it as a draft. */}
-                    <button
-                        type="button"
-                        onClick={() =>
-                            unsaved.confirmDiscard(() => {
-                                draft.discard();
-                                router.visit(ProductController.index().url);
-                            })
-                        }
-                        className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
-                    >
-                        Cancel
-                    </button>
-                    {/* Reaching for the greyed-out button shows every
-                        message under the boxes still to fill in. */}
-                    <span
-                        className={cn(
-                            'inline-flex',
-                            missing.length > 0 && 'cursor-not-allowed',
-                        )}
-                        onMouseEnter={() =>
-                            missing.length > 0 && setShowAllMissing(true)
-                        }
-                        // Clicking it goes to the first box still to fill in.
-                        onClick={() => missing.length > 0 && showWhatIsNeeded()}
-                    >
-                        <button
-                            type="submit"
-                            disabled={processing || missing.length > 0}
-                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0D6EFD] px-6 py-3 text-sm font-black text-white shadow-lg shadow-blue-500/20 transition hover:bg-blue-700 disabled:pointer-events-none disabled:opacity-60"
-                            data-test="save-product-button"
+                {/* Stays at the bottom of the screen while the page scrolls. */}
+                <div className="sticky bottom-3 z-10 space-y-2.5 [&_button]:scroll-m-0!">
+                    {problems.length > 0 && (
+                        <section
+                            role="alert"
+                            data-test="form-problems"
+                            className="rounded-[22px] border border-red-200 bg-red-50 py-3 pr-4 pl-5 text-sm shadow-[0_-4px_24px_-8px_rgba(15,23,42,0.18)]"
                         >
-                            {processing ? (
-                                <LoaderCircle
-                                    size={18}
-                                    className="animate-spin"
-                                />
-                            ) : (
-                                <Save size={18} />
-                            )}
-                            {processing ? 'Saving...' : 'Save Product'}
-                        </button>
-                    </span>
+                            <p className="flex items-center gap-2 font-semibold text-red-800">
+                                <CircleAlert size={17} className="shrink-0" />
+                                {problems.length === 1
+                                    ? 'Correct the following field before saving:'
+                                    : `Correct the following ${problems.length} fields before saving:`}
+                            </p>
+                            <ul className="mt-2 max-h-32 space-y-2 overflow-y-auto">
+                                {problems.map((problem) => (
+                                    <li
+                                        key={problem.key}
+                                        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5"
+                                    >
+                                        <span className="min-w-0 flex-1 basis-60 leading-5">
+                                            <b className="font-semibold">
+                                                {problem.place}.
+                                            </b>{' '}
+                                            {problem.message}
+                                        </span>
+                                        <SmallButton
+                                            onClick={() =>
+                                                jumpTo(problem.section)
+                                            }
+                                            className="h-8"
+                                        >
+                                            Go to Field
+                                        </SmallButton>
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    )}
+
+                    <div
+                        className={cn(
+                            BOX,
+                            'flex flex-wrap items-center justify-between gap-x-4.5 gap-y-2.5 px-5 py-3 shadow-[0_-4px_24px_-8px_rgba(15,23,42,0.18)]',
+                        )}
+                    >
+                        {/* No list of what is missing: each box shows its own
+                            red star and message (user's decision, 20 Nov). */}
+                        {missing.length > 0 ? (
+                            <p
+                                className="text-sm font-medium text-amber-700"
+                                data-test="save-product-missing"
+                            >
+                                {[
+                                    empty > 0 &&
+                                        `${empty} ${empty === 1 ? 'field' : 'fields'} left to fill in`,
+                                    missing.length > empty &&
+                                        `${missing.length - empty} ${missing.length - empty === 1 ? 'field' : 'fields'} to correct`,
+                                ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                            </p>
+                        ) : (
+                            <p
+                                className="min-w-0 grow basis-60 text-sm leading-5 text-slate-500"
+                                data-test="save-summary"
+                            >
+                                <b className="block font-semibold text-slate-950">
+                                    {summaryName}
+                                </b>
+                                {summaryStatus}
+                            </p>
+                        )}
+                        <div className="ml-auto flex gap-2">
+                            {/* Cancel throws what was typed away (asks first);
+                                Back to All Products keeps it as a draft. */}
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    unsaved.confirmDiscard(() => {
+                                        draft.discard();
+                                        router.visit(
+                                            ProductController.index().url,
+                                        );
+                                    })
+                                }
+                                className={cn(
+                                    LINE_BUTTON,
+                                    'h-10 px-4.5 text-sm',
+                                )}
+                            >
+                                Cancel
+                            </button>
+                            {/* Reaching for the greyed-out button shows every
+                                message under the boxes still to fill in. */}
+                            <span
+                                className={cn(
+                                    'inline-flex',
+                                    missing.length > 0 && 'cursor-not-allowed',
+                                )}
+                                onMouseEnter={() =>
+                                    missing.length > 0 &&
+                                    setShowAllMissing(true)
+                                }
+                                // Clicking it goes to the first box still to fill in.
+                                onClick={() =>
+                                    missing.length > 0 && showWhatIsNeeded()
+                                }
+                            >
+                                <button
+                                    type="submit"
+                                    disabled={processing || missing.length > 0}
+                                    className={cn(
+                                        SOLID_BUTTON,
+                                        'h-10 px-4.5 text-sm disabled:pointer-events-none disabled:opacity-45',
+                                    )}
+                                    data-test="save-product-button"
+                                >
+                                    {processing ? (
+                                        <LoaderCircle
+                                            size={16}
+                                            className="animate-spin"
+                                        />
+                                    ) : (
+                                        <Save size={16} />
+                                    )}
+                                    {processing ? 'Saving...' : 'Save Product'}
+                                </button>
+                            </span>
+                        </div>
+                    </div>
                 </div>
             </form>
             <ConfirmDialog
+                newLook
                 open={confirming}
                 title="Save this product?"
                 description={
-                    <span className="block space-y-1">
-                        <span className="block">{summary}</span>
-                        {status === 'draft' ? (
-                            <span className="block">
-                                It stays hidden from students.
-                            </span>
-                        ) : (
-                            <span className="block">
-                                Students and STI staff will see it in the store.
-                            </span>
-                        )}
-                    </span>
+                    <>
+                        {hasVariants && `${statusCounts}. `}
+                        {status === 'preorder' &&
+                            `Open until ${formatDay(data.preorders_close_on)}, expected ${formatDay(data.expected_arrival_from)} to ${formatDay(data.expected_arrival_to)}. `}
+                        {status === 'draft'
+                            ? 'It stays hidden from students.'
+                            : 'Students and STI staff will see it in the store.'}
+                    </>
                 }
                 confirmLabel="Save Product"
-                cancelLabel="Go back"
+                cancelLabel="Go Back"
                 busy={processing}
                 onConfirm={() => {
                     setConfirming(false);
                     submit();
                 }}
                 onClose={() => setConfirming(false)}
-            />
+            >
+                <div className="mt-3 flex items-center gap-3.25 rounded-[14px] border border-slate-200 px-3.5 py-3">
+                    {data.photos[0] ? (
+                        <img
+                            src={data.photos[0].url}
+                            alt=""
+                            className="size-13 shrink-0 rounded-[10px] object-cover"
+                        />
+                    ) : (
+                        <span className="flex size-13 shrink-0 items-center justify-center rounded-[10px] bg-slate-100 text-slate-500">
+                            <Package size={22} />
+                        </span>
+                    )}
+                    <div className="min-w-0 flex-1">
+                        <p className="text-[15px] leading-5.25 font-semibold break-words">
+                            {tidyProductName(data.name)}
+                        </p>
+                        <p className="text-[13.5px] leading-4.75 text-slate-500">
+                            {[
+                                productCode,
+                                hasVariants &&
+                                    `${combinations.length} variants`,
+                            ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                        </p>
+                    </div>
+                    {statusTag}
+                </div>
+            </ConfirmDialog>
         </>
     );
 }
 
-function Field({
-    label,
-    hint,
-    error,
-    required = false,
+ProductForm.layout = ({ product }: { product: EditableProduct | null }) => ({
+    newLook: true,
+    // The top bar says Edit Product instead of All Products, its menu item.
+    name: product ? 'Edit Product' : undefined,
+});
+
+/** A column's name in the form's tables. */
+function Heading({
+    right = false,
     children,
 }: {
-    label: string;
-    hint?: string;
-    error?: string;
-    /** Shows "*label required" in red: the box must be filled in. */
-    required?: boolean;
+    right?: boolean;
     children: ReactNode;
 }) {
     return (
-        <label className="grid gap-1.5">
-            <span className="text-sm font-black text-slate-700">
-                <RequiredLabel required={required}>{label}</RequiredLabel>
-            </span>
+        <th
+            className={cn(
+                'px-3.5 py-2.25 text-[13px] font-medium whitespace-nowrap text-slate-500 first:pl-5 last:pr-5',
+                right ? 'text-right' : 'text-left',
+            )}
+        >
             {children}
-            {hint && <span className="text-xs text-slate-500">{hint}</span>}
-            <InputError message={error} />
-        </label>
+        </th>
+    );
+}
+
+function Cell({
+    right = false,
+    className,
+    children,
+}: {
+    right?: boolean;
+    className?: string;
+    children: ReactNode;
+}) {
+    return (
+        <td
+            className={cn(
+                'px-3.5 py-2.75 first:pl-5 last:pr-5',
+                right && 'text-right',
+                className,
+            )}
+        >
+            {children}
+        </td>
+    );
+}
+
+/** Words in a table, as high as the boxes beside them. */
+function Line({
+    className,
+    children,
+}: {
+    className?: string;
+    children: ReactNode;
+}) {
+    return (
+        <span className={cn('flex min-h-10 items-center', className)}>
+            {children}
+        </span>
     );
 }
 
 /**
- * The Cost (what PROWARE paid on the eStore order) beside a Selling Price,
+ * The Cost (what PROWARE paid on the eStore order) under a Selling Price,
  * in red when the price is below it (saving is refused then).
  */
 function CostLine({
@@ -2889,125 +3015,107 @@ function CostLine({
 }: {
     cost: number;
     price: number | null;
-    unit: string;
+    /** The pack it is the Cost of; a piece when not given. */
+    unit?: string;
 }) {
     const below = price !== null && price < cost;
 
     return (
-        <p
-            className={cn(
-                'mt-1 max-w-56 text-xs leading-5 font-bold',
-                below ? 'text-red-600' : 'text-slate-500',
-            )}
-        >
-            Cost on the eStore order: {formatPeso(cost)} per {unit}.
-            {below && ' The Selling Price cannot be lower.'}
-        </p>
+        <Note red={below}>
+            Cost: {formatPeso(cost)}
+            {unit && ` for each ${unit}`}
+            {below && '. The Selling Price cannot be lower.'}
+        </Note>
     );
 }
 
-function PesoInput({
-    value,
-    onChange,
-    onBlur,
-    placeholder,
-    label,
-    disabled,
-    invalid = false,
+/** One photo with its label, to move it, or to take it away. */
+function Photo({
+    photo,
+    number,
+    last,
+    error,
+    onLabel,
+    onMove,
+    onRemove,
 }: {
-    value: string;
-    onChange: (value: string) => void;
-    onBlur?: () => void;
-    placeholder?: string;
-    label?: string;
-    disabled?: boolean;
-    /** Outlined in red: saving was refused because of this price. */
-    invalid?: boolean;
+    photo: PhotoInput;
+    /** 1 is the main photo. */
+    number: number;
+    last: boolean;
+    error?: string;
+    onLabel: (label: string) => void;
+    onMove: (direction: -1 | 1) => void;
+    onRemove: () => void;
 }) {
     return (
-        <span className="relative block">
-            <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm font-bold text-slate-400">
-                ₱
-            </span>
-            <input
-                value={disabled ? '' : value}
-                // Up to ₱100,000.00; endless numbers cannot be typed.
-                onChange={(event) => onChange(priceInput(event.target.value))}
-                onBlur={onBlur}
-                inputMode="decimal"
-                placeholder={placeholder}
-                aria-label={label}
-                aria-invalid={invalid && !disabled}
-                disabled={disabled}
+        <div className="min-w-0">
+            <div
                 className={cn(
-                    inputClasses,
-                    'pl-7 disabled:cursor-not-allowed disabled:bg-slate-50',
+                    'relative aspect-square overflow-hidden rounded-[13px] border bg-slate-100',
+                    error ? 'border-red-400' : 'border-slate-200',
                 )}
-            />
-        </span>
+            >
+                <img
+                    src={photo.url}
+                    alt={photo.label || `Photo ${number}`}
+                    className="h-full w-full object-cover"
+                />
+                {number === 1 && (
+                    <span className="absolute top-2 left-2 rounded-[7px] bg-[#0b1f4d] px-2 py-0.5 text-xs leading-4.5 font-medium text-white">
+                        Main Photo
+                    </span>
+                )}
+            </div>
+            <div className="mt-2">
+                <InputBox
+                    value={photo.label}
+                    onChange={(event) => onLabel(event.target.value)}
+                    list="photo-labels"
+                    maxLength={40}
+                    placeholder="Label, e.g. Front"
+                    aria-label={`Label for photo ${number}`}
+                    boxClass="h-9.5"
+                />
+            </div>
+            <div className="mt-1.75 flex flex-wrap justify-between gap-1.5">
+                <span className="flex gap-1.5">
+                    <SmallButton
+                        title="Move earlier"
+                        aria-label="Move earlier"
+                        disabled={number === 1}
+                        onClick={() => onMove(-1)}
+                        className="size-8.5 px-0"
+                    >
+                        <ArrowLeft size={15} />
+                    </SmallButton>
+                    <SmallButton
+                        title="Move later"
+                        aria-label="Move later"
+                        disabled={last}
+                        onClick={() => onMove(1)}
+                        className="size-8.5 px-0"
+                    >
+                        <ArrowRight size={15} />
+                    </SmallButton>
+                </span>
+                <SmallButton
+                    red
+                    onClick={onRemove}
+                    aria-label={`Remove photo ${number}`}
+                    className="h-8.5 px-2.5"
+                >
+                    Remove
+                </SmallButton>
+            </div>
+            <Problem message={error} />
+        </div>
     );
 }
 
 /**
- * The "Students can buy it" tick box of a piece or a pack.
- */
-function SellCheckbox({
-    checked,
-    onChange,
-    label,
-}: {
-    checked: boolean;
-    onChange: (checked: boolean) => void;
-    label: string;
-}) {
-    return (
-        <label
-            className={cn(
-                'inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm font-bold transition',
-                checked
-                    ? 'border-[#0D6EFD] bg-blue-50 text-blue-800'
-                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300',
-            )}
-        >
-            <input
-                type="checkbox"
-                checked={checked}
-                onChange={(event) => onChange(event.target.checked)}
-                className="h-4 w-4 shrink-0 accent-[#0D6EFD]"
-            />
-            {label}
-        </label>
-    );
-}
-
-function IconButton({
-    label,
-    disabled,
-    onClick,
-    children,
-}: {
-    label: string;
-    disabled?: boolean;
-    onClick: () => void;
-    children: ReactNode;
-}) {
-    return (
-        <button
-            type="button"
-            title={label}
-            aria-label={label}
-            disabled={disabled}
-            onClick={onClick}
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-            {children}
-        </button>
-    );
-}
-
-/**
- * One option in the row of option tabs, with how many choices it has.
- * An option the product does not have yet shows a "+".
+ * One option in the grey row, with how many choices it has. An option the
+ * product does not have yet shows a "+".
  */
 function OptionTab({
     label,
@@ -3027,283 +3135,21 @@ function OptionTab({
     return (
         <button
             type="button"
-            role="tab"
-            aria-selected={active}
+            aria-pressed={active}
             disabled={disabled}
             onClick={onClick}
+            data-test={`option-${label.toLowerCase().replaceAll(' ', '-')}`}
             className={cn(
-                'inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40',
-                active
-                    ? 'border-[#0D6EFD] bg-[#0D6EFD] text-white'
-                    : hasError
-                      ? 'border-red-300 bg-red-50 text-red-700 hover:border-red-400'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:text-blue-700',
+                tabClassName(active),
+                'disabled:cursor-not-allowed disabled:opacity-40',
+                hasError && 'text-red-700 hover:text-red-700',
             )}
         >
             {count === null && <Plus size={14} />}
             {label}
             {count !== null && (
-                <span
-                    className={cn(
-                        'rounded-full px-2 py-0.5 text-xs font-black',
-                        active
-                            ? 'bg-white/25 text-white'
-                            : count === 0
-                              ? 'bg-slate-100 text-slate-500'
-                              : 'bg-blue-100 text-blue-700',
-                    )}
-                >
-                    {count}
-                </span>
+                <b className="font-semibold tabular-nums">{count}</b>
             )}
         </button>
-    );
-}
-
-/**
- * One option: its name (e.g. Size) and its choices. For common options
- * (Size, Program, Color, Capacity) the ready-made choices are a checklist
- * to tick; anything else is typed in a box opened by "Add choice" (Enter,
- * a comma or "Add"). Ticked choices keep the checklist's order, typed ones
- * follow.
- */
-function OptionEditor({
-    option,
-    nameError,
-    choicesError,
-    onChange,
-    onRemove,
-}: {
-    option: ProductOptionInput;
-    nameError?: string;
-    choicesError?: string;
-    onChange: (option: ProductOptionInput) => void;
-    onRemove: () => void;
-}) {
-    const [draft, setDraft] = useState('');
-    const [duplicate, setDuplicate] = useState<string | null>(null);
-    // The typing box opens only after "Add choice" is pressed.
-    const [adding, setAdding] = useState(false);
-
-    const preset = presetChoices(option.name);
-    const sameChoice = (a: string, b: string) =>
-        a.toLowerCase() === b.toLowerCase();
-    const isTicked = (choice: string) =>
-        option.choices.some((existing) => sameChoice(existing, choice));
-    const typedChoices = preset
-        ? option.choices.filter(
-              (choice) => !preset.some((ready) => sameChoice(ready, choice)),
-          )
-        : option.choices;
-
-    const setChoices = (choices: string[]) => {
-        setDuplicate(null);
-        onChange({ ...option, choices });
-    };
-
-    const toggle = (choice: string) => {
-        if (!preset) {
-            return;
-        }
-
-        const ticked = preset.filter((ready) =>
-            sameChoice(ready, choice) ? !isTicked(ready) : isTicked(ready),
-        );
-
-        setChoices([...ticked, ...typedChoices]);
-    };
-
-    const addChoice = () => {
-        const choice = draft.trim().replace(/,$/, '').trim();
-
-        if (choice === '') {
-            return;
-        }
-
-        if (option.choices.some((existing) => sameChoice(existing, choice))) {
-            setDuplicate(`"${choice}" is already a choice.`);
-
-            return;
-        }
-
-        if (preset?.some((ready) => sameChoice(ready, choice))) {
-            setDraft('');
-            toggle(choice);
-
-            return;
-        }
-
-        setChoices([...option.choices, choice]);
-        setDraft('');
-    };
-
-    const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key === 'Enter' || event.key === ',') {
-            event.preventDefault();
-            addChoice();
-        }
-
-        if (event.key === 'Escape') {
-            event.preventDefault();
-            closeTyping();
-        }
-    };
-
-    const closeTyping = () => {
-        setDraft('');
-        setDuplicate(null);
-        setAdding(false);
-    };
-
-    return (
-        <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
-            <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-                {preset ? (
-                    <p className="text-lg font-black text-slate-900">
-                        {option.name.trim()}
-                    </p>
-                ) : (
-                    <div className="md:w-64">
-                        <span className="text-sm font-black text-slate-700">
-                            Option name
-                        </span>
-                        <input
-                            value={option.name}
-                            onChange={(event) =>
-                                onChange({
-                                    ...option,
-                                    name: event.target.value,
-                                })
-                            }
-                            list="option-names"
-                            maxLength={40}
-                            placeholder="e.g. Design"
-                            className={cn(inputClasses, 'mt-1.5')}
-                        />
-                        <InputError className="mt-1" message={nameError} />
-                    </div>
-                )}
-
-                <button
-                    type="button"
-                    onClick={onRemove}
-                    className="inline-flex items-center gap-1.5 self-start rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-black text-red-700 transition hover:bg-red-100 md:self-auto"
-                >
-                    <Trash2 size={15} />
-                    Remove option
-                </button>
-            </div>
-
-            <div className="mt-4">
-                <span className="text-sm font-black text-slate-700">
-                    Choices
-                </span>
-                {option.choices.length === 0 && (
-                    <p className="mt-1 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                        No choices yet — tick at least one to use this option.
-                        Until then it stays here but isn't saved with the
-                        product.
-                    </p>
-                )}
-                {preset && (
-                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-                        {preset.map((choice) => (
-                            <label
-                                key={choice}
-                                className={cn(
-                                    'flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-bold transition',
-                                    isTicked(choice)
-                                        ? 'border-[#0D6EFD] bg-blue-50 text-blue-800'
-                                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300',
-                                )}
-                            >
-                                <input
-                                    type="checkbox"
-                                    checked={isTicked(choice)}
-                                    onChange={() => toggle(choice)}
-                                    className="h-4 w-4 shrink-0 accent-[#0D6EFD]"
-                                />
-                                {choice}
-                            </label>
-                        ))}
-                    </div>
-                )}
-                {preset && (
-                    <span className="mt-4 block text-xs font-bold tracking-wide text-slate-400 uppercase">
-                        Other (not in the list)
-                    </span>
-                )}
-                {(typedChoices.length > 0 || adding) && (
-                    <div className="mt-1.5 flex min-h-11 flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100">
-                        {typedChoices.map((choice) => (
-                            <span
-                                key={choice}
-                                className="inline-flex items-center gap-1 rounded-lg bg-blue-100 py-1 pr-1 pl-2.5 text-sm font-bold text-blue-800"
-                            >
-                                {choice}
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        setChoices(
-                                            option.choices.filter(
-                                                (current) => current !== choice,
-                                            ),
-                                        )
-                                    }
-                                    className="rounded p-0.5 hover:bg-blue-200"
-                                    aria-label={`Remove ${choice}`}
-                                >
-                                    <X size={13} />
-                                </button>
-                            </span>
-                        ))}
-                        {adding && (
-                            <>
-                                <input
-                                    value={draft}
-                                    onChange={(event) =>
-                                        setDraft(event.target.value)
-                                    }
-                                    onKeyDown={onKeyDown}
-                                    maxLength={40}
-                                    autoFocus
-                                    placeholder="Type a choice, then press Enter"
-                                    className="h-8 min-w-32 flex-1 bg-transparent px-1.5 text-sm font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
-                                    aria-label={`Add a choice to ${option.name || 'this option'}`}
-                                />
-                                <button
-                                    type="button"
-                                    onClick={addChoice}
-                                    className="rounded-xl bg-[#0D6EFD] px-4 py-2 text-sm font-black text-white transition hover:bg-blue-700"
-                                >
-                                    Add
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={closeTyping}
-                                    className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-black text-slate-700 transition hover:bg-slate-50"
-                                >
-                                    Done
-                                </button>
-                            </>
-                        )}
-                    </div>
-                )}
-                {!adding && (
-                    <button
-                        type="button"
-                        onClick={() => setAdding(true)}
-                        className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-black text-blue-700 transition hover:bg-blue-100"
-                    >
-                        <Plus size={15} />
-                        {preset ? 'Add a choice not in the list' : 'Add choice'}
-                    </button>
-                )}{' '}
-                <InputError
-                    className="mt-1"
-                    message={duplicate ?? choicesError}
-                />
-            </div>
-        </div>
     );
 }
