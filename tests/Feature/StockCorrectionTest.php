@@ -208,6 +208,26 @@ test('the stock history can show one variant only', function () {
         ->assertInertia(fn (Assert $page) => $page->has('history.movements.data', 2));
 });
 
+test('the next page of products keeps the search but not the product opened from a link', function () {
+    $product = Product::factory()->create(['name' => 'Chibi Keychain IT']);
+    Product::factory()->count(20)->sequence(fn ($sequence) => ['name' => "Chibi Keychain {$sequence->index}"])->create();
+
+    $this->actingAs($this->specialist)
+        ->get(route('products.stock-history', ['search' => 'Chibi', 'product' => $product->id, 'history_page' => 1]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('history.product.id', $product->id)
+            ->where('products.next_page_url', route('products.stock-history', ['search' => 'Chibi', 'page' => 2]))
+        );
+});
+
+test('a link to a product that no longer exists opens the list and says why', function () {
+    $this->actingAs($this->specialist)
+        ->from(route('dashboard'))
+        ->get(route('products.stock-history', ['product' => 99999]))
+        ->assertRedirect(route('products.stock-history'))
+        ->assertInertiaFlash('toast.message', 'That product was not found. Choose one from the list. The list is shown without its filters.');
+});
+
 test('the cashier cannot see or correct stock (the Specialist and the School Admin can)', function () {
     $variant = variantWithStock(10);
     $this->actingAs(User::factory()->cashier()->create());

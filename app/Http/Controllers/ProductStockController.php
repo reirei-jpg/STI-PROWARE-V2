@@ -27,7 +27,7 @@ class ProductStockController extends Controller
      * Stock In > Stock History (1 Dec 2026): the products (search by name or
      * item code) with their stock; View opens a pop-up with the product's
      * sizes and every change to its stock (received, sold, issued free,
-     * adjusted), 20 at a time, for every size or one.
+     * adjusted), 10 at a time, for every size or one.
      */
     public function choose(Request $request): Response
     {

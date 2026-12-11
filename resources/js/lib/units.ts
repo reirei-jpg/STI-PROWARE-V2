@@ -23,6 +23,11 @@ export function formatUnits(quantity: number, unitName: string): string {
     return `${quantity.toLocaleString('en-PH')} ${unitWord(quantity, unitName)}`;
 }
 
+/** "1 variant", "3 variants", "1,200 entries". */
+export function counted(count: number, one: string, many: string): string {
+    return `${count.toLocaleString('en-PH')} ${count === 1 ? one : many}`;
+}
+
 /**
  * What a delivery adds to stock: "2 Packs × 10 = 20 pcs", or just
  * "20 pcs" for an item Head Office sends by the piece.

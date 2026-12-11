@@ -207,8 +207,13 @@ export function Tabs<Value extends string>({
 }: {
     /** What is chosen here, read out by screen readers. */
     label: string;
-    /** The count, when given, is how many there are. */
-    options: { value: Value; label: string; count?: number }[];
+    /** The count, when given, is how many there are; extra is shown as it is. */
+    options: {
+        value: Value;
+        label: string;
+        count?: number;
+        extra?: ReactNode;
+    }[];
     /** None is chosen when null, e.g. when days were picked. */
     value: Value | null;
     /** Each button is found as "{testId}-{value}" ("all" when empty). */
@@ -241,6 +246,7 @@ export function Tabs<Value extends string>({
                                 {option.count.toLocaleString('en-PH')}
                             </span>
                         )}
+                        {option.extra}
                     </button>
                 );
             })}
