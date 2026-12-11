@@ -138,7 +138,6 @@ export default function CashierDashboard({
                 </PageTop>
 
                 <SlipScanBox
-                    wide
                     openUrl={CashierController.record().url}
                     openLabel="Open"
                     title="Record a payment"

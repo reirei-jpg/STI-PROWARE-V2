@@ -11,7 +11,6 @@ import {
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import CashierController from '@/actions/App/Http/Controllers/CashierController';
-import BuyerCircle from '@/components/buyer-circle';
 import ConfirmDialog from '@/components/confirm-dialog';
 import InputError from '@/components/input-error';
 import {
@@ -20,12 +19,11 @@ import {
     NAVY,
     PageTop,
     SOLID_BUTTON,
-    StatusTag,
 } from '@/components/new-look';
 import type { StatusTone } from '@/components/new-look';
 import PaidCheck from '@/components/paid-check';
 import SlipScanBox from '@/components/slip-scan-box';
-import StaffTag from '@/components/staff-tag';
+import SlipSheet, { SlipFact, SlipRow } from '@/components/slip-sheet';
 import {
     Dialog,
     DialogClose,
@@ -146,7 +144,6 @@ export default function RecordPayment({
 
                 <SlipScanBox
                     key={code}
-                    wide
                     openUrl={CashierController.record().url}
                     openLabel="Open"
                     title="Record a payment"
@@ -187,105 +184,7 @@ function Payment({ result }: { result: CashierResult }) {
     const alreadyPaid =
         status === 'paid' || status === 'picked_up' || status === 'released';
 
-    return (
-        <section
-            data-test="cashier-slip"
-            className={cn(BOX, 'overflow-hidden')}
-        >
-            <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-slate-200 bg-slate-50 px-5.5 py-3.25">
-                <div>
-                    <p className="text-[13px] text-slate-500">
-                        STI COLLEGE-ORMOC, INC.
-                    </p>
-                    <h2
-                        data-test="slip-heading"
-                        className="text-base leading-6 font-semibold"
-                    >
-                        {alreadyPaid
-                            ? 'PAYMENT RECEIPT'
-                            : result.kind === 'order'
-                              ? 'ISSUANCE SLIP'
-                              : 'PREORDER SLIP'}
-                    </h2>
-                </div>
-                <div className="flex items-center gap-3">
-                    {badge && (
-                        <StatusTag tone={badge.tone} testId="slip-status">
-                            {badge.label}
-                        </StatusTag>
-                    )}
-                    <span className="text-[22px] leading-8 font-bold tracking-tight whitespace-nowrap text-[#0b1f4d]">
-                        {number}
-                    </span>
-                </div>
-            </header>
-
-            <div className="grid lg:min-h-101 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
-                <SlipSide result={result} />
-
-                {/* Closer together when Undo payment is there, so it fits the screen. */}
-                <div
-                    className={cn(
-                        'flex min-w-0 flex-col border-t border-slate-200 px-5.5 lg:border-t-0 lg:border-l',
-                        result.can_undo
-                            ? 'gap-2 py-3 [&_dl>div]:min-h-7 [&_dl>div]:py-0.5'
-                            : 'gap-3 py-4.5',
-                    )}
-                >
-                    {result.can_mark_paid ? (
-                        <PaymentForm
-                            result={result}
-                            number={number}
-                            buyer={buyer}
-                        />
-                    ) : alreadyPaid ? (
-                        <PaidSide result={result} />
-                    ) : (
-                        <div data-test="cannot-accept">
-                            <div className="flex items-center gap-3">
-                                <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-700">
-                                    <Ban size={21} />
-                                </span>
-                                <p className="text-base font-semibold">
-                                    Cannot be accepted
-                                </p>
-                            </div>
-                            <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm leading-6 font-medium text-red-800">
-                                {result.refusal}
-                            </p>
-                        </div>
-                    )}
-
-                    {result.can_undo && (
-                        <UndoPayment
-                            url={
-                                result.kind === 'order'
-                                    ? CashierController.undoOrderPayment(
-                                          result.order.id,
-                                      ).url
-                                    : CashierController.undoPreorderPayment(
-                                          result.slip.slip_id,
-                                      ).url
-                            }
-                            number={number}
-                            buyer={buyer}
-                            isOrder={result.kind === 'order'}
-                        />
-                    )}
-                </div>
-            </div>
-        </section>
-    );
-}
-
-/**
- * The left side, like the issuance slip: the buyer, when it was placed and
- * how long it has waited, the items and the total.
- */
-function SlipSide({ result }: { result: CashierResult }) {
     const slip = result.slip;
-    const status =
-        result.kind === 'order' ? result.order.status : result.slip.status;
     const awaiting = status === 'placed' || status === 'waiting_payment';
     // Once paid, only what was paid for: what had sold out was not charged.
     const pieces = slip.items.reduce(
@@ -302,129 +201,98 @@ function SlipSide({ result }: { result: CashierResult }) {
     const payBy = result.kind === 'preorder' ? result.slip.closed_on : null;
 
     return (
-        <div className="flex min-w-0 flex-col px-5.5 py-4.5">
-            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-                <div className="flex min-w-0 items-center gap-2.75">
-                    <BuyerCircle name={slip.student_name} />
-                    <div className="min-w-0">
-                        <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
-                            {slip.student_name}
-                            {slip.is_staff && <StaffTag />}
-                        </p>
-                        <p className="text-[13px] text-slate-500">
-                            {[slip.student_id, slip.section]
-                                .filter(Boolean)
-                                .join(' · ') ||
-                                (result.kind === 'order'
-                                    ? 'Order'
-                                    : 'Preorder')}
-                        </p>
-                    </div>
-                </div>
-                <dl className="flex flex-wrap gap-x-7.5 gap-y-2">
-                    <Fact label="Placed">{formatDateOrdered(slip.date)}</Fact>
+        <SlipSheet
+            testId="cashier-slip"
+            heading={
+                alreadyPaid
+                    ? 'PAYMENT RECEIPT'
+                    : result.kind === 'order'
+                      ? 'ISSUANCE SLIP'
+                      : 'PREORDER SLIP'
+            }
+            number={number}
+            status={badge}
+            slip={slip}
+            buyerNote={result.kind === 'order' ? 'Order' : 'Preorder'}
+            facts={
+                <>
+                    <SlipFact label="Placed">
+                        {formatDateOrdered(slip.date)}
+                    </SlipFact>
                     {awaiting && slip.date !== null && (
-                        <Fact label="Waiting" tone="text-amber-700">
+                        <SlipFact label="Waiting" tone="text-amber-700">
                             {daysWaiting(slip.date)}
-                        </Fact>
+                        </SlipFact>
                     )}
                     {awaiting && payBy && (
-                        <Fact label="Pay by">{formatDateOrdered(payBy)}</Fact>
+                        <SlipFact label="Pay by">
+                            {formatDateOrdered(payBy)}
+                        </SlipFact>
                     )}
-                    <Fact label="Pieces">{pieces}</Fact>
-                </dl>
-            </div>
-
-            <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
-                <table className="w-full min-w-105 text-sm tabular-nums [&_td]:px-4.5 [&_th]:px-4.5">
-                    <thead>
-                        <tr className="bg-slate-50 text-[13px] text-slate-500 [&>th]:py-2.25 [&>th]:font-medium [&>th]:whitespace-nowrap">
-                            <th className="text-left">Item</th>
-                            <th className="text-right">Qty</th>
-                            <th className="text-right">Unit price</th>
-                            <th className="text-right">Amount</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {slip.items.length === 0 && (
-                            <tr className="border-t border-slate-200">
-                                <td colSpan={4} className="py-3 text-slate-500">
-                                    No items to pay for.
-                                </td>
-                            </tr>
-                        )}
-                        {slip.items.map((line, index) => (
-                            <tr
-                                key={`${line.item}-${index}`}
-                                className="border-t border-slate-200"
-                            >
-                                <td className="py-2.25 font-semibold">
-                                    {line.item}
-                                    {(line.short ?? 0) > 0 && (
-                                        <span
-                                            data-test="line-not-charged"
-                                            className="block text-[13px] font-medium text-amber-700"
-                                        >
-                                            Not charged: {line.short} sold out
-                                            before payment
-                                        </span>
-                                    )}
-                                </td>
-                                <td className="text-right">
-                                    {line.quantity - (line.short ?? 0)}
-                                </td>
-                                <td className="text-right whitespace-nowrap">
-                                    {formatPeso(line.unit_price_centavos)}
-                                </td>
-                                <td className="text-right font-semibold whitespace-nowrap">
-                                    {formatPeso(line.amount_centavos)}
-                                </td>
-                            </tr>
-                        ))}
-                        {notCharged > 0 && (
-                            <tr className="border-t border-slate-200 text-amber-700">
-                                <td colSpan={3} className="py-2.25 font-medium">
-                                    Not left, not charged
-                                </td>
-                                <td className="text-right font-semibold whitespace-nowrap">
-                                    −{formatPeso(notCharged)}
-                                </td>
-                            </tr>
-                        )}
-                    </tbody>
-                </table>
-            </div>
-
-            <div className="mt-auto pt-4">
-                <div className="flex items-center justify-between gap-4">
-                    <span className="text-[15px] font-semibold">Total</span>
-                    <span
-                        data-test="slip-total"
-                        className="text-[22px] font-bold whitespace-nowrap tabular-nums"
-                    >
-                        {formatPeso(slip.total_centavos - notCharged)}
-                    </span>
+                    <SlipFact label="Pieces">{pieces}</SlipFact>
+                </>
+            }
+            total={slip.total_centavos - notCharged}
+            shortNote={(short) =>
+                `Not charged: ${short} sold out before payment`
+            }
+            noItems="No items to pay for."
+            moreRows={
+                notCharged > 0 && (
+                    <tr className="border-t border-slate-200 text-amber-700">
+                        <td colSpan={3} className="py-2.25 font-medium">
+                            Not left, not charged
+                        </td>
+                        <td className="text-right font-semibold whitespace-nowrap">
+                            −{formatPeso(notCharged)}
+                        </td>
+                    </tr>
+                )
+            }
+            // Closer together when Undo payment is there, so it fits the screen.
+            sideClassName={
+                result.can_undo
+                    ? 'gap-2 py-3 [&_dl>div]:min-h-7 [&_dl>div]:py-0.5'
+                    : undefined
+            }
+        >
+            {result.can_mark_paid ? (
+                <PaymentForm result={result} number={number} buyer={buyer} />
+            ) : alreadyPaid ? (
+                <PaidSide result={result} />
+            ) : (
+                <div data-test="cannot-accept">
+                    <div className="flex items-center gap-3">
+                        <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-700">
+                            <Ban size={21} />
+                        </span>
+                        <p className="text-base font-semibold">
+                            Cannot be accepted
+                        </p>
+                    </div>
+                    <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm leading-6 font-medium text-red-800">
+                        {result.refusal}
+                    </p>
                 </div>
-            </div>
-        </div>
-    );
-}
+            )}
 
-/** A short fact about the slip, e.g. Placed, Nov 24, 2026. */
-function Fact({
-    label,
-    tone,
-    children,
-}: {
-    label: string;
-    tone?: string;
-    children: ReactNode;
-}) {
-    return (
-        <div>
-            <dt className="text-[13px] text-slate-500">{label}</dt>
-            <dd className={cn('text-sm font-semibold', tone)}>{children}</dd>
-        </div>
+            {result.can_undo && (
+                <UndoPayment
+                    url={
+                        result.kind === 'order'
+                            ? CashierController.undoOrderPayment(
+                                  result.order.id,
+                              ).url
+                            : CashierController.undoPreorderPayment(
+                                  result.slip.slip_id,
+                              ).url
+                    }
+                    number={number}
+                    buyer={buyer}
+                    isOrder={result.kind === 'order'}
+                />
+            )}
+        </SlipSheet>
     );
 }
 
@@ -467,33 +335,33 @@ function PaidSide({ result }: { result: CashierResult }) {
             {payment ? (
                 <dl className="text-sm">
                     {/* Payments from before OR#s were typed keep their old receipt number. */}
-                    <PaidRow label={payment.or_number ? 'OR#' : 'Receipt'}>
+                    <SlipRow label={payment.or_number ? 'OR#' : 'Receipt'}>
                         <span
                             data-test="recorded-or-number"
                             className="text-base"
                         >
                             {payment.or_number ?? payment.receipt_number ?? '—'}
                         </span>
-                    </PaidRow>
-                    <PaidRow label="Method">{payment.method_label}</PaidRow>
+                    </SlipRow>
+                    <SlipRow label="Method">{payment.method_label}</SlipRow>
                     {payment.method === 'cash' ? (
                         <>
-                            <PaidRow label="Amount received">
+                            <SlipRow label="Amount received">
                                 {formatPeso(payment.amount_received_centavos)}
-                            </PaidRow>
-                            <PaidRow label="Change">
+                            </SlipRow>
+                            <SlipRow label="Change">
                                 {formatPeso(payment.change_centavos)}
-                            </PaidRow>
+                            </SlipRow>
                         </>
                     ) : (
-                        <PaidRow label="GCash reference number">
+                        <SlipRow label="GCash reference number">
                             {payment.gcash_reference ?? '—'}
-                        </PaidRow>
+                        </SlipRow>
                     )}
-                    <PaidRow label="Recorded by">
+                    <SlipRow label="Recorded by">
                         {payment.cashier ?? '—'} ·{' '}
                         {formatDateTime(payment.paid_at)}
-                    </PaidRow>
+                    </SlipRow>
                 </dl>
             ) : (
                 result.refusal && (
@@ -507,17 +375,6 @@ function PaidSide({ result }: { result: CashierResult }) {
                 {note}
             </p>
         </>
-    );
-}
-
-function PaidRow({ label, children }: { label: string; children: ReactNode }) {
-    return (
-        <div className="flex min-h-10 items-center justify-between gap-4 border-t border-slate-200 py-1.5">
-            <dt className="text-slate-500">{label}</dt>
-            <dd className="text-right font-semibold tabular-nums">
-                {children}
-            </dd>
-        </div>
     );
 }
 

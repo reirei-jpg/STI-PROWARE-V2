@@ -1,3 +1,4 @@
+import type { StatusTone } from '@/components/new-look';
 import { formatPeso } from '@/lib/format';
 import { formatUnits } from '@/lib/units';
 import { cn } from '@/lib/utils';
@@ -24,6 +25,14 @@ export const orderCardLabels: Record<OrderStatus, string> = {
     paid: 'Ready to Release',
     picked_up: 'Released',
     cancelled: 'Cancelled',
+};
+
+/** The same colours as dots, for the status tags of the new look. */
+export const orderTones: Record<OrderStatus, StatusTone> = {
+    placed: 'amber',
+    paid: 'blue',
+    picked_up: 'green',
+    cancelled: 'red',
 };
 
 export function OrderStatusBadge({
