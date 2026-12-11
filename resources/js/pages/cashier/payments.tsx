@@ -1,24 +1,20 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import type { LucideIcon } from 'lucide-react';
-import {
-    Ban,
-    Banknote,
-    Download,
-    Eye,
-    ReceiptText,
-    Search,
-    Smartphone,
-    X,
-} from 'lucide-react';
+import { Download, Eye, ReceiptText, SearchX, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import CashierRecordsController from '@/actions/App/Http/Controllers/CashierRecordsController';
-import PageHeader from '@/components/page-header';
+import BuyerCircle from '@/components/buyer-circle';
+import {
+    ListFigure,
+    ListTop,
+    NothingHere,
+    PillGroup,
+    RoundSearch,
+} from '@/components/cashier-list';
+import InputError from '@/components/input-error';
 import Pagination from '@/components/pagination';
-import Panel, { TableHeading, TableScroll } from '@/components/panel';
-import PaymentPeriodFilter, {
-    paymentQuery,
-} from '@/components/payment-period-filter';
+import { paymentQuery } from '@/components/payment-period-filter';
+import PeriodPills from '@/components/period-pills';
 import StaffTag from '@/components/staff-tag';
 import {
     Dialog,
@@ -27,10 +23,11 @@ import {
     DialogDescription,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { NAVY_BUTTON, SOFT_BOX } from '@/lib/cashier-look';
 import {
+    formatDateOrdered,
     formatDateTime,
     formatPeso,
-    paymentReference,
     receiptCount,
 } from '@/lib/format';
 import { cn, isSameSearch } from '@/lib/utils';
@@ -41,82 +38,31 @@ import type {
     PaymentTotals,
 } from '@/types';
 
-type Card = 'all' | 'cash' | 'gcash' | 'void';
+type List = 'all' | 'cash' | 'gcash' | 'void';
 
-/** What each card shows in the list: a payment method and Paid or Void. */
-const cardFilters: Record<Card, Pick<PaymentFilters, 'method' | 'status'>> = {
+/** What each button shows in the list: a payment method and Paid or Void. */
+const listFilters: Record<List, Pick<PaymentFilters, 'method' | 'status'>> = {
     all: { method: '', status: '' },
     cash: { method: 'cash', status: 'paid' },
     gcash: { method: 'gcash', status: 'paid' },
     void: { method: '', status: 'void' },
 };
 
-const cardLooks: Record<
-    Card,
-    {
-        label: string;
-        icon: LucideIcon;
-        tone: string;
-        iconBox: string;
-        chosen: string;
-    }
-> = {
-    all: {
-        label: 'All Payments',
-        icon: ReceiptText,
-        tone: 'text-slate-700',
-        iconBox: 'bg-slate-100',
-        chosen: 'border-slate-400 bg-slate-50 ring-2 ring-slate-200 hover:bg-slate-50',
-    },
-    cash: {
-        label: 'Cash',
-        icon: Banknote,
-        tone: 'text-emerald-700',
-        iconBox: 'bg-emerald-100',
-        chosen: 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-100 hover:bg-emerald-50',
-    },
-    gcash: {
-        label: 'GCash',
-        icon: Smartphone,
-        tone: 'text-blue-700',
-        iconBox: 'bg-blue-100',
-        chosen: 'border-blue-500 bg-blue-50 ring-2 ring-blue-100 hover:bg-blue-50',
-    },
-    void: {
-        label: 'Voided',
-        icon: Ban,
-        tone: 'text-red-700',
-        iconBox: 'bg-red-100',
-        chosen: 'border-red-500 bg-red-50 ring-2 ring-red-100 hover:bg-red-50',
-    },
-};
-
-const types: {
-    value: PaymentFilters['type'];
-    label: string;
-    key: keyof Types;
-}[] = [
-    { value: '', label: 'All', key: 'all' },
-    { value: 'order', label: 'Orders', key: 'order' },
-    { value: 'preorder', label: 'Preorders', key: 'preorder' },
-];
-
 type Types = { all: number; order: number; preorder: number };
 
 /**
- * Payment History (new look 6 Dec 2026, from the approved picture): every
- * payment with its OR#, All Time by default. Four cards choose the list (All
- * Payments, Cash, GCash, Voided), each with its amount for the period;
- * below them the period (Today, This Week, This Month, All Time, or From /
- * To days)
- * with Export to Excel on the right; on the table, All / Orders /
- * Preorders and the search (OR#, slip number, buyer name or ID, GCash
- * reference). View opens the details. The School Admin views it read-only.
+ * Payment History (the look of the slips since 11 Dec 2026, from the approved
+ * pictures): every payment with its OR#, All Time by default, in one wide
+ * box. The navy top has the period's Cash, GCash and Total (void payments
+ * are not counted); under it the buttons All / Cash / GCash / Voided and
+ * All slips / Orders / Preorders, the search (OR#, slip number, buyer name
+ * or ID, GCash reference), the period (or chosen dates) and Export to Excel.
+ * View opens the payment as a receipt. The School Admin views it read-only.
  */
 export default function PaymentHistory({
     payments,
     cards,
-    types: typeCounts,
+    types,
     filters,
     readOnly,
 }: {
@@ -129,13 +75,20 @@ export default function PaymentHistory({
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const [search, setSearch] = useState(filters.search);
     const [viewing, setViewing] = useState<PaymentRow | null>(null);
+    const [loading, setLoading] = useState(false);
     const firstRender = useRef(true);
 
     const show = (next: Partial<PaymentFilters>) => {
         router.get(
             CashierRecordsController.history().url,
-            paymentQuery({ ...filters, ...next }, 'all'),
-            { preserveState: true, preserveScroll: true, replace: true },
+            paymentQuery({ ...filters, search: search.trim(), ...next }, 'all'),
+            {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+                onStart: () => setLoading(true),
+                onFinish: () => setLoading(false),
+            },
         );
     };
 
@@ -151,201 +104,145 @@ export default function PaymentHistory({
             return;
         }
 
-        const timer = window.setTimeout(
-            () => show({ search: search.trim() }),
-            400,
-        );
+        const timer = window.setTimeout(() => show({}), 400);
 
         return () => window.clearTimeout(timer);
         // Only the typed search starts a new search.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search]);
 
-    const chosenCard = (Object.keys(cardFilters) as Card[]).find(
-        (card) =>
-            cardFilters[card].method === filters.method &&
-            cardFilters[card].status === filters.status,
-    );
-    const cardValues: Record<Card, { amount: number; detail: string }> = {
-        all: {
-            amount: cards.total_centavos,
-            detail: `${cards.count} paid · ${cards.void_count} voided`,
-        },
-        cash: {
-            amount: cards.cash_centavos,
-            detail: receiptCount(cards.cash_count),
-        },
-        gcash: {
-            amount: cards.gcash_centavos,
-            detail: receiptCount(cards.gcash_count),
-        },
-        void: {
-            amount: cards.void_centavos,
-            detail: `${receiptCount(cards.void_count)}, not counted`,
-        },
-    };
-
-    const exportUrl = CashierRecordsController.historyCsv({
-        query: paymentQuery(filters, 'all'),
-    }).url;
+    const list =
+        (Object.keys(listFilters) as List[]).find(
+            (one) =>
+                listFilters[one].method === filters.method &&
+                listFilters[one].status === filters.status,
+        ) ?? null;
+    const narrowed =
+        filters.method !== '' || filters.type !== '' || filters.status !== '';
+    const error = errors.date_from ?? errors.date_to;
 
     return (
         <>
             <Head title="Payment History" />
 
-            <div className="space-y-4">
-                <PageHeader
+            <section className={cn(SOFT_BOX, '-mt-3.5')}>
+                <ListTop
                     title="Payment History"
-                    description={
-                        readOnly
-                            ? 'Every payment the cashier recorded, with its OR#, method and amount. View only.'
-                            : 'Every payment recorded, with its OR#, method and amount.'
-                    }
-                />
+                    detail={`${receiptCount(cards.count)}.${cards.void_count > 0 ? ` ${cards.void_count.toLocaleString('en-PH')} voided, not counted.` : ''}${readOnly ? ' View only.' : ''}`}
+                >
+                    <ListFigure label="Cash">
+                        {formatPeso(cards.cash_centavos)}
+                    </ListFigure>
+                    <ListFigure label="GCash">
+                        {formatPeso(cards.gcash_centavos)}
+                    </ListFigure>
+                    <ListFigure label="Total" main>
+                        {formatPeso(cards.total_centavos)}
+                    </ListFigure>
+                </ListTop>
 
-                <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    {(Object.keys(cardLooks) as Card[]).map((card) => {
-                        const look = cardLooks[card];
-                        const Icon = look.icon;
-                        const active = chosenCard === card;
-
-                        return (
-                            <button
-                                key={card}
-                                type="button"
-                                data-test={`card-${card}`}
-                                // The chosen card clicked again shows them all.
-                                onClick={() =>
-                                    show(
-                                        cardFilters[
-                                            active && card !== 'all'
-                                                ? 'all'
-                                                : card
-                                        ],
-                                    )
-                                }
-                                aria-pressed={active}
-                                className={cn(
-                                    'flex items-center justify-between gap-3 rounded-2xl border bg-white px-4 py-2.5 text-left shadow-sm transition hover:bg-slate-50',
-                                    active ? look.chosen : 'border-slate-200',
-                                )}
-                            >
-                                <span className="flex min-w-0 flex-col">
-                                    <span
-                                        className={cn(
-                                            'text-xs font-black tracking-wide uppercase',
-                                            look.tone,
-                                        )}
-                                    >
-                                        {look.label}
-                                    </span>
-                                    <span className="mt-0.5 text-xl font-black tracking-tight whitespace-nowrap text-slate-900">
-                                        {formatPeso(cardValues[card].amount)}
-                                    </span>
-                                    <span className="text-xs font-bold text-slate-500">
-                                        {cardValues[card].detail}
-                                    </span>
-                                </span>
-                                <span
-                                    className={cn(
-                                        'flex size-10 shrink-0 items-center justify-center rounded-xl',
-                                        look.iconBox,
-                                        look.tone,
-                                    )}
-                                >
-                                    <Icon size={19} />
-                                </span>
-                            </button>
-                        );
-                    })}
-                </section>
-
-                <PaymentPeriodFilter
-                    filters={filters}
-                    clearTo="all"
-                    error={errors.date_from ?? errors.date_to}
-                    onChange={show}
-                    actions={
-                        !readOnly && (
+                <div className="space-y-3 px-5 pt-4 pb-2 sm:px-7">
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+                        <PillGroup
+                            label="Payments shown"
+                            testId="list"
+                            value={list}
+                            onChange={(one) => show(listFilters[one])}
+                            options={[
+                                {
+                                    value: 'all',
+                                    label: 'All',
+                                    count: cards.count + cards.void_count,
+                                },
+                                {
+                                    value: 'cash',
+                                    label: 'Cash',
+                                    count: cards.cash_count,
+                                },
+                                {
+                                    value: 'gcash',
+                                    label: 'GCash',
+                                    count: cards.gcash_count,
+                                },
+                                {
+                                    value: 'void',
+                                    label: 'Voided',
+                                    count: cards.void_count,
+                                },
+                            ]}
+                        />
+                        <PillGroup<PaymentFilters['type']>
+                            label="Slips shown"
+                            testId="type"
+                            value={filters.type}
+                            onChange={(type) => show({ type })}
+                            options={[
+                                { value: '', label: 'All slips' },
+                                {
+                                    value: 'order',
+                                    label: 'Orders',
+                                    count: types.order,
+                                },
+                                {
+                                    value: 'preorder',
+                                    label: 'Preorders',
+                                    count: types.preorder,
+                                },
+                            ]}
+                        />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                        <RoundSearch
+                            value={search}
+                            onChange={setSearch}
+                            loading={loading}
+                            placeholder="Search an OR#, slip, buyer or GCash reference"
+                            label="Search payments"
+                            className="min-w-0 flex-[1_1_14rem]"
+                        />
+                        <PeriodPills filters={filters} onChange={show} />
+                        {!readOnly && (
                             <a
-                                href={exportUrl}
+                                href={
+                                    CashierRecordsController.historyCsv({
+                                        query: paymentQuery(filters, 'all'),
+                                    }).url
+                                }
                                 data-test="download-csv"
-                                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-50"
+                                className="inline-flex h-11 items-center gap-2 rounded-full bg-blue-100/70 px-5 text-sm font-black whitespace-nowrap text-[#16397f] transition outline-none hover:bg-[#16397f] hover:text-white focus-visible:ring-4 focus-visible:ring-blue-200 active:scale-[0.98]"
                             >
-                                <Download size={16} />
+                                <Download size={17} />
                                 Export to Excel
                             </a>
-                        )
-                    }
-                />
-
-                <Panel>
-                    <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-3">
-                        <div className="flex flex-wrap gap-2">
-                            {types.map((type) => (
-                                <button
-                                    key={type.key}
-                                    type="button"
-                                    onClick={() => show({ type: type.value })}
-                                    aria-pressed={filters.type === type.value}
-                                    data-test={`type-${type.key}`}
-                                    className={cn(
-                                        'rounded-full px-4 py-1.5 text-sm font-black transition',
-                                        filters.type === type.value
-                                            ? 'bg-slate-900 text-white'
-                                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
-                                    )}
-                                >
-                                    {type.label} {typeCounts[type.key]}
-                                </button>
-                            ))}
-                        </div>
-                        <label className="flex h-10 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 md:ml-auto md:w-[26rem]">
-                            <Search size={17} className="shrink-0" />
-                            <input
-                                value={search}
-                                onChange={(event) =>
-                                    setSearch(event.target.value)
-                                }
-                                maxLength={100}
-                                placeholder="Search an OR#, slip, buyer name or ID, or GCash reference"
-                                className="w-full min-w-0 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
-                                aria-label="Search payments"
-                            />
-                        </label>
+                        )}
                     </div>
+                    <InputError message={error} />
+                </div>
 
-                    {payments.data.length === 0 ? (
-                        <p className="px-6 py-12 text-center text-sm text-slate-500">
-                            {filters.search !== ''
-                                ? `No payment in this period matches "${filters.search}".`
-                                : filters.method !== '' ||
-                                    filters.type !== '' ||
-                                    filters.status !== ''
-                                  ? 'No payments in this period match the chosen card or list.'
-                                  : 'No payments were recorded in this period.'}
-                        </p>
-                    ) : (
-                        <TableScroll stickyActions>
-                            <table className="w-full">
-                                <thead className="bg-slate-50">
-                                    <tr>
-                                        <TableHeading>OR#</TableHeading>
-                                        <TableHeading>
-                                            Date and Time
-                                        </TableHeading>
-                                        <TableHeading>Slip</TableHeading>
-                                        <TableHeading>Buyer</TableHeading>
-                                        <TableHeading>Method</TableHeading>
-                                        <TableHeading align="right">
-                                            Amount
-                                        </TableHeading>
-                                        <TableHeading>Status</TableHeading>
-                                        <TableHeading align="right">
+                <div
+                    aria-busy={loading}
+                    className={cn(
+                        'transition-opacity',
+                        loading && 'pointer-events-none opacity-50',
+                    )}
+                >
+                    {payments.data.length > 0 ? (
+                        <div className="overflow-x-auto pb-2">
+                            <table className="w-full min-w-230 text-sm">
+                                <thead>
+                                    <tr className="text-left text-[13px] text-slate-500 [&>th]:px-2 [&>th]:py-2 [&>th]:font-bold">
+                                        <th className="pl-5! sm:pl-7!">OR#</th>
+                                        <th>Buyer</th>
+                                        <th>Slip</th>
+                                        <th>Date</th>
+                                        <th>Method</th>
+                                        <th className="text-right">Amount</th>
+                                        <th className="pl-5!">Status</th>
+                                        <th className="sticky right-0 bg-white pr-5! sm:pr-7!">
                                             <span className="sr-only">
                                                 View
                                             </span>
-                                        </TableHeading>
+                                        </th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -358,94 +255,134 @@ export default function PaymentHistory({
                                     ))}
                                 </tbody>
                             </table>
-                        </TableScroll>
+                        </div>
+                    ) : filters.search !== '' ? (
+                        <NothingHere
+                            icon={SearchX}
+                            title={`No payments match "${filters.search}"`}
+                            detail={
+                                narrowed || filters.period !== 'all'
+                                    ? 'Check what was typed, or choose All, All slips and All Time.'
+                                    : 'Check the OR#, slip number, buyer name or ID, or GCash reference.'
+                            }
+                        >
+                            <button
+                                type="button"
+                                data-test="clear-search"
+                                onClick={() => {
+                                    setSearch('');
+                                    show({ search: '' });
+                                }}
+                                className={cn(
+                                    NAVY_BUTTON,
+                                    'mt-4 h-10 px-5 text-sm',
+                                )}
+                            >
+                                Clear search
+                            </button>
+                        </NothingHere>
+                    ) : narrowed ? (
+                        <NothingHere
+                            icon={ReceiptText}
+                            title="No payments to show"
+                            detail="No payments in this period match the chosen buttons."
+                        />
+                    ) : (
+                        <NothingHere
+                            icon={ReceiptText}
+                            title="No payments yet"
+                            detail={
+                                filters.period === 'all'
+                                    ? 'Payments will appear here once they are recorded.'
+                                    : 'No payments were recorded in this period.'
+                            }
+                        />
                     )}
-
                     <Pagination pagination={payments} itemName="payments" />
-                </Panel>
-            </div>
+                </div>
+            </section>
 
             <PaymentDetails row={viewing} onClose={() => setViewing(null)} />
         </>
     );
 }
 
-/** One payment: OR#, when, the slip, the buyer (or why it was voided), how, how much, its status and View. */
+/** One payment: OR#, the buyer (or why it was voided), the slip, when, how, how much, its status and View. */
 function PaymentLine({ row, onView }: { row: PaymentRow; onView: () => void }) {
     return (
         <tr
-            className={cn(
-                'border-t border-slate-100 text-sm transition',
-                row.void ? 'bg-red-50/60' : 'hover:bg-slate-50/70',
-            )}
+            data-test="payment-row"
+            className="group border-t border-slate-100 transition hover:bg-[#f5f8fe] [&>td]:h-16 [&>td]:px-2 [&>td]:py-2"
         >
-            <td className="px-5 py-2.5 font-mono font-black whitespace-nowrap text-slate-900">
+            <td className="pl-5! font-black whitespace-nowrap text-slate-900 sm:pl-7!">
                 {row.or_number ?? row.receipt_number ?? '—'}
             </td>
-            <td className="px-5 py-2.5 whitespace-nowrap text-slate-700">
-                {formatDateTime(row.paid_at)}
+            <td className="min-w-52">
+                <div className="flex items-center gap-3">
+                    <BuyerCircle name={row.buyer_name} />
+                    <div className="min-w-0">
+                        <p className="flex flex-wrap items-center gap-1.5 text-[15px] leading-snug font-black text-slate-900">
+                            {row.buyer_name}
+                            {row.is_staff && <StaffTag />}
+                        </p>
+                        {row.void && row.void_reason ? (
+                            <p className="line-clamp-2 text-[13px] font-bold text-red-700">
+                                Voided: {row.void_reason}
+                            </p>
+                        ) : (
+                            row.buyer_id && (
+                                <p className="text-[13px] text-slate-500">
+                                    {row.buyer_id}
+                                </p>
+                            )
+                        )}
+                    </div>
+                </div>
             </td>
-            <td className="px-5 py-2.5 whitespace-nowrap">
-                <span className="font-mono font-black text-blue-700">
+            <td className="whitespace-nowrap">
+                <span className="block text-[15px] font-black text-[#16397f]">
                     {row.number}
                 </span>
-                <span
-                    className={cn(
-                        'ml-2 rounded-full px-2 py-0.5 text-xs font-black',
-                        row.kind === 'order'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-blue-100 text-blue-700',
-                    )}
-                >
+                <span className="block text-[13px] text-slate-500">
                     {row.kind === 'order' ? 'Order' : 'Preorder'}
                 </span>
             </td>
-            <td className="px-5 py-2.5">
-                <span className="flex flex-wrap items-center gap-1.5 font-bold text-slate-800">
-                    {row.buyer_name}
-                    {row.is_staff && <StaffTag />}
+            <td className="whitespace-nowrap">
+                <span className="block font-bold text-slate-800">
+                    {formatDateOrdered(row.paid_at)}
                 </span>
-                {row.void
-                    ? row.void_reason && (
-                          <span className="block text-xs font-semibold text-red-700">
-                              Voided: {row.void_reason}
-                          </span>
-                      )
-                    : row.buyer_id && (
-                          <span className="block text-xs text-slate-500">
-                              {row.buyer_id}
-                          </span>
-                      )}
+                <span className="block text-[13px] text-slate-500">
+                    {timeOf(row.paid_at)}
+                </span>
             </td>
             <td
                 className={cn(
-                    'px-5 py-2.5 font-black whitespace-nowrap',
-                    row.method === 'cash'
-                        ? 'text-emerald-700'
-                        : 'text-blue-700',
+                    'font-black whitespace-nowrap',
+                    row.method === 'cash' ? 'text-green-700' : 'text-blue-700',
                 )}
             >
                 {row.method_label}
             </td>
             <td
                 className={cn(
-                    'px-5 py-2.5 text-right font-black whitespace-nowrap',
+                    'text-right text-[15px] font-black whitespace-nowrap',
                     row.void ? 'text-slate-400 line-through' : 'text-slate-900',
                 )}
             >
                 {formatPeso(row.amount_centavos)}
             </td>
-            <td className="px-5 py-2.5 whitespace-nowrap">
+            <td className="pl-5! whitespace-nowrap">
                 <StatusPill row={row} />
             </td>
-            <td className="px-5 py-2.5 text-right whitespace-nowrap">
+            <td className="sticky right-0 bg-white pr-5! text-right transition group-hover:bg-[#f5f8fe] sm:pr-7!">
                 <button
                     type="button"
                     onClick={onView}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm font-black text-blue-700 shadow-sm hover:bg-blue-50"
+                    aria-label={`View ${row.or_number ?? row.receipt_number ?? row.number}`}
+                    className="inline-flex h-9.5 items-center gap-1.5 rounded-full bg-blue-100/70 px-3 text-sm font-black text-[#16397f] transition outline-none hover:bg-[#16397f] hover:text-white focus-visible:ring-4 focus-visible:ring-blue-200 active:scale-[0.98] sm:px-4"
                 >
-                    <Eye size={15} />
-                    View
+                    <Eye size={16} />
+                    <span className="hidden sm:inline">View</span>
                 </button>
             </td>
         </tr>
@@ -456,13 +393,13 @@ function StatusPill({ row }: { row: PaymentRow }) {
     const [label, classes] = row.void
         ? ['Voided', 'bg-red-100 text-red-700']
         : row.released
-          ? ['Released', 'bg-emerald-100 text-emerald-700']
+          ? ['Released', 'bg-green-100 text-green-700']
           : ['Paid', 'bg-blue-100 text-blue-700'];
 
     return (
         <span
             className={cn(
-                'rounded-full px-2.5 py-1 text-xs font-black',
+                'rounded-full px-3 py-1 text-[12.5px] font-black whitespace-nowrap',
                 classes,
             )}
         >
@@ -471,7 +408,7 @@ function StatusPill({ row }: { row: PaymentRow }) {
     );
 }
 
-/** One payment in full: what was paid, how, by whom and when, and whether it is VOID. */
+/** One payment as a receipt: what was paid, how, by whom and when, and whether it is void. */
 function PaymentDetails({
     row,
     onClose,
@@ -481,82 +418,122 @@ function PaymentDetails({
 }) {
     return (
         <Dialog open={row !== null} onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="max-w-lg rounded-3xl border-slate-200 p-0 [&>button:last-child]:hidden">
+            <DialogContent className="max-h-[calc(100vh-2rem)] gap-0 overflow-y-auto rounded-[22px] border-0 p-0 sm:max-w-118 [&>button:last-child]:hidden">
                 {row && (
                     <>
-                        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
+                        <div className="flex items-center justify-between gap-4 bg-[linear-gradient(115deg,#0b1f4d_0%,#16397f_55%,#2160c9_100%)] px-6 py-4 text-white">
                             <div>
-                                <DialogTitle className="text-lg font-black text-slate-900">
-                                    {paymentReference(row)}
+                                <p className="text-[11px] font-extrabold tracking-[0.14em] text-white/75">
+                                    STI COLLEGE-ORMOC, INC.
+                                </p>
+                                <DialogTitle className="text-xl leading-snug font-black">
+                                    PAYMENT RECEIPT
                                 </DialogTitle>
-                                <DialogDescription className="text-sm text-slate-500">
-                                    {row.kind === 'order'
-                                        ? 'Order'
-                                        : 'Preorder slip'}{' '}
-                                    {row.number} · {row.buyer_name}
-                                </DialogDescription>
                             </div>
-                            <DialogClose className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
-                                <X size={20} />
-                                <span className="sr-only">Close</span>
-                            </DialogClose>
+                            <div className="flex items-center gap-3.5">
+                                <span className="text-[21px] font-black whitespace-nowrap text-[#FFD400]">
+                                    {row.number}
+                                </span>
+                                <DialogClose className="flex size-9 items-center justify-center rounded-full bg-white/15 transition outline-none hover:bg-white/30 focus-visible:ring-4 focus-visible:ring-white/40">
+                                    <X size={18} />
+                                    <span className="sr-only">Close</span>
+                                </DialogClose>
+                            </div>
                         </div>
 
-                        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 px-6 py-5 text-sm">
-                            <Detail label="Status">
+                        <div className="px-6 pt-4 pb-5">
+                            <div className="flex items-center gap-3">
+                                <BuyerCircle name={row.buyer_name} />
+                                <div className="min-w-0 flex-1">
+                                    <p className="flex flex-wrap items-center gap-1.5 text-base leading-snug font-black text-slate-900">
+                                        {row.buyer_name}
+                                        {row.is_staff && <StaffTag />}
+                                    </p>
+                                    <DialogDescription className="text-[13px] text-slate-500">
+                                        {[
+                                            row.buyer_id,
+                                            row.kind === 'order'
+                                                ? 'Order'
+                                                : 'Preorder',
+                                        ]
+                                            .filter(Boolean)
+                                            .join(' · ')}
+                                    </DialogDescription>
+                                </div>
                                 <StatusPill row={row} />
-                            </Detail>
-                            <Detail label="Date and time">
-                                {formatDateTime(row.paid_at)}
-                            </Detail>
-                            <Detail label="Amount">
-                                <span className="font-black">
+                            </div>
+
+                            <div className="my-3.5 border-t border-dashed border-slate-300 pt-3.5 text-center">
+                                <p className="text-[13px] font-bold text-slate-500">
+                                    {row.void
+                                        ? 'Voided, not counted'
+                                        : 'Amount paid'}
+                                </p>
+                                <p
+                                    className={cn(
+                                        'text-[32px] leading-tight font-black tracking-tight',
+                                        row.void
+                                            ? 'text-slate-400 line-through'
+                                            : 'text-slate-900',
+                                    )}
+                                >
                                     {formatPeso(row.amount_centavos)}
-                                </span>
-                            </Detail>
-                            <Detail label="Payment method">
-                                {row.method_label}
-                            </Detail>
-                            {row.method === 'cash' ? (
-                                <>
-                                    <Detail label="Amount received">
-                                        {formatPeso(
-                                            row.amount_received_centavos,
-                                        )}
-                                    </Detail>
-                                    <Detail label="Change">
-                                        {formatPeso(row.change_centavos)}
-                                    </Detail>
-                                </>
-                            ) : (
-                                <Detail label="GCash reference">
-                                    <span className="font-mono">
-                                        {row.gcash_reference}
+                                </p>
+                            </div>
+
+                            <dl className="text-sm">
+                                {/* Payments from before OR#s were typed keep their old receipt number. */}
+                                <Detail
+                                    label={row.or_number ? 'OR#' : 'Receipt'}
+                                >
+                                    <span className="text-[17px]">
+                                        {row.or_number ??
+                                            row.receipt_number ??
+                                            '—'}
                                     </span>
                                 </Detail>
-                            )}
-                            <Detail label="Buyer ID">
-                                {row.buyer_id ?? 'Not given'}
-                            </Detail>
-                            <Detail label="Received by">
-                                {row.cashier ?? 'Unknown'}
-                            </Detail>
-                            {row.void && (
-                                <>
-                                    <Detail label="Voided">
-                                        {formatDateTime(row.voided_at)}
-                                        {row.voided_by
-                                            ? ` by ${row.voided_by}`
-                                            : ''}
+                                <Detail label="Method">
+                                    {row.method_label}
+                                </Detail>
+                                {row.method === 'cash' ? (
+                                    <>
+                                        <Detail label="Amount received">
+                                            {formatPeso(
+                                                row.amount_received_centavos,
+                                            )}
+                                        </Detail>
+                                        <Detail label="Change">
+                                            {formatPeso(row.change_centavos)}
+                                        </Detail>
+                                    </>
+                                ) : (
+                                    <Detail label="GCash reference number">
+                                        {row.gcash_reference ?? '—'}
                                     </Detail>
-                                    <Detail label="Reason">
-                                        <span className="text-red-700">
-                                            {row.void_reason}
-                                        </span>
-                                    </Detail>
-                                </>
-                            )}
-                        </dl>
+                                )}
+                                <Detail label="Recorded by">
+                                    {row.cashier ?? 'Unknown'}
+                                </Detail>
+                                <Detail label="Date">
+                                    {formatDateTime(row.paid_at)}
+                                </Detail>
+                                {row.void && (
+                                    <>
+                                        <Detail label="Voided">
+                                            {formatDateTime(row.voided_at)}
+                                            {row.voided_by
+                                                ? ` by ${row.voided_by}`
+                                                : ''}
+                                        </Detail>
+                                        <Detail label="Reason">
+                                            <span className="break-words text-red-700">
+                                                {row.void_reason}
+                                            </span>
+                                        </Detail>
+                                    </>
+                                )}
+                            </dl>
+                        </div>
                     </>
                 )}
             </DialogContent>
@@ -566,9 +543,18 @@ function PaymentDetails({
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
     return (
-        <>
-            <dt className="font-bold text-slate-500">{label}</dt>
-            <dd className="text-slate-900">{children}</dd>
-        </>
+        <div className="flex min-h-10 items-center justify-between gap-5 border-t border-slate-200 py-1.5">
+            <dt className="shrink-0 text-slate-500">{label}</dt>
+            <dd className="min-w-0 text-right font-black text-slate-900">
+                {children}
+            </dd>
+        </div>
+    );
+}
+
+/** "1:08 PM" */
+function timeOf(moment: string): string {
+    return new Intl.DateTimeFormat('en-PH', { timeStyle: 'short' }).format(
+        new Date(moment),
     );
 }
